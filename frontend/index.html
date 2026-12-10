@@ -86,31 +86,81 @@
 
 <dialog id="settings-dialog">
     <form method="dialog">
-        <h2>Settings</h2>
-        <label>Renderer
-            <select name="renderer">
-                <option value="dom">Standard (DOM) — fastest typing on Linux</option>
-                <option value="webgl">WebGL (GPU) — faster with heavy output</option>
-            </select>
-        </label>
-        <label>Font family <input name="fontFamily" spellcheck="false"></label>
-        <div class="row">
-            <label class="grow">Font size <input name="fontSize" type="number" min="8" max="32"></label>
-            <label class="grow">Scrollback lines <input name="scrollback" type="number" min="100" max="100000" step="100"></label>
+        <div class="settings-layout">
+            <nav class="settings-nav">
+                <h2>Settings</h2>
+                <button type="button" data-section="appearance" class="active">Appearance</button>
+                <button type="button" data-section="terminal">Terminal</button>
+                <button type="button" data-section="files">Files</button>
+                <button type="button" data-section="about">About</button>
+            </nav>
+            <div class="settings-body">
+                <section data-section="appearance">
+                    <h3>Theme</h3>
+                    <div id="theme-grid" class="theme-grid"></div>
+                    <input type="hidden" name="theme">
+                    <h3>Font</h3>
+                    <div class="row">
+                        <label class="grow">Font family <input name="fontFamily" spellcheck="false"></label>
+                        <label class="port">Size <input name="fontSize" type="number" min="8" max="32"></label>
+                    </div>
+                </section>
+
+                <section data-section="terminal" class="hidden">
+                    <h3>Cursor</h3>
+                    <div class="row">
+                        <label class="grow">Shape
+                            <select name="cursorStyle">
+                                <option value="block">Block █</option>
+                                <option value="bar">Bar ▏</option>
+                                <option value="underline">Underline ▁</option>
+                            </select>
+                        </label>
+                        <label class="check grow align-end"><input name="cursorBlink" type="checkbox"> Blinking</label>
+                    </div>
+                    <h3>Behaviour</h3>
+                    <label>Scrollback lines <input name="scrollback" type="number" min="100" max="100000" step="100"></label>
+                    <label class="check"><input name="copyOnSelect" type="checkbox"> Copy selected text automatically</label>
+                    <h3>Performance</h3>
+                    <label>Renderer
+                        <select name="renderer">
+                            <option value="dom">Standard (DOM) — fastest typing on Linux</option>
+                            <option value="webgl">WebGL (GPU) — faster with heavy output</option>
+                        </select>
+                    </label>
+                </section>
+
+                <section data-section="files" class="hidden">
+                    <h3>Files panel</h3>
+                    <label class="check"><input name="filesOnConnect" type="checkbox"> Open the files panel when a session connects</label>
+                    <label class="check"><input name="followTerminal" type="checkbox"> Follow the terminal folder (bash/zsh)</label>
+                    <h3>Opening files</h3>
+                    <div class="row">
+                        <label class="grow">Double-clicking a file
+                            <select name="fileOpen">
+                                <option value="download">Downloads it</option>
+                                <option value="editor">Opens it in the terminal editor</option>
+                            </select>
+                        </label>
+                        <label class="grow">Editor command <input name="editorCommand" spellcheck="false" placeholder="vim"></label>
+                    </div>
+                </section>
+
+                <section data-section="about" class="hidden">
+                    <h3 id="settings-version">Gophershell</h3>
+                    <p class="muted">A small SSH client for Linux and Windows, built with Go, Wails and xterm.js.</p>
+                    <h3>Your data</h3>
+                    <p class="muted">Sessions, settings and known hosts are stored in:</p>
+                    <div class="row">
+                        <code id="settings-config-folder" class="grow"></code>
+                        <button type="button" id="settings-open-folder">Open folder</button>
+                    </div>
+                    <p class="muted">Saved passwords are kept in the system keyring, never in these files.</p>
+                    <h3>Project</h3>
+                    <p><a href="#" id="settings-github">github.com/devEJesus/gophershell</a></p>
+                </section>
+            </div>
         </div>
-        <div class="row">
-            <label class="grow">Double-clicking a file
-                <select name="fileOpen">
-                    <option value="download">Downloads it</option>
-                    <option value="editor">Opens it in the terminal editor</option>
-                </select>
-            </label>
-            <label class="grow">Editor command <input name="editorCommand" spellcheck="false" placeholder="vim"></label>
-        </div>
-        <label class="check"><input name="filesOnConnect" type="checkbox"> Open files panel on connect</label>
-        <label class="check"><input name="copyOnSelect" type="checkbox"> Copy selected text automatically</label>
-        <label class="check"><input name="followTerminal" type="checkbox"> Files panel follows the terminal folder (bash/zsh)</label>
-        <p id="settings-version" class="muted"></p>
         <menu>
             <button type="button" id="settings-reset" class="left">Defaults</button>
             <button type="button" data-cancel>Cancel</button>

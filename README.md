@@ -30,6 +30,11 @@ Built with Go, [Wails](https://wails.io) and [xterm.js](https://xtermjs.org).
 - Rename, delete, copy path and `cd` here from the right-click menu
 - Optionally follows the terminal's current folder as you `cd` (bash and zsh)
 
+**Appearance**
+- 9 themes for the app and the terminal: Gophershell Dark and Light, System (follows your OS),
+  Dracula, Nord, Gruvbox, Solarized Dark, Catppuccin Mocha and Tokyo Night, with live preview
+- Cursor shape and blink, font and size
+
 **Security**
 - Unknown host keys must be confirmed; changed host keys are refused
 - Reads your existing `~/.ssh/known_hosts`; new keys go to Gophershell's own file
@@ -96,8 +101,13 @@ show it as an error.
 
 ### Settings
 
-The ⚙ button in the sidebar opens the settings: renderer, font, font size,
-scrollback length, files panel on connect, copy on select and follow terminal folder.
+The ⚙ button in the sidebar opens the settings, in four sections:
+
+- **Appearance**: theme (click a card to preview it; Cancel restores the old one), font and size
+- **Terminal**: cursor shape and blink, scrollback length, copy on select, renderer
+- **Files**: open the files panel on connect, follow the terminal folder, what double-clicking a file does, editor command
+- **About**: version, where your data is stored (with a button to open the folder), project link
+
 Changes apply to open tabs immediately.
 
 The **Standard (DOM)** renderer is the default because the WebGL renderer makes typing

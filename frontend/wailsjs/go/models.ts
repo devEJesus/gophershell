@@ -141,6 +141,9 @@ export namespace main {
 	
 	
 	export class Settings {
+	    theme: string;
+	    cursorStyle: string;
+	    cursorBlink: boolean;
 	    renderer: string;
 	    fontFamily: string;
 	    fontSize: number;
@@ -157,6 +160,9 @@ export namespace main {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.theme = source["theme"];
+	        this.cursorStyle = source["cursorStyle"];
+	        this.cursorBlink = source["cursorBlink"];
 	        this.renderer = source["renderer"];
 	        this.fontFamily = source["fontFamily"];
 	        this.fontSize = source["fontSize"];

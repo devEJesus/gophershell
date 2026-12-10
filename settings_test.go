@@ -33,7 +33,7 @@ func TestSettingsSaveNormalizesAndRoundTrips(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := Settings{Renderer: "dom", FontFamily: defaultFontFamily, FontSize: 32, Scrollback: 100, CopyOnSelect: true, FileOpen: "download", EditorCommand: "vim"}
+	want := Settings{Theme: "gopher-dark", CursorStyle: "block", Renderer: "dom", FontFamily: defaultFontFamily, FontSize: 32, Scrollback: 100, CopyOnSelect: true, FileOpen: "download", EditorCommand: "vim"}
 	if saved != want {
 		t.Errorf("saved %+v, want %+v", saved, want)
 	}

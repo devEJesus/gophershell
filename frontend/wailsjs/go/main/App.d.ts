@@ -4,6 +4,8 @@ import {main} from '../models';
 
 export function CancelTransfer(arg1:string):Promise<void>;
 
+export function ConfigFolder():Promise<string>;
+
 export function ConfirmHostKey(arg1:string,arg2:boolean):Promise<void>;
 
 export function Connect(arg1:main.Session,arg2:string):Promise<string>;
@@ -31,6 +33,10 @@ export function ImportSessions(arg1:Array<main.Session>):Promise<number>;
 export function ListFolders():Promise<Array<string>>;
 
 export function ListSessions():Promise<Array<main.Session>>;
+
+export function OpenConfigFolder():Promise<void>;
+
+export function OpenURL(arg1:string):Promise<void>;
 
 export function ParseQuickConnect(arg1:string):Promise<main.Session>;
 

@@ -2,13 +2,14 @@ import '@xterm/xterm/css/xterm.css';
 import './style.css';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
+import { THEMES, resolveTheme, applyUiTheme, onSystemThemeChange } from './themes.js';
 import { WebglAddon } from '@xterm/addon-webgl';
 import { Unicode11Addon } from '@xterm/addon-unicode11';
 import { SearchAddon } from '@xterm/addon-search';
 import { WebLinksAddon } from '@xterm/addon-web-links';
 import {
     ListSessions, SaveSession, DeleteSession,
-    ScanImports, ImportFile, ImportSessions, ListFolders, CreateFolder, RenameFolder, DeleteFolder, SftpRename, Duplicate, RememberSecret, ParseQuickConnect, Version, StartLocalShell, GetSettings, SaveSettings, DefaultSettings,
+    ScanImports, ImportFile, ImportSessions, ListFolders, CreateFolder, RenameFolder, DeleteFolder, SftpRename, Duplicate, RememberSecret, ParseQuickConnect, Version, StartLocalShell, ConfigFolder, OpenConfigFolder, OpenURL, GetSettings, SaveSettings, DefaultSettings,
     Connect, StartShell, Write, Resize, Disconnect, ConfirmHostKey,
     SftpHome, SftpList, SftpMkdir, SftpRemove, StartDownload, StartUpload, UploadPaths, CancelTransfer, UploadChunk, SftpMkdirAll,
 } from '../wailsjs/go/main/App';
@@ -600,6 +601,9 @@ $('#import-sessions').addEventListener('click', () => importSessions());
 // ---------- Settings ----------
 
 let settings = {
+    theme: 'gopher-dark',
+    cursorStyle: 'block',
+    cursorBlink: true,
     renderer: 'dom',
     fontFamily: 'monospace',
     fontSize: 14,
@@ -617,11 +621,24 @@ async function loadSettings() {
     } catch (err) {
         await alertBox('Could not load settings', `${errText(err)}\n\nUsing defaults.`);
     }
+    applyTheme(settings.theme);
 }
+
+// Applies a theme to the app and every terminal. `id` may be "system".
+function applyTheme(id) {
+    const theme = resolveTheme(id);
+    applyUiTheme(theme);
+    for (const tab of tabs) tab.term.options.theme = theme.term;
+}
+
+onSystemThemeChange(() => settings.theme === 'system' && applyTheme('system'));
 
 // Applies settings to every open tab without reconnecting.
 function applySettings() {
+    applyTheme(settings.theme);
     for (const tab of tabs) {
+        tab.term.options.cursorStyle = settings.cursorStyle;
+        tab.term.options.cursorBlink = settings.cursorBlink;
         tab.term.options.fontFamily = settings.fontFamily;
         tab.term.options.fontSize = settings.fontSize;
         tab.term.options.scrollback = settings.scrollback;
@@ -631,13 +648,64 @@ function applySettings() {
     }
 }
 
+const VALUE_FIELDS = ['theme', 'cursorStyle', 'renderer', 'fontFamily', 'fontSize', 'scrollback', 'fileOpen', 'editorCommand'];
+const CHECK_FIELDS = ['cursorBlink', 'filesOnConnect', 'copyOnSelect', 'followTerminal'];
+
 function fillSettingsForm(form, values) {
-    for (const key of ['renderer', 'fontFamily', 'fontSize', 'scrollback', 'fileOpen', 'editorCommand']) form.elements[key].value = values[key];
-    for (const key of ['filesOnConnect', 'copyOnSelect', 'followTerminal']) form.elements[key].checked = values[key];
+    for (const key of VALUE_FIELDS) form.elements[key].value = values[key];
+    for (const key of CHECK_FIELDS) form.elements[key].checked = values[key];
+    renderThemeGrid(values.theme);
 }
 
+// Theme cards with a small preview: app background, panel, accent and terminal colours.
+// Clicking one previews it live; Cancel restores the saved theme.
+function renderThemeGrid(selected) {
+    const form = $('#settings-dialog form');
+    const card = (id, theme, label) => {
+        const t = theme.term;
+        const swatches = [t.background, theme.ui.bg2, theme.ui.accent, t.red ?? '#cd3131', t.green ?? '#0dbc79', t.blue ?? '#2472c8', t.foreground];
+        return el('button', {
+            type: 'button',
+            class: `theme-card${id === selected ? ' selected' : ''}`,
+            title: label,
+            onclick: () => {
+                form.elements.theme.value = id;
+                applyTheme(id);
+                renderThemeGrid(id);
+            },
+        },
+            el('span', { class: 'theme-preview', style: `background:${t.background};color:${t.foreground}` },
+                el('span', { class: 'theme-prompt' }, el('span', { style: `color:${t.green ?? '#0dbc79'}` }, 'user@host'), ':~$ ls'),
+                el('span', { class: 'theme-swatches' }, ...swatches.map((c) => el('span', { style: `background:${c}` }))),
+            ),
+            el('span', { class: 'theme-name' }, label),
+        );
+    };
+    const cards = [card('system', resolveTheme('system'), 'System (light/dark)')];
+    for (const [id, theme] of Object.entries(THEMES)) cards.push(card(id, theme, theme.name));
+    $('#theme-grid').replaceChildren(...cards);
+}
+
+// Left-hand navigation between the settings sections.
+for (const btn of document.querySelectorAll('.settings-nav [data-section]')) {
+    btn.addEventListener('click', () => showSettingsSection(btn.dataset.section));
+}
+
+function showSettingsSection(name) {
+    for (const b of document.querySelectorAll('.settings-nav [data-section]')) b.classList.toggle('active', b.dataset.section === name);
+    for (const sec of document.querySelectorAll('.settings-body section')) sec.classList.toggle('hidden', sec.dataset.section !== name);
+}
+
+$('#settings-open-folder').addEventListener('click', () => OpenConfigFolder());
+$('#settings-github').addEventListener('click', (e) => {
+    e.preventDefault();
+    OpenURL('https://github.com/devEJesus/gophershell');
+});
+
 $('#settings-reset').addEventListener('click', async () => {
-    fillSettingsForm($('#settings-dialog form'), await DefaultSettings());
+    const defaults = await DefaultSettings();
+    fillSettingsForm($('#settings-dialog form'), defaults);
+    applyTheme(defaults.theme);
 });
 
 async function saveSettings(next) {
@@ -650,9 +718,14 @@ async function openSettings() {
     const { action, data } = await showDialog($('#settings-dialog'), {
         setup: async () => {
             fillSettingsForm(form, settings);
+            showSettingsSection('appearance');
             $('#settings-version').textContent = `Gophershell ${await Version()}`;
+            $('#settings-config-folder').textContent = await ConfigFolder();
         },
         collect: () => ({
+            theme: form.elements.theme.value,
+            cursorStyle: form.elements.cursorStyle.value,
+            cursorBlink: form.elements.cursorBlink.checked,
             renderer: form.elements.renderer.value,
             fontFamily: form.elements.fontFamily.value,
             fontSize: Number(form.elements.fontSize.value) || 0,
@@ -664,10 +737,14 @@ async function openSettings() {
             editorCommand: form.elements.editorCommand.value,
         }),
     });
-    if (action !== 'save') return;
+    if (action !== 'save') {
+        applyTheme(settings.theme); // undo a previewed theme
+        return;
+    }
     try {
         await saveSettings(data);
     } catch (err) {
+        applyTheme(settings.theme);
         await alertBox('Could not save settings', errText(err));
     }
 }
@@ -679,20 +756,14 @@ $('#open-settings').addEventListener('click', openSettings);
 const tabs = new Set();
 let activeTab = null;
 
-const termTheme = {
-    background: '#1e1f22',
-    foreground: '#d8dae0',
-    cursor: '#d8dae0',
-    selectionBackground: '#4f8cff55',
-};
-
 function createTab(session) {
     const term = new Terminal({
-        cursorBlink: true,
+        cursorBlink: settings.cursorBlink,
+        cursorStyle: settings.cursorStyle,
         fontFamily: settings.fontFamily,
         fontSize: settings.fontSize,
         scrollback: settings.scrollback,
-        theme: termTheme,
+        theme: resolveTheme(settings.theme).term,
         allowProposedApi: true, // needed by the unicode11 and search decoration APIs
     });
     const fit = new FitAddon();

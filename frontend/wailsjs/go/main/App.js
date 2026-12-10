@@ -6,6 +6,10 @@ export function CancelTransfer(arg1) {
   return window['go']['main']['App']['CancelTransfer'](arg1);
 }
 
+export function ConfigFolder() {
+  return window['go']['main']['App']['ConfigFolder']();
+}
+
 export function ConfirmHostKey(arg1, arg2) {
   return window['go']['main']['App']['ConfirmHostKey'](arg1, arg2);
 }
@@ -60,6 +64,14 @@ export function ListFolders() {
 
 export function ListSessions() {
   return window['go']['main']['App']['ListSessions']();
+}
+
+export function OpenConfigFolder() {
+  return window['go']['main']['App']['OpenConfigFolder']();
+}
+
+export function OpenURL(arg1) {
+  return window['go']['main']['App']['OpenURL'](arg1);
 }
 
 export function ParseQuickConnect(arg1) {

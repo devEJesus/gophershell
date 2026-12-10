@@ -32,6 +32,7 @@ and runs the terminals with xterm.js. The two sides talk in two ways:
 | `ssh.go` | Connecting, authentication, host keys, shells, output, keepalive |
 | `agent_unix.go`, `agent_windows.go` | Connecting to ssh-agent (Unix socket or Windows named pipe) |
 | `quick.go` | Parsing quick-connect input |
+| `folders.go` | Session folders (`folders.json`), rename and delete |
 | `localshell.go` | Local shell tabs in a pseudo-terminal (`aymanbagabas/go-pty`: Unix pty or Windows ConPTY) |
 | `sftp.go` | Listing, creating and deleting remote files |
 | `transfers.go` | Background uploads and downloads with progress |
@@ -139,6 +140,8 @@ throughout:
 - **Untrusted text** (server output, file names) is only ever inserted with
   `textContent` or through xterm.js, never as HTML.
 - **Settings** are loaded at startup and applied to open tabs immediately when saved.
+- **Themes** live in `frontend/src/themes.js`. Each sets the app's CSS variables and the
+  xterm.js colour theme; `system` follows `prefers-color-scheme` and switches live.
 
 ## Configuration files
 

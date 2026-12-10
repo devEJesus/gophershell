@@ -11,6 +11,12 @@ import (
 
 // Settings are app-wide preferences, stored in settings.json next to sessions.json.
 type Settings struct {
+	// Theme is a theme ID from the frontend's theme list, or "system" to follow the
+	// OS light/dark preference. Unknown IDs fall back to the default in the frontend.
+	Theme       string `json:"theme"`
+	CursorStyle string `json:"cursorStyle"` // "block", "bar" or "underline"
+	CursorBlink bool   `json:"cursorBlink"`
+
 	Renderer       string `json:"renderer"` // "dom" (default) or "webgl"
 	FontFamily     string `json:"fontFamily"`
 	FontSize       int    `json:"fontSize"`
@@ -29,6 +35,9 @@ const defaultFontFamily = `"JetBrainsMono Nerd Font", "JetBrains Mono", "Cascadi
 
 func defaultSettings() Settings {
 	return Settings{
+		Theme:       "gopher-dark",
+		CursorStyle: "block",
+		CursorBlink: true,
 		// WebGL makes typing laggy under WebKitGTK on Linux, so the DOM renderer is the default.
 		Renderer:       "dom",
 		FontFamily:     defaultFontFamily,
@@ -51,6 +60,15 @@ func (s Settings) normalize() Settings {
 	s.FontFamily = strings.TrimSpace(s.FontFamily)
 	if s.FontFamily == "" {
 		s.FontFamily = d.FontFamily
+	}
+	s.Theme = strings.TrimSpace(s.Theme)
+	if s.Theme == "" {
+		s.Theme = d.Theme
+	}
+	switch s.CursorStyle {
+	case "block", "bar", "underline":
+	default:
+		s.CursorStyle = d.CursorStyle
 	}
 	if s.FileOpen != "editor" {
 		s.FileOpen = "download"

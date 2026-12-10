@@ -5,8 +5,10 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 
 	"github.com/wailsapp/wails/v2/pkg/runtime"
@@ -76,6 +78,27 @@ func (a *App) shutdown(ctx context.Context) {
 	}
 	for _, l := range locals {
 		l.close()
+	}
+}
+
+// ConfigFolder returns the folder holding sessions.json, settings.json and known_hosts.
+func (a *App) ConfigFolder() string {
+	return filepath.Dir(a.store.path)
+}
+
+// OpenConfigFolder shows the config folder in the system file manager.
+func (a *App) OpenConfigFolder() {
+	p := filepath.ToSlash(a.ConfigFolder())
+	if !strings.HasPrefix(p, "/") {
+		p = "/" + p // Windows: C:/Users/... -> file:///C:/Users/...
+	}
+	runtime.BrowserOpenURL(a.ctx, (&url.URL{Scheme: "file", Path: p}).String())
+}
+
+// OpenURL opens a web link in the system browser.
+func (a *App) OpenURL(link string) {
+	if strings.HasPrefix(link, "https://") {
+		runtime.BrowserOpenURL(a.ctx, link)
 	}
 }
 
