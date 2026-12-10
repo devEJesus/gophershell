@@ -44,17 +44,70 @@ button.icon {
 }
 button.icon:hover { color: var(--text); }
 
+/* Text fields and dropdowns share one look. The native look is turned off because
+   WebKitGTK draws <select> and number spinners with GTK widgets that ignore the theme. */
 input, select {
+    -webkit-appearance: none;
+    appearance: none;
+    box-sizing: border-box;
+    height: 32px;
     font: inherit;
+    line-height: 20px;
     color: var(--text);
-    background: var(--bg);
+    background-color: var(--bg);
     border: 1px solid var(--border);
     border-radius: 4px;
     padding: 5px 8px;
     width: 100%;
+    margin: 0;
     user-select: text;
 }
 input:focus, select:focus { outline: none; border-color: var(--accent); }
+input:hover:not(:focus), select:hover:not(:focus) { border-color: var(--muted); }
+
+/* Chevron drawn with two gradients, so it follows the theme's --muted colour. */
+select {
+    padding-right: 30px;
+    cursor: pointer;
+    background-image:
+        linear-gradient(45deg, transparent 50%, var(--muted) 50%),
+        linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+    background-position: calc(100% - 15px) 50%, calc(100% - 10px) 50%;
+    background-size: 5px 5px, 5px 5px;
+    background-repeat: no-repeat;
+    text-overflow: ellipsis;
+}
+select:focus {
+    background-image:
+        linear-gradient(45deg, transparent 50%, var(--accent) 50%),
+        linear-gradient(135deg, var(--accent) 50%, transparent 50%);
+}
+select option { background: var(--bg-2); color: var(--text); }
+
+/* Number fields: no GTK spin buttons (arrow keys still change the value). */
+input[type=number] { -moz-appearance: textfield; }
+input[type=number]::-webkit-inner-spin-button,
+input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+
+/* Checkboxes drawn in theme colours (GTK's own checkbox ignores the theme). */
+input[type=checkbox] {
+    flex: none;
+    width: 16px;
+    height: 16px;
+    padding: 0;
+    border-radius: 4px;
+    cursor: pointer;
+    background-position: center;
+    background-repeat: no-repeat;
+    background-size: 12px 12px;
+}
+input[type=checkbox]:checked {
+    background-color: var(--accent);
+    border-color: var(--accent);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6.2 5 8.6l4.6-5' fill='none' stroke='white' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+input[type=checkbox]:disabled { opacity: .5; cursor: default; }
+input[type=checkbox]:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 .hidden { display: none !important; }
 .muted { color: var(--muted); }
@@ -127,8 +180,8 @@ input:focus, select:focus { outline: none; border-color: var(--accent); }
 #session-list { flex: 1; }
 .sidebar-footer { padding: 6px; border-top: 1px solid var(--border); }
 .sidebar-search { padding: 0 8px 6px; }
-.sidebar-search input { padding: 4px 8px; font-size: 12px; }
-.tab-rename { width: 120px; padding: 1px 4px; font-size: 13px; }
+.sidebar-search input { height: 28px; padding: 3px 8px; font-size: 12px; }
+.tab-rename { width: 120px; height: 22px; padding: 1px 4px; font-size: 13px; }
 .sidebar-footer button.icon { width: 100%; text-align: left; padding: 4px 6px; border-radius: 4px; }
 .sidebar-footer button.icon:hover { background: var(--bg-3); }
 
@@ -192,7 +245,7 @@ main {
     border-radius: 6px;
     box-shadow: 0 4px 12px rgba(0, 0, 0, .35);
 }
-.search-bar input { width: 200px; padding: 3px 6px; }
+.search-bar input { width: 200px; height: 26px; padding: 3px 6px; }
 .search-count { min-width: 64px; padding: 0 6px; color: var(--muted); font-size: 12px; text-align: center; }
 
 /* SFTP panel */
@@ -234,7 +287,7 @@ main {
 .sftp-header button.icon:hover { background: var(--bg-3); }
 .sftp-path { display: flex; gap: 4px; padding: 0 6px 6px; border-bottom: 1px solid var(--border); }
 .sftp-path button.icon { width: 26px; height: auto; border: 1px solid var(--border); }
-.sftp-path input { flex: 1; min-width: 0; padding: 3px 6px; font: 12px ui-monospace, "Cascadia Mono", Consolas, monospace; }
+.sftp-path input { flex: 1; min-width: 0; height: 26px; padding: 3px 6px; font: 12px ui-monospace, "Cascadia Mono", Consolas, monospace; }
 .sftp-list { flex: 1; overflow: auto; padding: 4px 0; }
 .sftp-footer { border-top: 1px solid var(--border); }
 .sftp-footer label.follow {
@@ -245,7 +298,7 @@ main {
     font-size: 12px;
     color: var(--text);
 }
-.sftp-footer label.follow input { width: auto; margin: 0; }
+.sftp-footer label.follow input { margin: 0; }
 .sftp-status {
     padding: 4px 10px;
     color: var(--muted);
@@ -346,7 +399,7 @@ dialog .row { display: flex; gap: 10px; }
 dialog .grow { flex: 1; }
 dialog .port { width: 90px; }
 dialog label.check { display: flex; align-items: center; gap: 8px; color: var(--text); }
-dialog label.check input { width: auto; margin: 0; }
+dialog label.check input { margin: 0; }
 /* Settings */
 #settings-dialog { width: 720px; max-width: calc(100vw - 32px); padding: 0; }
 #settings-dialog form { display: flex; flex-direction: column; }
@@ -381,7 +434,7 @@ dialog menu { display: flex; justify-content: flex-end; gap: 8px; padding: 0; ma
 #import-list ul { list-style: none; margin: 0; padding: 0; }
 #import-list label { display: flex; gap: 10px; align-items: flex-start; margin: 0; padding: 6px 4px; color: var(--text); border-radius: 4px; }
 #import-list label:hover { background: var(--bg-3); }
-#import-list input { width: auto; margin-top: 3px; }
+#import-list input { margin-top: 2px; }
 #import-list .detail { display: block; color: var(--muted); font-size: 12px; }
 #import-list .detail.warn, #import-sources .warn { color: var(--warn); }
 #import-list input:disabled + span { opacity: .5; }
