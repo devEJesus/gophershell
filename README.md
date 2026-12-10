@@ -111,3 +111,7 @@ machines. Saved passwords are stored under the service name `goterm`, keyed by s
 
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): how goterm is built
 - [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md): building, testing and releasing
+
+## License
+
+[MIT](LICENSE)
