@@ -40,6 +40,8 @@ Download the latest build from the [Releases page](https://github.com/devEJesus/
 
 - **Windows**: `gophershell-<version>-windows-amd64.zip`. Unzip and run `gophershell.exe`.
   Needs the WebView2 runtime, which is included in Windows 10 and 11.
+  The executable is not code-signed yet, so Windows SmartScreen may show *"Windows protected
+  your PC"* on first start. Click **More info → Run anyway**.
 - **Linux**: `gophershell-<version>-linux-amd64.tar.gz`. Extract and run `./gophershell`.
   Needs GTK 3 and WebKitGTK 4.1 (`webkit2gtk-4.1` on Arch, `libwebkit2gtk-4.1-0` on Debian/Ubuntu).
 
