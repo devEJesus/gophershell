@@ -16,7 +16,8 @@ Built with Go, [Wails v2](https://wails.io) and [xterm.js](https://xtermjs.org).
 - Tabbed xterm-256color terminals with resize; press Enter in a closed tab to reconnect
 - Keepalive every 30s; a dead connection closes the tab instead of hanging it
 - Files panel per tab: lazy directory tree with upload, download, new folder, delete; resizable
-- Ctrl+Shift+C / Ctrl+Shift+V copy and paste
+- Ctrl+Shift+C / Ctrl+Shift+V copy and paste, Ctrl+Shift+F find in scrollback (3000 lines)
+- WebGL rendering (falls back to DOM), Unicode 11 widths for emoji/CJK, clickable links
 
 ## Layout
 

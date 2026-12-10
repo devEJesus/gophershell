@@ -2,13 +2,17 @@ import '@xterm/xterm/css/xterm.css';
 import './style.css';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
+import { WebglAddon } from '@xterm/addon-webgl';
+import { Unicode11Addon } from '@xterm/addon-unicode11';
+import { SearchAddon } from '@xterm/addon-search';
+import { WebLinksAddon } from '@xterm/addon-web-links';
 import {
     ListSessions, SaveSession, DeleteSession,
     ScanImports, ImportFile, ImportSessions,
     Connect, StartShell, Write, Resize, Disconnect, ConfirmHostKey,
     SftpHome, SftpList, SftpDownload, SftpUpload, SftpMkdir, SftpRemove,
 } from '../wailsjs/go/main/App';
-import { EventsOn, EventsOff, ClipboardGetText, ClipboardSetText } from '../wailsjs/runtime/runtime';
+import { EventsOn, EventsOff, ClipboardGetText, ClipboardSetText, BrowserOpenURL } from '../wailsjs/runtime/runtime';
 
 const $ = (sel) => document.querySelector(sel);
 
@@ -281,8 +285,9 @@ function createTab(session) {
         cursorBlink: true,
         fontFamily: '"JetBrainsMono Nerd Font", "JetBrains Mono", "Cascadia Mono", Consolas, "DejaVu Sans Mono", monospace',
         fontSize: 14,
-        scrollback: 10000,
+        scrollback: 3000,
         theme: termTheme,
+        allowProposedApi: true, // needed by the unicode11 and search decoration APIs
     });
     const fit = new FitAddon();
     term.loadAddon(fit);
@@ -311,11 +316,21 @@ function createTab(session) {
         el('button', { class: 'icon', title: 'Close', onclick: (e) => { e.stopPropagation(); closeTab(tab); } }, '✕'),
     );
     tab.sftp = buildSftpPanel(tab);
-    tab.pane = el('div', { class: 'pane' }, termEl, tab.sftp.root);
+    tab.search = new SearchAddon();
+    tab.searchBar = buildSearchBar(tab);
+    tab.pane = el('div', { class: 'pane' },
+        el('div', { class: 'term-wrap' }, termEl, tab.searchBar.root),
+        tab.sftp.root,
+    );
 
     $('#tabs').append(tab.header);
     $('#panes').append(tab.pane);
     term.open(termEl);
+    term.loadAddon(new Unicode11Addon());
+    term.unicode.activeVersion = '11';
+    term.loadAddon(new WebLinksAddon((_event, uri) => BrowserOpenURL(uri)));
+    term.loadAddon(tab.search);
+    loadWebgl(term);
 
     term.onData((data) => {
         if (tab.state === 'connected') {
@@ -334,6 +349,10 @@ function createTab(session) {
             if (selection) ClipboardSetText(selection);
             return false;
         }
+        if (e.code === 'KeyF') {
+            tab.searchBar.open();
+            return false;
+        }
         if (e.code === 'KeyV') {
             ClipboardGetText().then((text) => text && term.paste(text));
             return false;
@@ -348,6 +367,86 @@ function createTab(session) {
     tabs.add(tab);
     activate(tab);
     return tab;
+}
+
+// GPU rendering. Falls back to xterm's default DOM renderer when WebGL is
+// missing (some WebKitGTK setups) or the GPU context is lost.
+function loadWebgl(term) {
+    try {
+        const webgl = new WebglAddon();
+        webgl.onContextLoss(() => webgl.dispose());
+        term.loadAddon(webgl);
+    } catch (err) {
+        console.warn('WebGL renderer unavailable, using DOM renderer:', err);
+    }
+}
+
+const searchDecorations = {
+    matchBackground: '#5c4b1c',
+    matchOverviewRuler: '#d29922',
+    activeMatchBackground: '#b8860b',
+    activeMatchColorOverviewRuler: '#ffd75f',
+};
+
+// Find bar over the terminal: Ctrl+Shift+F opens, Enter / Shift+Enter step, Esc closes.
+function buildSearchBar(tab) {
+    const input = el('input', { placeholder: 'Find in scrollback', spellcheck: 'false' });
+    const count = el('span', { class: 'search-count' });
+    const options = { decorations: searchDecorations };
+
+    const find = (backwards = false) => {
+        if (!input.value) return;
+        if (backwards) tab.search.findPrevious(input.value, options);
+        else tab.search.findNext(input.value, options);
+    };
+    const close = () => {
+        root.classList.add('hidden');
+        tab.search.clearDecorations();
+        count.textContent = '';
+        tab.term.focus();
+    };
+
+    input.addEventListener('input', () => {
+        if (input.value) tab.search.findNext(input.value, { ...options, incremental: true });
+        else {
+            tab.search.clearDecorations();
+            count.textContent = '';
+        }
+    });
+    input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            find(e.shiftKey);
+        } else if (e.key === 'Escape') {
+            close();
+        }
+    });
+    tab.search.onDidChangeResults(({ resultIndex, resultCount }) => {
+        if (!input.value) count.textContent = '';
+        else if (resultCount === 0) count.textContent = 'No results';
+        else count.textContent = resultIndex >= 0 ? `${resultIndex + 1}/${resultCount}` : `${resultCount}+`;
+    });
+
+    const button = (label, title, fn) => el('button', { class: 'icon', title, onclick: fn }, label);
+    const root = el('div', { class: 'search-bar hidden' },
+        input,
+        count,
+        button('↑', 'Previous (Shift+Enter)', () => find(true)),
+        button('↓', 'Next (Enter)', () => find(false)),
+        button('✕', 'Close (Esc)', close),
+    );
+
+    return {
+        root,
+        open() {
+            const selection = tab.term.getSelection();
+            if (selection && !selection.includes('\n')) input.value = selection;
+            root.classList.remove('hidden');
+            input.focus();
+            input.select();
+            find();
+        },
+    };
 }
 
 function activate(tab) {
