@@ -83,7 +83,7 @@ func TestParseMobaXterm(t *testing.T) {
 	}
 
 	db := cands[1]
-	want = Session{Name: "Clients / Acme / db", Host: "db.acme.local", Port: 2222, User: "me", AuthType: "password"}
+	want = Session{Name: "db", Folder: "Clients / Acme", Host: "db.acme.local", Port: 2222, User: "me", AuthType: "password"}
 	if db.Session != want {
 		t.Errorf("db = %+v", db.Session)
 	}

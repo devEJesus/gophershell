@@ -30,7 +30,7 @@ func (a *App) sftpClient(id string) (*sftp.Client, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.sftp == nil {
-		client, err := sftp.NewClient(c.client)
+		client, err := sftp.NewClient(c.client.Client)
 		if err != nil {
 			return nil, fmt.Errorf("open sftp: %w", err)
 		}

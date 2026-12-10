@@ -45,7 +45,7 @@ func scanMobaXtermFile(p string, env importEnv) ([]ImportCandidate, ImportSource
 }
 
 // parseMobaXterm reads SSH sessions from the [Bookmarks], [Bookmarks_1], ... sections.
-// SubRep names the session folder; other session types (RDP, VNC, ...) are skipped.
+// SubRep names the session folder (kept as Session.Folder); other session types (RDP, VNC, ...) are skipped.
 func parseMobaXterm(r io.Reader, env importEnv) ([]ImportCandidate, error) {
 	sc := bufio.NewScanner(r)
 	sc.Buffer(make([]byte, 64*1024), 1024*1024)
@@ -96,10 +96,7 @@ func mobaCandidate(name, value, folder string, env importEnv) (ImportCandidate, 
 		return ImportCandidate{}, false
 	}
 
-	s := Session{Name: name, Host: strings.TrimSpace(fields[1]), User: strings.TrimSpace(fields[3]), AuthType: "password"}
-	if folder != "" {
-		s.Name = folder + " / " + name
-	}
+	s := Session{Name: name, Folder: folder, Host: strings.TrimSpace(fields[1]), User: strings.TrimSpace(fields[3]), AuthType: "password"}
 	s.Port, _ = strconv.Atoi(strings.TrimSpace(fields[2]))
 	if s.Port <= 0 {
 		s.Port = 22

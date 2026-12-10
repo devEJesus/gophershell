@@ -323,7 +323,7 @@ func TestKeepaliveClosesDeadConnection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	go keepalive(c, 20*time.Millisecond, 50*time.Millisecond)
+	go keepalive(c.client, 20*time.Millisecond, 50*time.Millisecond)
 
 	closed := make(chan struct{})
 	go func() {

@@ -12,6 +12,10 @@ export function DeleteSession(arg1:string):Promise<void>;
 
 export function Disconnect(arg1:string):Promise<void>;
 
+export function Duplicate(arg1:string):Promise<string>;
+
+export function ForgetSecret(arg1:string):Promise<void>;
+
 export function GetSettings():Promise<main.Settings>;
 
 export function ImportFile():Promise<main.ImportScan>;
@@ -19,6 +23,8 @@ export function ImportFile():Promise<main.ImportScan>;
 export function ImportSessions(arg1:Array<main.Session>):Promise<number>;
 
 export function ListSessions():Promise<Array<main.Session>>;
+
+export function RememberSecret(arg1:string,arg2:string):Promise<void>;
 
 export function Resize(arg1:string,arg2:number,arg3:number):Promise<void>;
 

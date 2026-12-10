@@ -28,6 +28,8 @@ export namespace main {
 	    user: string;
 	    authType: string;
 	    keyPath: string;
+	    folder: string;
+	    savePassword: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new Session(source);
@@ -42,6 +44,8 @@ export namespace main {
 	        this.user = source["user"];
 	        this.authType = source["authType"];
 	        this.keyPath = source["keyPath"];
+	        this.folder = source["folder"];
+	        this.savePassword = source["savePassword"];
 	    }
 	}
 	export class ImportCandidate {

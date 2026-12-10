@@ -8,7 +8,7 @@ import { SearchAddon } from '@xterm/addon-search';
 import { WebLinksAddon } from '@xterm/addon-web-links';
 import {
     ListSessions, SaveSession, DeleteSession,
-    ScanImports, ImportFile, ImportSessions, GetSettings, SaveSettings, DefaultSettings,
+    ScanImports, ImportFile, ImportSessions, Duplicate, RememberSecret, GetSettings, SaveSettings, DefaultSettings,
     Connect, StartShell, Write, Resize, Disconnect, ConfirmHostKey,
     SftpHome, SftpList, SftpDownload, SftpUpload, SftpMkdir, SftpRemove,
 } from '../wailsjs/go/main/App';
@@ -76,20 +76,35 @@ const alertBox =(title, message) => confirmBox(title, message, { cancel: false }
 
 // Returns the entered text, or null when cancelled.
 async function promptBox(title, message, { password = false } = {}) {
+    const result = await promptDialog(title, message, { password });
+    return result ? result.value : null;
+}
+
+// Asks for a password or passphrase with a "Remember" checkbox.
+// Returns { value, remember }, or null when cancelled.
+function promptSecret(title, message, rememberDefault) {
+    return promptDialog(title, message, { password: true, remember: rememberDefault });
+}
+
+// `remember` undefined hides the checkbox.
+async function promptDialog(title, message, { password = false, remember } = {}) {
     const dlg = $('#prompt-dialog');
-    const input = dlg.querySelector('input');
+    const input = dlg.querySelector('input[name=value]');
+    const box = $('#prompt-remember');
     const { action, data } = await showDialog(dlg, {
         setup: () => {
             $('#prompt-title').textContent = title;
             $('#prompt-message').textContent = message;
             input.type = password ? 'password' : 'text';
             input.value = '';
+            $('#prompt-remember-row').classList.toggle('hidden', remember === undefined);
+            box.checked = Boolean(remember);
             requestAnimationFrame(() => input.focus());
         },
         collect: () => {
             const value = input.value;
             input.value = '';
-            return value;
+            return { value, remember: box.checked };
         },
     });
     return action === 'ok' ? data : null;
@@ -99,9 +114,24 @@ async function promptBox(title, message, { password = false } = {}) {
 
 function syncKeyField() {
     const form = $('#session-dialog form');
-    form.querySelector('.key-only').classList.toggle('hidden', form.elements.authType.value !== 'key');
+    const auth = form.elements.authType.value;
+    form.querySelector('.key-only').classList.toggle('hidden', auth !== 'key');
+    form.querySelector('.secret-only').classList.toggle('hidden', auth === 'agent');
 }
 $('#session-dialog select[name=authType]').addEventListener('change', syncKeyField);
+
+// Collapsed sidebar folders are a per-machine view preference.
+const COLLAPSED_KEY = 'goterm.collapsedFolders';
+let collapsedFolders = new Set();
+try {
+    collapsedFolders = new Set(JSON.parse(localStorage.getItem(COLLAPSED_KEY) || '[]'));
+} catch {}
+
+function saveCollapsedFolders() {
+    try {
+        localStorage.setItem(COLLAPSED_KEY, JSON.stringify([...collapsedFolders]));
+    } catch {}
+}
 
 async function refreshSessions() {
     let sessions = [];
@@ -111,25 +141,55 @@ async function refreshSessions() {
         await alertBox('Could not load sessions', errText(err));
     }
     const list = $('#session-list');
-    list.replaceChildren(...sessions.map((s) => {
-        const action = (label, title, fn) => el('button', {
-            class: 'icon',
-            title,
-            onclick: (e) => { e.stopPropagation(); fn(); },
-        }, label);
-        return el('li', {
-            class: 'session',
-            title: `${s.user}@${s.host}:${s.port}`,
-            ondblclick: () => openSession(s),
+    const action = (label, title, fn) => el('button', {
+        class: 'icon',
+        title,
+        onclick: (e) => { e.stopPropagation(); fn(); },
+    }, label);
+    const sessionRow = (s, nested) => el('li', {
+        class: `session${nested ? ' nested' : ''}`,
+        title: `${s.user}@${s.host}:${s.port}`,
+        ondblclick: () => openSession(s),
+    },
+        el('span', { class: 'session-name' }, s.name),
+        el('span', { class: 'session-actions' },
+            action('▶', 'Connect', () => openSession(s)),
+            action('✎', 'Edit', () => editSession(s)),
+            action('✕', 'Delete', () => deleteSession(s)),
+        ),
+    );
+
+    // Sessions without a folder first, then one collapsible group per folder
+    // (ListSessions already sorts by folder, then name).
+    const groups = new Map();
+    for (const s of sessions) {
+        if (!groups.has(s.folder)) groups.set(s.folder, []);
+        groups.get(s.folder).push(s);
+    }
+    const rows = [];
+    for (const [folder, items] of groups) {
+        if (!folder) {
+            rows.push(...items.map((s) => sessionRow(s, false)));
+            continue;
+        }
+        const open = !collapsedFolders.has(folder);
+        rows.push(el('li', {
+            class: 'folder',
+            onclick: () => {
+                if (open) collapsedFolders.add(folder);
+                else collapsedFolders.delete(folder);
+                saveCollapsedFolders();
+                refreshSessions();
+            },
         },
-            el('span', { class: 'session-name' }, s.name),
-            el('span', { class: 'session-actions' },
-                action('▶', 'Connect', () => openSession(s)),
-                action('✎', 'Edit', () => editSession(s)),
-                action('✕', 'Delete', () => deleteSession(s)),
-            ),
-        );
-    }));
+            el('span', { class: `twisty${open ? ' open' : ''}` }, '›'),
+            el('span', { class: 'session-name' }, folder),
+            el('span', { class: 'folder-count' }, String(items.length)),
+        ));
+        if (open) rows.push(...items.map((s) => sessionRow(s, true)));
+    }
+    list.replaceChildren(...rows);
+    $('#folder-list').replaceChildren(...[...groups.keys()].filter(Boolean).map((f) => el('option', { value: f })));
     if (sessions.length === 0) {
         list.append(el('li', { class: 'hint' }, 'No sessions yet. Click + to add one.'));
     }
@@ -144,13 +204,17 @@ async function editSession(session) {
             form.reset();
             $('#session-dialog-title').textContent = session ? 'Edit session' : 'New session';
             if (session) {
-                for (const key of ['name', 'host', 'user', 'port', 'authType', 'keyPath']) {
+                for (const key of ['name', 'folder', 'host', 'user', 'port', 'authType', 'keyPath']) {
                     form.elements[key].value = session[key] ?? '';
                 }
+                form.elements.savePassword.checked = Boolean(session.savePassword);
             }
             syncKeyField();
         },
-        collect: () => Object.fromEntries(new FormData(form)),
+        collect: () => ({
+            ...Object.fromEntries(new FormData(form)),
+            savePassword: form.elements.savePassword.checked && form.elements.authType.value !== 'agent',
+        }),
     });
     if (action !== 'save') return;
 
@@ -382,6 +446,7 @@ function createTab(session) {
         tab.status,
         el('span', {}, session.name),
         tab.sftpBtn,
+        el('button', { class: 'icon', title: 'Duplicate tab, reusing the connection (Ctrl+Shift+D)', onclick: (e) => { e.stopPropagation(); duplicateTab(tab); } }, '⧉'),
         el('button', { class: 'icon', title: 'Close', onclick: (e) => { e.stopPropagation(); closeTab(tab); } }, '✕'),
     );
     tab.sftp = buildSftpPanel(tab);
@@ -429,6 +494,10 @@ function createTab(session) {
         if (e.code === 'KeyC') {
             const selection = term.getSelection();
             if (selection) ClipboardSetText(selection);
+            return false;
+        }
+        if (e.code === 'KeyD') {
+            duplicateTab(tab);
             return false;
         }
         if (e.code === 'KeyF') {
@@ -580,32 +649,63 @@ async function openSession(session) {
     await connectTab(tab);
 }
 
-// Connects with the given secret; prompts for a key passphrase when the backend asks for one.
-async function connectWithPrompts(session, secret) {
-    try {
-        return await Connect(session, secret);
-    } catch (err) {
-        if (!errText(err).includes('passphrase required')) throw err;
-        const passphrase = await promptBox('Key passphrase', session.keyPath, { password: true });
-        if (passphrase === null) return null;
-        return await Connect(session, passphrase);
+// Opens a connection. The secret comes from, in order: this tab's earlier login
+// (so reconnect needs no typing), the keyring (empty secret = "use saved"), or a
+// prompt. Returns the connection ID, or null when the user cancels.
+async function connectWithPrompts(tab) {
+    const s = tab.session;
+    let secret = tab.secret ?? '';
+    let prompted = null;
+    for (let attempt = 0; ; attempt++) {
+        try {
+            const id = await Connect(s, secret);
+            if (secret) tab.secret = secret;
+            if (prompted) await updateSavedSecret(s, prompted);
+            return id;
+        } catch (err) {
+            const msg = errText(err);
+            const wrongPassword = s.authType === 'password' && msg.includes('unable to authenticate');
+            const needSecret = msg.includes('password required') || msg.includes('passphrase required') || wrongPassword;
+            if (!needSecret || attempt >= 3) throw err;
+            if (wrongPassword) tab.term.writeln('\x1b[33mWrong password.\x1b[0m');
+            tab.secret = null;
+            const isKey = s.authType === 'key';
+            prompted = await promptSecret(isKey ? 'Key passphrase' : 'Password', isKey ? s.keyPath : `${s.user}@${s.host}`, Boolean(s.savePassword));
+            if (!prompted) return null;
+            secret = prompted.value;
+        }
     }
 }
 
-async function connectTab(tab) {
+// Stores or drops the keyring entry after a login typed at the prompt.
+async function updateSavedSecret(session, { value, remember }) {
+    try {
+        if (remember) await RememberSecret(session.id, value);
+        if (remember !== Boolean(session.savePassword)) {
+            // SaveSession also deletes the keyring entry when savePassword is false.
+            Object.assign(session, await SaveSession({ ...session, savePassword: remember }));
+            refreshSessions();
+        }
+    } catch (err) {
+        await alertBox('Could not save the password', `${errText(err)}\n\nOn Linux this needs a running keyring service such as GNOME Keyring or KWallet.`);
+    }
+}
+
+// Opens a second tab on the same connection: no new login.
+async function duplicateTab(source) {
+    const tab = createTab(source.session);
+    tab.secret = source.secret;
+    await connectTab(tab, source.state === 'connected' ? source.connId : null);
+}
+
+async function connectTab(tab, duplicateOf = null) {
     const s = tab.session;
     setState(tab, 'connecting');
-    tab.term.writeln(`\x1b[90mConnecting to ${s.user}@${s.host}:${s.port}...\x1b[0m`);
-
-    let secret = '';
-    if (s.authType === 'password') {
-        secret = await promptBox('Password', `${s.user}@${s.host}`, { password: true });
-        if (secret === null) return markClosed(tab, 'Cancelled.');
-    }
+    tab.term.writeln(`\x1b[90m${duplicateOf ? 'Opening a new shell on' : 'Connecting to'} ${s.user}@${s.host}:${s.port}...\x1b[0m`);
 
     let id;
     try {
-        id = await connectWithPrompts(s, secret);
+        id = duplicateOf ? await Duplicate(duplicateOf).catch(() => connectWithPrompts(tab)) : await connectWithPrompts(tab);
     } catch (err) {
         tab.term.writeln(`\x1b[31m${errText(err)}\x1b[0m`);
         if (errText(err).includes('unable to authenticate')) {

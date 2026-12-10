@@ -19,6 +19,9 @@ type Session struct {
 	User     string `json:"user"`
 	AuthType string `json:"authType"` // "password", "key" or "agent"
 	KeyPath  string `json:"keyPath"`
+	Folder   string `json:"folder"` // sidebar group; "" = top level
+	// SavePassword keeps the password or key passphrase in the OS keyring.
+	SavePassword bool `json:"savePassword"`
 }
 
 type sessionStore struct {
@@ -62,6 +65,10 @@ func (a *App) ListSessions() ([]Session, error) {
 		return nil, err
 	}
 	sort.Slice(list, func(i, j int) bool {
+		fi, fj := strings.ToLower(list[i].Folder), strings.ToLower(list[j].Folder)
+		if fi != fj {
+			return fi < fj
+		}
 		return strings.ToLower(list[i].Name) < strings.ToLower(list[j].Name)
 	})
 	return list, nil
@@ -73,6 +80,7 @@ func (a *App) SaveSession(s Session) (Session, error) {
 	s.User = strings.TrimSpace(s.User)
 	s.Name = strings.TrimSpace(s.Name)
 	s.KeyPath = strings.TrimSpace(s.KeyPath)
+	s.Folder = strings.TrimSpace(s.Folder)
 	if s.Host == "" || s.User == "" {
 		return s, errors.New("host and user are required")
 	}
@@ -114,7 +122,13 @@ func (a *App) SaveSession(s Session) (Session, error) {
 	if !replaced {
 		list = append(list, s)
 	}
-	return s, a.store.save(list)
+	if err := a.store.save(list); err != nil {
+		return s, err
+	}
+	if !s.SavePassword {
+		_ = a.ForgetSecret(s.ID)
+	}
+	return s, nil
 }
 
 func (a *App) DeleteSession(id string) error {
@@ -131,5 +145,9 @@ func (a *App) DeleteSession(id string) error {
 			kept = append(kept, s)
 		}
 	}
-	return a.store.save(kept)
+	if err := a.store.save(kept); err != nil {
+		return err
+	}
+	_ = a.ForgetSecret(id)
+	return nil
 }

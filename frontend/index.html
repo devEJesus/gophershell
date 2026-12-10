@@ -35,7 +35,11 @@
 <dialog id="session-dialog">
     <form method="dialog">
         <h2 id="session-dialog-title">New session</h2>
-        <label>Name <input name="name" placeholder="optional"></label>
+        <div class="row">
+            <label class="grow">Name <input name="name" placeholder="optional"></label>
+            <label class="grow">Folder <input name="folder" list="folder-list" placeholder="optional"></label>
+        </div>
+        <datalist id="folder-list"></datalist>
         <label>Host <input name="host" required></label>
         <div class="row">
             <label class="grow">User <input name="user" required></label>
@@ -49,6 +53,7 @@
             </select>
         </label>
         <label class="key-only">Key file <input name="keyPath" placeholder="~/.ssh/id_ed25519"></label>
+        <label class="check secret-only"><input name="savePassword" type="checkbox"> Remember password / passphrase in the system keyring</label>
         <menu>
             <button type="button" data-cancel>Cancel</button>
             <button value="save" class="primary">Save</button>
@@ -103,6 +108,7 @@
         <h2 id="prompt-title"></h2>
         <p id="prompt-message"></p>
         <input name="value" autocomplete="off">
+        <label class="check" id="prompt-remember-row"><input type="checkbox" id="prompt-remember"> Remember in the system keyring</label>
         <menu>
             <button type="button" data-cancel>Cancel</button>
             <button value="ok" class="primary">OK</button>

@@ -22,6 +22,14 @@ export function Disconnect(arg1) {
   return window['go']['main']['App']['Disconnect'](arg1);
 }
 
+export function Duplicate(arg1) {
+  return window['go']['main']['App']['Duplicate'](arg1);
+}
+
+export function ForgetSecret(arg1) {
+  return window['go']['main']['App']['ForgetSecret'](arg1);
+}
+
 export function GetSettings() {
   return window['go']['main']['App']['GetSettings']();
 }
@@ -36,6 +44,10 @@ export function ImportSessions(arg1) {
 
 export function ListSessions() {
   return window['go']['main']['App']['ListSessions']();
+}
+
+export function RememberSecret(arg1, arg2) {
+  return window['go']['main']['App']['RememberSecret'](arg1, arg2);
 }
 
 export function Resize(arg1, arg2, arg3) {

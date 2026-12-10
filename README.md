@@ -5,7 +5,10 @@ Built with Go, [Wails v2](https://wails.io) and [xterm.js](https://xtermjs.org).
 
 ## Features
 
-- Saved sessions (`~/.config/goterm/sessions.json`; passwords are never stored)
+- Saved sessions (`~/.config/goterm/sessions.json`) grouped in collapsible folders
+- Optional saved passwords/passphrases in the OS keyring (Windows Credential Manager, Secret
+  Service on Linux), never in the JSON; a tab remembers its login so reconnect needs no typing
+- Duplicate tab (⧉ or Ctrl+Shift+D): a new shell on the same SSH connection, no new login
 - Import sessions (offered at startup when new ones exist, or via the ⇣ button) from:
   OpenSSH config (`~/.ssh/config` and the system-wide `ssh_config`), MobaXterm (`MobaXterm.ini`),
   PuTTY (Windows registry), or any file picked with "From file…"

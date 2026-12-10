@@ -22,6 +22,9 @@ import (
 // errPassphraseRequired tells the frontend to prompt for the key passphrase and retry.
 var errPassphraseRequired = errors.New("passphrase required")
 
+// errPasswordRequired tells the frontend to prompt for the password.
+var errPasswordRequired = errors.New("password required")
+
 const (
 	keepaliveInterval = 30 * time.Second
 	keepaliveTimeout  = 15 * time.Second
@@ -30,10 +33,44 @@ const (
 	flushInterval = 5 * time.Millisecond
 )
 
-// conn is one SSH connection backing one terminal tab.
+// sharedClient is one SSH connection. Several tabs can use it ("Duplicate tab");
+// it is closed when the last tab using it closes.
+type sharedClient struct {
+	*ssh.Client
+	done chan struct{} // closed when the last reference is released
+
+	mu   sync.Mutex
+	refs int
+}
+
+func newSharedClient(client *ssh.Client) *sharedClient {
+	return &sharedClient{Client: client, done: make(chan struct{}), refs: 1}
+}
+
+// acquire adds a reference; it fails once the client has been released for good.
+func (sc *sharedClient) acquire() bool {
+	sc.mu.Lock()
+	defer sc.mu.Unlock()
+	if sc.refs == 0 {
+		return false
+	}
+	sc.refs++
+	return true
+}
+
+func (sc *sharedClient) release() {
+	sc.mu.Lock()
+	defer sc.mu.Unlock()
+	sc.refs--
+	if sc.refs == 0 {
+		close(sc.done)
+		sc.Client.Close()
+	}
+}
+
+// conn is one terminal tab: a shell session (and lazily an SFTP client) on a sharedClient.
 type conn struct {
-	client *ssh.Client
-	done   chan struct{} // closed by close()
+	client *sharedClient
 
 	mu      sync.Mutex
 	session *ssh.Session
@@ -43,13 +80,12 @@ type conn struct {
 	closeOnce sync.Once
 }
 
-func newConn(client *ssh.Client) *conn {
-	return &conn{client: client, done: make(chan struct{})}
+func newConn(client *sharedClient) *conn {
+	return &conn{client: client}
 }
 
 func (c *conn) close() {
 	c.closeOnce.Do(func() {
-		close(c.done)
 		c.mu.Lock()
 		defer c.mu.Unlock()
 		if c.sftp != nil {
@@ -58,7 +94,7 @@ func (c *conn) close() {
 		if c.session != nil {
 			c.session.Close()
 		}
-		c.client.Close()
+		c.client.release()
 	})
 }
 
@@ -83,7 +119,15 @@ func (a *App) closeConn(id string) {
 }
 
 // Connect dials and authenticates. It returns a connection ID; call StartShell next.
+// An empty secret means "use the saved one": the keyring entry when the session
+// has SavePassword, otherwise errPasswordRequired / errPassphraseRequired.
 func (a *App) Connect(s Session, secret string) (string, error) {
+	if secret == "" {
+		secret = savedSecret(s)
+	}
+	if s.AuthType == "password" && secret == "" {
+		return "", errPasswordRequired
+	}
 	auth, cleanup, err := authMethods(s, secret)
 	if err != nil {
 		return "", err
@@ -110,41 +154,58 @@ func (a *App) Connect(s Session, secret string) (string, error) {
 		return "", err
 	}
 
+	shared := newSharedClient(client)
+	go keepalive(shared, keepaliveInterval, keepaliveTimeout)
+	return a.addConn(newConn(shared)), nil
+}
+
+func (a *App) addConn(c *conn) string {
 	id := newID()
-	c := newConn(client)
 	a.mu.Lock()
 	a.conns[id] = c
 	a.mu.Unlock()
-	go keepalive(c, keepaliveInterval, keepaliveTimeout)
-	return id, nil
+	return id
+}
+
+// Duplicate opens another tab on an existing connection, so no new login is needed.
+// Call StartShell with the returned ID.
+func (a *App) Duplicate(id string) (string, error) {
+	c, err := a.getConn(id)
+	if err != nil {
+		return "", err
+	}
+	if !c.client.acquire() {
+		return "", errors.New("connection is closed")
+	}
+	return a.addConn(newConn(c.client)), nil
 }
 
 // keepalive closes the client when the server stops answering, so a dead
 // network ends the shell (and fires "term:closed") instead of hanging the tab.
-func keepalive(c *conn, interval, timeout time.Duration) {
+func keepalive(sc *sharedClient, interval, timeout time.Duration) {
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	for {
 		select {
-		case <-c.done:
+		case <-sc.done:
 			return
 		case <-ticker.C:
 		}
 		reply := make(chan error, 1)
 		go func() {
-			_, _, err := c.client.SendRequest("keepalive@openssh.com", true, nil)
+			_, _, err := sc.SendRequest("keepalive@openssh.com", true, nil)
 			reply <- err
 		}()
 		select {
 		case err := <-reply:
 			if err != nil {
-				c.client.Close()
+				sc.Close()
 				return
 			}
 		case <-time.After(timeout):
-			c.client.Close()
+			sc.Close()
 			return
-		case <-c.done:
+		case <-sc.done:
 			return
 		}
 	}
