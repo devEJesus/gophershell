@@ -1,0 +1,59 @@
+# goterm
+
+A small MobaXterm-style SSH client: saved sessions, tabbed terminals and an SFTP browser.
+Built with Go, [Wails v2](https://wails.io) and [xterm.js](https://xtermjs.org).
+
+## Features
+
+- Saved sessions (`~/.config/goterm/sessions.json`; passwords are never stored)
+- Import hosts from `~/.ssh/config` (offered at startup when new hosts exist, or via the ⇣ button)
+- Auth: password (plus keyboard-interactive), private key (with passphrase prompt), ssh-agent
+  (`SSH_AUTH_SOCK` on Linux; the OpenSSH agent pipe `\\.\pipe\openssh-ssh-agent` on Windows)
+- Host key verification against `~/.ssh/known_hosts` and `~/.config/goterm/known_hosts`;
+  unknown hosts ask for confirmation, changed keys are refused
+- Tabbed xterm-256color terminals with resize; press Enter in a closed tab to reconnect
+- Keepalive every 30s; a dead connection closes the tab instead of hanging it
+- SFTP side panel per tab: browse, upload, download, new folder, delete
+- Ctrl+Shift+C / Ctrl+Shift+V copy and paste
+
+## Layout
+
+| File | Purpose |
+|------|---------|
+| `app.go` | App struct, startup/shutdown, config dir |
+| `store.go` | Session CRUD (JSON file) |
+| `ssh.go` | Connect, PTY shell, output batching, keepalive, auth, host keys |
+| `agent_unix.go`, `agent_windows.go` | ssh-agent connection per OS |
+| `import.go` | Import hosts from `~/.ssh/config` |
+| `sftp.go` | SFTP operations |
+| `frontend/src/main.js` | UI: sessions, tabs, terminal, SFTP panel |
+
+Terminal output goes Go → JS as base64 on the `term:data:<id>` event, so UTF-8 sequences split
+across reads stay intact. Output is batched (first chunk at once, then every 5ms) so a flood such
+as `cat bigfile` does not freeze the UI. Input goes JS → Go through the bound `Write` method.
+
+## Develop
+
+Requires Go, Node and the Wails CLI (`go install github.com/wailsapp/wails/v2/cmd/wails@latest`).
+On Linux with WebKitGTK 4.1 (Arch, Ubuntu 24.04+) add the `webkit2_41` tag:
+
+```sh
+wails dev -tags webkit2_41     # live reload
+wails build -tags webkit2_41   # binary at build/bin/goterm
+```
+
+Windows is a supported target. Build on Windows with `wails build`, or cross-compile from Linux:
+
+```sh
+wails build -platform windows/amd64 -o goterm.exe   # needs the WebView2 runtime (built into Windows 10/11)
+```
+
+## Test
+
+```sh
+(cd frontend && npm run build)   # go:embed needs frontend/dist
+go test -race ./...
+```
+
+The tests run an in-process SSH server (echo shell + in-memory SFTP), so they need no network or
+real server. CI (`.github/workflows/ci.yml`) runs vet, tests and a full app build on Linux and Windows.

@@ -1,0 +1,396 @@
+package main
+
+import (
+	"bytes"
+	"crypto/ed25519"
+	"crypto/rand"
+	"encoding/base64"
+	"errors"
+	"net"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/pkg/sftp"
+	"golang.org/x/crypto/ssh"
+	"golang.org/x/crypto/ssh/knownhosts"
+)
+
+const (
+	testUser     = "tester"
+	testPassword = "secret"
+)
+
+// testServer is an in-process SSH server: the shell echoes input and exits on
+// "exit", and the sftp subsystem serves an in-memory filesystem.
+type testServer struct {
+	addr   string
+	host   string
+	port   int
+	signer ssh.Signer
+	// ignoreKeepalive makes the server never answer global requests, like a dead peer.
+	ignoreKeepalive bool
+}
+
+func startTestServer(t *testing.T, ignoreKeepalive bool) *testServer {
+	t.Helper()
+	_, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	signer, err := ssh.NewSignerFromKey(priv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := &ssh.ServerConfig{
+		PasswordCallback: func(c ssh.ConnMetadata, pass []byte) (*ssh.Permissions, error) {
+			if c.User() == testUser && string(pass) == testPassword {
+				return nil, nil
+			}
+			return nil, errors.New("access denied")
+		},
+	}
+	cfg.AddHostKey(signer)
+
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { ln.Close() })
+
+	srv := &testServer{addr: ln.Addr().String(), signer: signer, ignoreKeepalive: ignoreKeepalive}
+	host, port, _ := net.SplitHostPort(srv.addr)
+	srv.host = host
+	srv.port, _ = strconv.Atoi(port)
+
+	go func() {
+		for {
+			nc, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go srv.serveConn(nc, cfg)
+		}
+	}()
+	return srv
+}
+
+func (srv *testServer) serveConn(nc net.Conn, cfg *ssh.ServerConfig) {
+	sc, chans, reqs, err := ssh.NewServerConn(nc, cfg)
+	if err != nil {
+		nc.Close()
+		return
+	}
+	defer sc.Close()
+	go func() {
+		for req := range reqs {
+			if srv.ignoreKeepalive {
+				continue
+			}
+			req.Reply(false, nil)
+		}
+	}()
+	for nch := range chans {
+		if nch.ChannelType() != "session" {
+			nch.Reject(ssh.UnknownChannelType, "only sessions")
+			continue
+		}
+		ch, chReqs, err := nch.Accept()
+		if err != nil {
+			return
+		}
+		go handleSession(ch, chReqs)
+	}
+}
+
+func handleSession(ch ssh.Channel, reqs <-chan *ssh.Request) {
+	for req := range reqs {
+		switch req.Type {
+		case "pty-req", "window-change", "env":
+			req.Reply(true, nil)
+		case "shell":
+			req.Reply(true, nil)
+			go echoShell(ch)
+		case "subsystem":
+			if len(req.Payload) > 4 && string(req.Payload[4:]) == "sftp" {
+				req.Reply(true, nil)
+				go func() {
+					server := sftp.NewRequestServer(ch, sftp.InMemHandler())
+					_ = server.Serve()
+					server.Close()
+					ch.Close()
+				}()
+			} else {
+				req.Reply(false, nil)
+			}
+		default:
+			req.Reply(false, nil)
+		}
+	}
+}
+
+func echoShell(ch ssh.Channel) {
+	defer ch.Close()
+	var seen []byte
+	buf := make([]byte, 1024)
+	for {
+		n, err := ch.Read(buf)
+		if n > 0 {
+			ch.Write(buf[:n])
+			seen = append(seen, buf[:n]...)
+			if bytes.Contains(seen, []byte("exit\r")) {
+				ch.SendRequest("exit-status", false, ssh.Marshal(struct{ Status uint32 }{0}))
+				return
+			}
+		}
+		if err != nil {
+			return
+		}
+	}
+}
+
+type event struct {
+	name string
+	data []interface{}
+}
+
+// newTestApp returns an App with temp config paths and a channel of emitted events.
+func newTestApp(t *testing.T) (*App, chan event) {
+	t.Helper()
+	dir := t.TempDir()
+	a := NewApp()
+	a.store = &sessionStore{path: filepath.Join(dir, "sessions.json")}
+	a.knownHostsPath = filepath.Join(dir, "known_hosts")
+	events := make(chan event, 1000)
+	a.emit = func(name string, data ...interface{}) { events <- event{name, data} }
+	t.Cleanup(func() { a.shutdown(nil) })
+	return a, events
+}
+
+func waitEvent(t *testing.T, events <-chan event, match func(event) bool) event {
+	t.Helper()
+	deadline := time.After(5 * time.Second)
+	for {
+		select {
+		case e := <-events:
+			if match(e) {
+				return e
+			}
+		case <-deadline:
+			t.Fatal("timed out waiting for event")
+		}
+	}
+}
+
+func (srv *testServer) session() Session {
+	return Session{Host: srv.host, Port: srv.port, User: testUser, AuthType: "password"}
+}
+
+// trustHost writes the server's key to the app's known_hosts so Connect does not prompt.
+func trustHost(t *testing.T, a *App, srv *testServer, key ssh.PublicKey) {
+	t.Helper()
+	line := knownhosts.Line([]string{knownhosts.Normalize(srv.addr)}, key)
+	if err := os.WriteFile(a.knownHostsPath, []byte(line+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestConnectWrongPassword(t *testing.T) {
+	srv := startTestServer(t, false)
+	a, _ := newTestApp(t)
+	trustHost(t, a, srv, srv.signer.PublicKey())
+
+	_, err := a.Connect(srv.session(), "wrong")
+	if err == nil || !strings.Contains(err.Error(), "unable to authenticate") {
+		t.Fatalf("err = %v, want authentication failure", err)
+	}
+}
+
+func TestUnknownHostKeyPrompt(t *testing.T) {
+	for _, accept := range []bool{true, false} {
+		t.Run(strconv.FormatBool(accept), func(t *testing.T) {
+			srv := startTestServer(t, false)
+			a, events := newTestApp(t)
+
+			type result struct {
+				id  string
+				err error
+			}
+			done := make(chan result, 1)
+			go func() {
+				id, err := a.Connect(srv.session(), testPassword)
+				done <- result{id, err}
+			}()
+
+			e := waitEvent(t, events, func(e event) bool { return e.name == "hostkey:confirm" })
+			prompt := e.data[0].(HostKeyPrompt)
+			if prompt.Fingerprint != ssh.FingerprintSHA256(srv.signer.PublicKey()) {
+				t.Errorf("fingerprint = %s", prompt.Fingerprint)
+			}
+			a.ConfirmHostKey(prompt.ID, accept)
+
+			r := <-done
+			if accept {
+				if r.err != nil {
+					t.Fatalf("connect: %v", r.err)
+				}
+				// The key is now saved, so a second connect must not prompt.
+				id, err := a.Connect(srv.session(), testPassword)
+				if err != nil {
+					t.Fatalf("second connect: %v", err)
+				}
+				a.Disconnect(id)
+				a.Disconnect(r.id)
+			} else if r.err == nil || !strings.Contains(r.err.Error(), "host key rejected") {
+				t.Fatalf("err = %v, want host key rejected", r.err)
+			}
+		})
+	}
+}
+
+func TestChangedHostKeyRefused(t *testing.T) {
+	srv := startTestServer(t, false)
+	a, events := newTestApp(t)
+	other, _, _ := ed25519.GenerateKey(rand.Reader)
+	otherKey, _ := ssh.NewPublicKey(other)
+	trustHost(t, a, srv, otherKey)
+
+	_, err := a.Connect(srv.session(), testPassword)
+	if err == nil || !strings.Contains(err.Error(), "HOST KEY CHANGED") {
+		t.Fatalf("err = %v, want HOST KEY CHANGED", err)
+	}
+	select {
+	case e := <-events:
+		t.Fatalf("unexpected event %s", e.name)
+	default:
+	}
+}
+
+func TestShellRoundTrip(t *testing.T) {
+	srv := startTestServer(t, false)
+	a, events := newTestApp(t)
+	trustHost(t, a, srv, srv.signer.PublicKey())
+
+	id, err := a.Connect(srv.session(), testPassword)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.StartShell(id, 80, 24); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Resize(id, 120, 40); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Write(id, "héllo\r"); err != nil {
+		t.Fatal(err)
+	}
+
+	var output []byte
+	waitEvent(t, events, func(e event) bool {
+		if e.name != "term:data:"+id {
+			return false
+		}
+		chunk, err := base64.StdEncoding.DecodeString(e.data[0].(string))
+		if err != nil {
+			t.Fatal(err)
+		}
+		output = append(output, chunk...)
+		return bytes.Contains(output, []byte("héllo"))
+	})
+
+	if err := a.Write(id, "exit\r"); err != nil {
+		t.Fatal(err)
+	}
+	waitEvent(t, events, func(e event) bool { return e.name == "term:closed:"+id })
+	if _, err := a.getConn(id); err == nil {
+		t.Error("connection still registered after shell exit")
+	}
+}
+
+func TestKeepaliveClosesDeadConnection(t *testing.T) {
+	srv := startTestServer(t, true)
+	a, _ := newTestApp(t)
+	trustHost(t, a, srv, srv.signer.PublicKey())
+
+	id, err := a.Connect(srv.session(), testPassword)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := a.getConn(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	go keepalive(c, 20*time.Millisecond, 50*time.Millisecond)
+
+	closed := make(chan struct{})
+	go func() {
+		c.client.Wait()
+		close(closed)
+	}()
+	select {
+	case <-closed:
+	case <-time.After(5 * time.Second):
+		t.Fatal("keepalive did not close an unresponsive connection")
+	}
+}
+
+func TestSftp(t *testing.T) {
+	srv := startTestServer(t, false)
+	a, _ := newTestApp(t)
+	trustHost(t, a, srv, srv.signer.PublicKey())
+
+	id, err := a.Connect(srv.session(), testPassword)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.SftpMkdir(id, "/docs"); err != nil {
+		t.Fatal(err)
+	}
+
+	local := t.TempDir()
+	src := filepath.Join(local, "notes.txt")
+	content := []byte("hello over sftp\n")
+	if err := os.WriteFile(src, content, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := a.uploadFiles(id, "/docs", []string{src}); err != nil || n != 1 {
+		t.Fatalf("upload: n=%d err=%v", n, err)
+	}
+
+	entries, err := a.SftpList(id, "/docs")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 || entries[0].Name != "notes.txt" || entries[0].Size != int64(len(content)) {
+		t.Fatalf("entries = %+v", entries)
+	}
+
+	dst := filepath.Join(local, "copy.txt")
+	if err := a.downloadFile(id, "/docs/notes.txt", dst); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(dst)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(got, content) {
+		t.Fatalf("downloaded %q, want %q", got, content)
+	}
+
+	if err := a.SftpRemove(id, "/docs/notes.txt", false); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.SftpRemove(id, "/docs", true); err != nil {
+		t.Fatal(err)
+	}
+	root, err := a.SftpList(id, "/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(root) != 0 {
+		t.Fatalf("root not empty after delete: %+v", root)
+	}
+}

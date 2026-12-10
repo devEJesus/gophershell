@@ -1,0 +1,135 @@
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"sort"
+	"strings"
+	"sync"
+)
+
+// Session is a saved connection profile. Passwords and passphrases are never stored.
+type Session struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Host     string `json:"host"`
+	Port     int    `json:"port"`
+	User     string `json:"user"`
+	AuthType string `json:"authType"` // "password", "key" or "agent"
+	KeyPath  string `json:"keyPath"`
+}
+
+type sessionStore struct {
+	mu   sync.Mutex
+	path string
+}
+
+func (s *sessionStore) load() ([]Session, error) {
+	data, err := os.ReadFile(s.path)
+	if errors.Is(err, os.ErrNotExist) {
+		return []Session{}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var list []Session
+	if err := json.Unmarshal(data, &list); err != nil {
+		return nil, fmt.Errorf("parse %s: %w", s.path, err)
+	}
+	return list, nil
+}
+
+func (s *sessionStore) save(list []Session) error {
+	data, err := json.MarshalIndent(list, "", "  ")
+	if err != nil {
+		return err
+	}
+	tmp := s.path + ".tmp"
+	if err := os.WriteFile(tmp, data, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, s.path)
+}
+
+func (a *App) ListSessions() ([]Session, error) {
+	a.store.mu.Lock()
+	defer a.store.mu.Unlock()
+
+	list, err := a.store.load()
+	if err != nil {
+		return nil, err
+	}
+	sort.Slice(list, func(i, j int) bool {
+		return strings.ToLower(list[i].Name) < strings.ToLower(list[j].Name)
+	})
+	return list, nil
+}
+
+// SaveSession creates the session when ID is empty, otherwise replaces it.
+func (a *App) SaveSession(s Session) (Session, error) {
+	s.Host = strings.TrimSpace(s.Host)
+	s.User = strings.TrimSpace(s.User)
+	s.Name = strings.TrimSpace(s.Name)
+	s.KeyPath = strings.TrimSpace(s.KeyPath)
+	if s.Host == "" || s.User == "" {
+		return s, errors.New("host and user are required")
+	}
+	if s.Port <= 0 || s.Port > 65535 {
+		s.Port = 22
+	}
+	if s.Name == "" {
+		s.Name = s.User + "@" + s.Host
+	}
+	switch s.AuthType {
+	case "password", "agent":
+	case "key":
+		if s.KeyPath == "" {
+			return s, errors.New("key file is required for key authentication")
+		}
+	default:
+		s.AuthType = "password"
+	}
+
+	a.store.mu.Lock()
+	defer a.store.mu.Unlock()
+
+	list, err := a.store.load()
+	if err != nil {
+		return s, err
+	}
+	replaced := false
+	if s.ID != "" {
+		for i := range list {
+			if list[i].ID == s.ID {
+				list[i] = s
+				replaced = true
+				break
+			}
+		}
+	} else {
+		s.ID = newID()
+	}
+	if !replaced {
+		list = append(list, s)
+	}
+	return s, a.store.save(list)
+}
+
+func (a *App) DeleteSession(id string) error {
+	a.store.mu.Lock()
+	defer a.store.mu.Unlock()
+
+	list, err := a.store.load()
+	if err != nil {
+		return err
+	}
+	kept := list[:0]
+	for _, s := range list {
+		if s.ID != id {
+			kept = append(kept, s)
+		}
+	}
+	return a.store.save(kept)
+}

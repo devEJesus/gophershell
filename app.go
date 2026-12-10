@@ -1,0 +1,83 @@
+package main
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"os"
+	"path/filepath"
+	"sync"
+
+	"github.com/wailsapp/wails/v2/pkg/runtime"
+)
+
+// App is the Wails-bound backend. Every exported method is callable from JS.
+type App struct {
+	ctx   context.Context
+	store *sessionStore
+	// emit sends an event to the frontend. Tests replace it to capture events.
+	emit func(event string, data ...interface{})
+
+	// knownHostsPath is goterm's own file; new host keys are written there.
+	// extraKnownHosts are read-only files such as ~/.ssh/known_hosts.
+	knownHostsPath  string
+	extraKnownHosts []string
+
+	mu    sync.Mutex
+	conns map[string]*conn
+
+	hostKeyMu       sync.Mutex
+	pendingHostKeys map[string]chan bool
+}
+
+func NewApp() *App {
+	return &App{
+		emit:            func(string, ...interface{}) {},
+		conns:           map[string]*conn{},
+		pendingHostKeys: map[string]chan bool{},
+	}
+}
+
+func (a *App) startup(ctx context.Context) {
+	a.ctx = ctx
+	a.emit = func(event string, data ...interface{}) {
+		runtime.EventsEmit(ctx, event, data...)
+	}
+
+	dir, err := configDir()
+	if err != nil {
+		runtime.LogErrorf(ctx, "config dir: %v", err)
+		dir = os.TempDir()
+	}
+	a.store = &sessionStore{path: filepath.Join(dir, "sessions.json")}
+	a.knownHostsPath = filepath.Join(dir, "known_hosts")
+	if home, err := os.UserHomeDir(); err == nil {
+		a.extraKnownHosts = []string{filepath.Join(home, ".ssh", "known_hosts")}
+	}
+}
+
+func (a *App) shutdown(ctx context.Context) {
+	a.mu.Lock()
+	conns := a.conns
+	a.conns = map[string]*conn{}
+	a.mu.Unlock()
+
+	for _, c := range conns {
+		c.close()
+	}
+}
+
+func configDir() (string, error) {
+	base, err := os.UserConfigDir()
+	if err != nil {
+		return "", err
+	}
+	dir := filepath.Join(base, "goterm")
+	return dir, os.MkdirAll(dir, 0o700)
+}
+
+func newID() string {
+	b := make([]byte, 8)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
+}

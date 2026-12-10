@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8"/>
+    <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+    <title>goterm</title>
+</head>
+<body>
+<div id="app">
+    <aside id="sidebar">
+        <div class="sidebar-header">
+            <span>Sessions</span>
+            <span>
+                <button id="import-sessions" class="icon" title="Import from ~/.ssh/config">⇣</button>
+                <button id="new-session" class="icon" title="New session">+</button>
+            </span>
+        </div>
+        <ul id="session-list"></ul>
+    </aside>
+    <main>
+        <div id="tabs"></div>
+        <div id="panes">
+            <div id="empty">
+                <h1>goterm</h1>
+                <p>Double-click a session to connect, or click <b>+</b> to add one.</p>
+                <p class="muted">Ctrl+Shift+C / Ctrl+Shift+V to copy and paste in the terminal.</p>
+            </div>
+        </div>
+    </main>
+</div>
+
+<dialog id="session-dialog">
+    <form method="dialog">
+        <h2 id="session-dialog-title">New session</h2>
+        <label>Name <input name="name" placeholder="optional"></label>
+        <label>Host <input name="host" required></label>
+        <div class="row">
+            <label class="grow">User <input name="user" required></label>
+            <label class="port">Port <input name="port" type="number" min="1" max="65535" value="22"></label>
+        </div>
+        <label>Authentication
+            <select name="authType">
+                <option value="password">Password</option>
+                <option value="key">Private key</option>
+                <option value="agent">SSH agent</option>
+            </select>
+        </label>
+        <label class="key-only">Key file <input name="keyPath" placeholder="~/.ssh/id_ed25519"></label>
+        <menu>
+            <button type="button" data-cancel>Cancel</button>
+            <button value="save" class="primary">Save</button>
+        </menu>
+    </form>
+</dialog>
+
+<dialog id="import-dialog">
+    <form method="dialog">
+        <h2>Import from ~/.ssh/config</h2>
+        <p id="import-message" class="muted"></p>
+        <ul id="import-list"></ul>
+        <menu>
+            <button type="button" data-cancel>Skip</button>
+            <button value="ok" class="primary" id="import-ok">Import</button>
+        </menu>
+    </form>
+</dialog>
+
+<dialog id="prompt-dialog">
+    <form method="dialog">
+        <h2 id="prompt-title"></h2>
+        <p id="prompt-message"></p>
+        <input name="value" autocomplete="off">
+        <menu>
+            <button type="button" data-cancel>Cancel</button>
+            <button value="ok" class="primary">OK</button>
+        </menu>
+    </form>
+</dialog>
+
+<dialog id="confirm-dialog">
+    <form method="dialog">
+        <h2 id="confirm-title"></h2>
+        <p id="confirm-message"></p>
+        <menu>
+            <button type="button" data-cancel id="confirm-cancel">Cancel</button>
+            <button value="ok" class="primary" id="confirm-ok">OK</button>
+        </menu>
+    </form>
+</dialog>
+
+<script src="./src/main.js" type="module"></script>
+</body>
+</html>

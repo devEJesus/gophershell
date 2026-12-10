@@ -1,0 +1,442 @@
+package main
+
+import (
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/pkg/sftp"
+	"golang.org/x/crypto/ssh"
+	"golang.org/x/crypto/ssh/agent"
+	"golang.org/x/crypto/ssh/knownhosts"
+)
+
+// errPassphraseRequired tells the frontend to prompt for the key passphrase and retry.
+var errPassphraseRequired = errors.New("passphrase required")
+
+const (
+	keepaliveInterval = 30 * time.Second
+	keepaliveTimeout  = 15 * time.Second
+	// flushInterval lets output accumulate while a command floods the terminal,
+	// so the UI gets a few large events instead of thousands of small ones.
+	flushInterval = 5 * time.Millisecond
+)
+
+// conn is one SSH connection backing one terminal tab.
+type conn struct {
+	client *ssh.Client
+	done   chan struct{} // closed by close()
+
+	mu      sync.Mutex
+	session *ssh.Session
+	stdin   io.WriteCloser
+	sftp    *sftp.Client
+
+	closeOnce sync.Once
+}
+
+func newConn(client *ssh.Client) *conn {
+	return &conn{client: client, done: make(chan struct{})}
+}
+
+func (c *conn) close() {
+	c.closeOnce.Do(func() {
+		close(c.done)
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		if c.sftp != nil {
+			c.sftp.Close()
+		}
+		if c.session != nil {
+			c.session.Close()
+		}
+		c.client.Close()
+	})
+}
+
+func (a *App) getConn(id string) (*conn, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	c, ok := a.conns[id]
+	if !ok {
+		return nil, errors.New("connection not found")
+	}
+	return c, nil
+}
+
+func (a *App) closeConn(id string) {
+	a.mu.Lock()
+	c, ok := a.conns[id]
+	delete(a.conns, id)
+	a.mu.Unlock()
+	if ok {
+		c.close()
+	}
+}
+
+// Connect dials and authenticates. It returns a connection ID; call StartShell next.
+func (a *App) Connect(s Session, secret string) (string, error) {
+	auth, cleanup, err := authMethods(s, secret)
+	if err != nil {
+		return "", err
+	}
+	defer cleanup()
+
+	hostKeyCallback, err := a.hostKeyCallback()
+	if err != nil {
+		return "", err
+	}
+
+	port := s.Port
+	if port == 0 {
+		port = 22
+	}
+	cfg := &ssh.ClientConfig{
+		User:            s.User,
+		Auth:            auth,
+		HostKeyCallback: hostKeyCallback,
+		Timeout:         15 * time.Second,
+	}
+	client, err := ssh.Dial("tcp", net.JoinHostPort(s.Host, strconv.Itoa(port)), cfg)
+	if err != nil {
+		return "", err
+	}
+
+	id := newID()
+	c := newConn(client)
+	a.mu.Lock()
+	a.conns[id] = c
+	a.mu.Unlock()
+	go keepalive(c, keepaliveInterval, keepaliveTimeout)
+	return id, nil
+}
+
+// keepalive closes the client when the server stops answering, so a dead
+// network ends the shell (and fires "term:closed") instead of hanging the tab.
+func keepalive(c *conn, interval, timeout time.Duration) {
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-c.done:
+			return
+		case <-ticker.C:
+		}
+		reply := make(chan error, 1)
+		go func() {
+			_, _, err := c.client.SendRequest("keepalive@openssh.com", true, nil)
+			reply <- err
+		}()
+		select {
+		case err := <-reply:
+			if err != nil {
+				c.client.Close()
+				return
+			}
+		case <-time.After(timeout):
+			c.client.Close()
+			return
+		case <-c.done:
+			return
+		}
+	}
+}
+
+// StartShell opens an interactive PTY shell. Output arrives as base64 chunks on
+// the "term:data:<id>" event; "term:closed:<id>" fires when the shell ends.
+func (a *App) StartShell(id string, cols, rows int) error {
+	c, err := a.getConn(id)
+	if err != nil {
+		return err
+	}
+
+	sess, err := c.client.NewSession()
+	if err != nil {
+		return err
+	}
+	modes := ssh.TerminalModes{
+		ssh.ECHO:          1,
+		ssh.TTY_OP_ISPEED: 14400,
+		ssh.TTY_OP_OSPEED: 14400,
+	}
+	if err := sess.RequestPty("xterm-256color", rows, cols, modes); err != nil {
+		sess.Close()
+		return fmt.Errorf("request pty: %w", err)
+	}
+	stdin, err := sess.StdinPipe()
+	if err != nil {
+		sess.Close()
+		return err
+	}
+	stdout, err := sess.StdoutPipe()
+	if err != nil {
+		sess.Close()
+		return err
+	}
+	stderr, err := sess.StderrPipe()
+	if err != nil {
+		sess.Close()
+		return err
+	}
+	if err := sess.Shell(); err != nil {
+		sess.Close()
+		return fmt.Errorf("start shell: %w", err)
+	}
+
+	c.mu.Lock()
+	c.session = sess
+	c.stdin = stdin
+	c.mu.Unlock()
+
+	out := &outputBuffer{notify: make(chan struct{}, 1)}
+	var wg sync.WaitGroup
+	wg.Add(2)
+	for _, r := range []io.Reader{stdout, stderr} {
+		go func(r io.Reader) {
+			defer wg.Done()
+			_, _ = io.Copy(out, r)
+		}(r)
+	}
+	readersDone := make(chan struct{})
+	go func() {
+		wg.Wait()
+		close(readersDone)
+	}()
+	go a.forwardOutput(id, sess, out, readersDone)
+	return nil
+}
+
+// outputBuffer collects shell output until forwardOutput sends it to the UI.
+type outputBuffer struct {
+	mu     sync.Mutex
+	buf    []byte
+	notify chan struct{}
+}
+
+func (o *outputBuffer) Write(p []byte) (int, error) {
+	o.mu.Lock()
+	o.buf = append(o.buf, p...)
+	o.mu.Unlock()
+	select {
+	case o.notify <- struct{}{}:
+	default:
+	}
+	return len(p), nil
+}
+
+func (o *outputBuffer) take() []byte {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	b := o.buf
+	o.buf = nil
+	return b
+}
+
+// forwardOutput sends output as base64 on "term:data:<id>", so multi-byte UTF-8
+// split across reads survives. The first chunk goes out at once (fast echo),
+// then sends are spaced by flushInterval. When the shell ends it fires "term:closed:<id>".
+func (a *App) forwardOutput(id string, sess *ssh.Session, out *outputBuffer, readersDone <-chan struct{}) {
+	event := "term:data:" + id
+	flush := func() {
+		if b := out.take(); len(b) > 0 {
+			a.emit(event, base64.StdEncoding.EncodeToString(b))
+		}
+	}
+	for {
+		select {
+		case <-out.notify:
+			flush()
+			time.Sleep(flushInterval)
+		case <-readersDone:
+			flush()
+			_ = sess.Wait()
+			a.closeConn(id)
+			a.emit("term:closed:" + id)
+			return
+		}
+	}
+}
+
+func (a *App) Write(id string, data string) error {
+	c, err := a.getConn(id)
+	if err != nil {
+		return err
+	}
+	c.mu.Lock()
+	stdin := c.stdin
+	c.mu.Unlock()
+	if stdin == nil {
+		return errors.New("shell not started")
+	}
+	_, err = stdin.Write([]byte(data))
+	return err
+}
+
+func (a *App) Resize(id string, cols, rows int) error {
+	c, err := a.getConn(id)
+	if err != nil {
+		return err
+	}
+	c.mu.Lock()
+	sess := c.session
+	c.mu.Unlock()
+	if sess == nil {
+		return nil
+	}
+	return sess.WindowChange(rows, cols)
+}
+
+func (a *App) Disconnect(id string) {
+	a.closeConn(id)
+}
+
+func authMethods(s Session, secret string) ([]ssh.AuthMethod, func(), error) {
+	noop := func() {}
+	switch s.AuthType {
+	case "key":
+		path := expandHome(s.KeyPath)
+		pemBytes, err := os.ReadFile(path)
+		if err != nil {
+			return nil, noop, fmt.Errorf("read key: %w", err)
+		}
+		signer, err := ssh.ParsePrivateKey(pemBytes)
+		var missing *ssh.PassphraseMissingError
+		if errors.As(err, &missing) {
+			if secret == "" {
+				return nil, noop, errPassphraseRequired
+			}
+			signer, err = ssh.ParsePrivateKeyWithPassphrase(pemBytes, []byte(secret))
+		}
+		if err != nil {
+			return nil, noop, fmt.Errorf("load key %s: %w", path, err)
+		}
+		return []ssh.AuthMethod{ssh.PublicKeys(signer)}, noop, nil
+
+	case "agent":
+		agentConn, err := dialAgent()
+		if err != nil {
+			return nil, noop, fmt.Errorf("connect to ssh-agent: %w", err)
+		}
+		signers := agent.NewClient(agentConn).Signers
+		return []ssh.AuthMethod{ssh.PublicKeysCallback(signers)}, func() { agentConn.Close() }, nil
+
+	default:
+		answer := func(user, instruction string, questions []string, echos []bool) ([]string, error) {
+			answers := make([]string, len(questions))
+			for i := range answers {
+				answers[i] = secret
+			}
+			return answers, nil
+		}
+		return []ssh.AuthMethod{ssh.Password(secret), ssh.KeyboardInteractive(answer)}, noop, nil
+	}
+}
+
+func expandHome(p string) string {
+	if p == "~" || strings.HasPrefix(p, "~/") || strings.HasPrefix(p, `~\`) {
+		if home, err := os.UserHomeDir(); err == nil {
+			return filepath.Join(home, p[1:])
+		}
+	}
+	return p
+}
+
+// hostKeyCallback checks ~/.ssh/known_hosts and goterm's own known_hosts.
+// Unknown hosts are confirmed by the user and then saved to goterm's file.
+// Changed keys are always rejected.
+func (a *App) hostKeyCallback() (ssh.HostKeyCallback, error) {
+	var files []string
+	for _, p := range a.extraKnownHosts {
+		if _, err := os.Stat(p); err == nil {
+			files = append(files, p)
+		}
+	}
+	f, err := os.OpenFile(a.knownHostsPath, os.O_CREATE|os.O_RDONLY, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	f.Close()
+	files = append(files, a.knownHostsPath)
+
+	check, err := knownhosts.New(files...)
+	if err != nil {
+		return nil, fmt.Errorf("load known_hosts: %w", err)
+	}
+
+	return func(hostname string, remote net.Addr, key ssh.PublicKey) error {
+		err := check(hostname, remote, key)
+		var keyErr *knownhosts.KeyError
+		if !errors.As(err, &keyErr) {
+			return err
+		}
+		if len(keyErr.Want) > 0 {
+			return fmt.Errorf("HOST KEY CHANGED for %s (got %s). Possible man-in-the-middle attack; connection refused. Remove the old key from known_hosts if the change is expected",
+				hostname, ssh.FingerprintSHA256(key))
+		}
+		if !a.confirmHostKey(hostname, key) {
+			return errors.New("host key rejected")
+		}
+		line := knownhosts.Line([]string{knownhosts.Normalize(hostname)}, key)
+		kh, err := os.OpenFile(a.knownHostsPath, os.O_APPEND|os.O_WRONLY, 0o600)
+		if err != nil {
+			return err
+		}
+		defer kh.Close()
+		_, err = kh.WriteString(line + "\n")
+		return err
+	}, nil
+}
+
+type HostKeyPrompt struct {
+	ID          string `json:"id"`
+	Host        string `json:"host"`
+	KeyType     string `json:"keyType"`
+	Fingerprint string `json:"fingerprint"`
+}
+
+// confirmHostKey asks the frontend via the "hostkey:confirm" event and waits for ConfirmHostKey.
+func (a *App) confirmHostKey(host string, key ssh.PublicKey) bool {
+	id := newID()
+	ch := make(chan bool, 1)
+	a.hostKeyMu.Lock()
+	a.pendingHostKeys[id] = ch
+	a.hostKeyMu.Unlock()
+	defer func() {
+		a.hostKeyMu.Lock()
+		delete(a.pendingHostKeys, id)
+		a.hostKeyMu.Unlock()
+	}()
+
+	a.emit("hostkey:confirm", HostKeyPrompt{
+		ID:          id,
+		Host:        host,
+		KeyType:     key.Type(),
+		Fingerprint: ssh.FingerprintSHA256(key),
+	})
+	select {
+	case ok := <-ch:
+		return ok
+	case <-time.After(2 * time.Minute):
+		return false
+	}
+}
+
+func (a *App) ConfirmHostKey(id string, accept bool) {
+	a.hostKeyMu.Lock()
+	ch := a.pendingHostKeys[id]
+	a.hostKeyMu.Unlock()
+	if ch != nil {
+		select {
+		case ch <- accept:
+		default:
+		}
+	}
+}
