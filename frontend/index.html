@@ -13,6 +13,7 @@
             <span>
                 <button id="open-local" class="icon" title="Local shell (Ctrl+Shift+T)">&gt;_</button>
                 <button id="import-sessions" class="icon" title="Import sessions (OpenSSH, PuTTY, MobaXterm)">⇣</button>
+                <button id="new-folder" class="icon" title="New folder"><svg viewBox="0 0 16 16" width="15" height="15"><path d="M1.5 3h4.2l1.5 1.5h7.3v8.5h-13z M8 7v4M6 9h4" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg></button>
                 <button id="new-session" class="icon" title="New session">+</button>
             </span>
         </div>
@@ -96,6 +97,15 @@
         <div class="row">
             <label class="grow">Font size <input name="fontSize" type="number" min="8" max="32"></label>
             <label class="grow">Scrollback lines <input name="scrollback" type="number" min="100" max="100000" step="100"></label>
+        </div>
+        <div class="row">
+            <label class="grow">Double-clicking a file
+                <select name="fileOpen">
+                    <option value="download">Downloads it</option>
+                    <option value="editor">Opens it in the terminal editor</option>
+                </select>
+            </label>
+            <label class="grow">Editor command <input name="editorCommand" spellcheck="false" placeholder="vim"></label>
         </div>
         <label class="check"><input name="filesOnConnect" type="checkbox"> Open files panel on connect</label>
         <label class="check"><input name="copyOnSelect" type="checkbox"> Copy selected text automatically</label>

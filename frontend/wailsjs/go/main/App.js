@@ -14,8 +14,16 @@ export function Connect(arg1, arg2) {
   return window['go']['main']['App']['Connect'](arg1, arg2);
 }
 
+export function CreateFolder(arg1) {
+  return window['go']['main']['App']['CreateFolder'](arg1);
+}
+
 export function DefaultSettings() {
   return window['go']['main']['App']['DefaultSettings']();
+}
+
+export function DeleteFolder(arg1) {
+  return window['go']['main']['App']['DeleteFolder'](arg1);
 }
 
 export function DeleteSession(arg1) {
@@ -46,6 +54,10 @@ export function ImportSessions(arg1) {
   return window['go']['main']['App']['ImportSessions'](arg1);
 }
 
+export function ListFolders() {
+  return window['go']['main']['App']['ListFolders']();
+}
+
 export function ListSessions() {
   return window['go']['main']['App']['ListSessions']();
 }
@@ -56,6 +68,10 @@ export function ParseQuickConnect(arg1) {
 
 export function RememberSecret(arg1, arg2) {
   return window['go']['main']['App']['RememberSecret'](arg1, arg2);
+}
+
+export function RenameFolder(arg1, arg2) {
+  return window['go']['main']['App']['RenameFolder'](arg1, arg2);
 }
 
 export function Resize(arg1, arg2, arg3) {
@@ -92,6 +108,10 @@ export function SftpMkdirAll(arg1, arg2) {
 
 export function SftpRemove(arg1, arg2, arg3) {
   return window['go']['main']['App']['SftpRemove'](arg1, arg2, arg3);
+}
+
+export function SftpRename(arg1, arg2, arg3) {
+  return window['go']['main']['App']['SftpRename'](arg1, arg2, arg3);
 }
 
 export function StartDownload(arg1, arg2, arg3) {

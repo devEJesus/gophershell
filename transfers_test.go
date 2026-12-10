@@ -185,3 +185,20 @@ func TestUploadChunk(t *testing.T) {
 		t.Fatalf("after truncate = %q", b)
 	}
 }
+
+func TestSftpRename(t *testing.T) {
+	a, _, id := connectTestSftp(t)
+	if err := a.SftpMkdirAll(id, "/r"); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.UploadChunk(id, "/r/old.txt", 0, base64.StdEncoding.EncodeToString([]byte("x"))); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.SftpRename(id, "/r/old.txt", "/r/new.txt"); err != nil {
+		t.Fatal(err)
+	}
+	entries, err := a.SftpList(id, "/r")
+	if err != nil || len(entries) != 1 || entries[0].Name != "new.txt" {
+		t.Fatalf("after rename: %+v, %v", entries, err)
+	}
+}

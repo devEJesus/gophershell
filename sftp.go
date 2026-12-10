@@ -87,6 +87,15 @@ func (a *App) SftpMkdir(id, dir string) error {
 	return client.Mkdir(dir)
 }
 
+// SftpRename renames or moves a remote file or folder.
+func (a *App) SftpRename(id, from, to string) error {
+	client, err := a.sftpClient(id)
+	if err != nil {
+		return err
+	}
+	return client.Rename(from, to)
+}
+
 // SftpMkdirAll creates dir and any missing parents.
 func (a *App) SftpMkdirAll(id, dir string) error {
 	client, err := a.sftpClient(id)

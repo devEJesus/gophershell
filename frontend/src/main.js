@@ -8,7 +8,7 @@ import { SearchAddon } from '@xterm/addon-search';
 import { WebLinksAddon } from '@xterm/addon-web-links';
 import {
     ListSessions, SaveSession, DeleteSession,
-    ScanImports, ImportFile, ImportSessions, Duplicate, RememberSecret, ParseQuickConnect, Version, StartLocalShell, GetSettings, SaveSettings, DefaultSettings,
+    ScanImports, ImportFile, ImportSessions, ListFolders, CreateFolder, RenameFolder, DeleteFolder, SftpRename, Duplicate, RememberSecret, ParseQuickConnect, Version, StartLocalShell, GetSettings, SaveSettings, DefaultSettings,
     Connect, StartShell, Write, Resize, Disconnect, ConfirmHostKey,
     SftpHome, SftpList, SftpMkdir, SftpRemove, StartDownload, StartUpload, UploadPaths, CancelTransfer, UploadChunk, SftpMkdirAll,
 } from '../wailsjs/go/main/App';
@@ -75,8 +75,8 @@ for (const btn of document.querySelectorAll('dialog [data-cancel]')) {
 const alertBox =(title, message) => confirmBox(title, message, { cancel: false });
 
 // Returns the entered text, or null when cancelled.
-async function promptBox(title, message, { password = false } = {}) {
-    const result = await promptDialog(title, message, { password });
+async function promptBox(title, message, { password = false, value = '' } = {}) {
+    const result = await promptDialog(title, message, { password, value });
     return result ? result.value : null;
 }
 
@@ -87,7 +87,7 @@ function promptSecret(title, message, rememberDefault) {
 }
 
 // `remember` undefined hides the checkbox.
-async function promptDialog(title, message, { password = false, remember } = {}) {
+async function promptDialog(title, message, { password = false, remember, value = '' } = {}) {
     const dlg = $('#prompt-dialog');
     const input = dlg.querySelector('input[name=value]');
     const box = $('#prompt-remember');
@@ -96,10 +96,13 @@ async function promptDialog(title, message, { password = false, remember } = {})
             $('#prompt-title').textContent = title;
             $('#prompt-message').textContent = message;
             input.type = password ? 'password' : 'text';
-            input.value = '';
+            input.value = value;
             $('#prompt-remember-row').classList.toggle('hidden', remember === undefined);
             box.checked = Boolean(remember);
-            requestAnimationFrame(() => input.focus());
+            requestAnimationFrame(() => {
+                input.focus();
+                input.select();
+            });
         },
         collect: () => {
             const value = input.value;
@@ -109,6 +112,82 @@ async function promptDialog(title, message, { password = false, remember } = {})
     });
     return action === 'ok' ? data : null;
 }
+
+// ---------- Context menus ----------
+//
+// showMenu(x, y, items): items are { label, action, hint?, danger?, disabled?, items? }
+// or '-' for a separator. An item with `items` opens a submenu on hover.
+
+let openMenu = null;
+
+function closeMenu() {
+    openMenu?.remove();
+    openMenu = null;
+}
+
+function buildMenu(items) {
+    const menu = el('div', { class: 'menu', role: 'menu' });
+    for (const item of items) {
+        if (item === '-') {
+            menu.append(el('div', { class: 'menu-sep' }));
+            continue;
+        }
+        const row = el('div', {
+            class: `menu-item${item.danger ? ' danger' : ''}${item.disabled ? ' disabled' : ''}`,
+            role: 'menuitem',
+        },
+            el('span', { class: 'menu-label' }, item.label),
+            item.hint ? el('span', { class: 'menu-hint' }, item.hint) : '',
+            item.items ? el('span', { class: 'menu-arrow' }, '›') : '',
+        );
+        if (item.items) {
+            row.addEventListener('mouseenter', () => {
+                if (row.querySelector(':scope > .menu')) return;
+                const sub = buildMenu(item.items);
+                sub.classList.add('submenu');
+                row.append(sub);
+                if (sub.getBoundingClientRect().right > window.innerWidth) sub.classList.add('left');
+            });
+            row.addEventListener('mouseleave', () => row.querySelector(':scope > .menu')?.remove());
+        } else if (!item.disabled) {
+            row.addEventListener('click', (e) => {
+                e.stopPropagation();
+                closeMenu();
+                item.action();
+            });
+        }
+        menu.append(row);
+    }
+    return menu;
+}
+
+function showMenu(x, y, items) {
+    closeMenu();
+    const menu = buildMenu(items);
+    document.body.append(menu);
+    const rect = menu.getBoundingClientRect();
+    menu.style.left = `${Math.min(x, window.innerWidth - rect.width - 4)}px`;
+    menu.style.top = `${Math.min(y, window.innerHeight - rect.height - 4)}px`;
+    openMenu = menu;
+}
+
+// Opens a menu at the mouse for a contextmenu event, or under a button.
+function menuFromEvent(e, items) {
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.type === 'contextmenu') showMenu(e.clientX, e.clientY, items);
+    else {
+        const r = e.currentTarget.getBoundingClientRect();
+        showMenu(r.left, r.bottom + 2, items);
+    }
+}
+
+document.addEventListener('mousedown', (e) => {
+    if (openMenu && !openMenu.contains(e.target)) closeMenu();
+}, true);
+document.addEventListener('keydown', (e) => e.key === 'Escape' && closeMenu());
+window.addEventListener('blur', closeMenu);
+window.addEventListener('resize', closeMenu);
 
 // ---------- Sessions ----------
 
@@ -136,15 +215,121 @@ function saveCollapsedFolders() {
 }
 
 let allSessions = [];
+let allFolders = [];
 
 async function refreshSessions() {
     try {
-        allSessions = await ListSessions();
+        [allSessions, allFolders] = await Promise.all([ListSessions(), ListFolders()]);
     } catch (err) {
         await alertBox('Could not load sessions', errText(err));
     }
     renderSessions();
     return allSessions;
+}
+
+const parentFolder = (folder) => folder.includes(' / ') ? folder.slice(0, folder.lastIndexOf(' / ')) : '';
+const folderName = (folder) => (folder.includes(' / ') ? folder.slice(folder.lastIndexOf(' / ') + 3) : folder);
+
+async function moveSession(session, folder) {
+    try {
+        await SaveSession({ ...session, folder });
+        await refreshSessions();
+    } catch (err) {
+        await alertBox('Could not move session', errText(err));
+    }
+}
+
+async function newFolder(parent = '') {
+    const name = await promptBox('New folder', parent ? `Inside ${parent}` : 'Use "A / B" for a folder inside another.');
+    if (!name) return;
+    try {
+        await CreateFolder(parent ? `${parent} / ${name}` : name);
+        await refreshSessions();
+    } catch (err) {
+        await alertBox('Could not create folder', errText(err));
+    }
+}
+
+async function renameFolder(folder) {
+    const name = await promptBox('Rename folder', `Rename "${folder}" (use "A / B" to move it inside another folder)`, { value: folder });
+    if (!name || name === folder) return;
+    try {
+        const renamed = await RenameFolder(folder, name);
+        if (collapsedFolders.delete(folder)) collapsedFolders.add(renamed);
+        saveCollapsedFolders();
+        await refreshSessions();
+    } catch (err) {
+        await alertBox('Could not rename folder', errText(err));
+    }
+}
+
+async function deleteFolder(folder) {
+    const parent = parentFolder(folder);
+    const ok = await confirmBox('Delete folder',
+        `Delete "${folder}" and its subfolders? Sessions inside are kept and move to ${parent ? `"${parent}"` : 'the top level'}.`,
+        { okLabel: 'Delete' });
+    if (!ok) return;
+    try {
+        await DeleteFolder(folder);
+        await refreshSessions();
+    } catch (err) {
+        await alertBox('Could not delete folder', errText(err));
+    }
+}
+
+function sessionMenu(s) {
+    const targets = [{ label: 'Top level', disabled: !s.folder, action: () => moveSession(s, '') }];
+    for (const f of allFolders) targets.push({ label: f, disabled: f === s.folder, action: () => moveSession(s, f) });
+    return [
+        { label: 'Connect', action: () => openSession(s) },
+        '-',
+        { label: 'Edit…', action: () => editSession(s) },
+        { label: 'Duplicate', action: () => editSession({ ...s, id: '', name: `${s.name} (copy)` }) },
+        { label: 'Move to', items: targets },
+        { label: 'Copy address', hint: `${s.user}@${s.host}`, action: () => ClipboardSetText(`${s.user}@${s.host}${s.port === 22 ? '' : `:${s.port}`}`) },
+        '-',
+        { label: 'Delete', danger: true, action: () => deleteSession(s) },
+    ];
+}
+
+function folderMenu(folder) {
+    return [
+        { label: 'New session here…', action: () => editSession({ id: '', folder, port: 22, authType: 'auto' }) },
+        { label: 'New folder inside…', action: () => newFolder(folder) },
+        '-',
+        { label: 'Rename…', action: () => renameFolder(folder) },
+        { label: 'Delete', danger: true, action: () => deleteFolder(folder) },
+    ];
+}
+
+const listMenu = () => [
+    { label: 'New session…', action: () => editSession(null) },
+    { label: 'New folder…', action: () => newFolder() },
+    '-',
+    { label: 'Import sessions…', action: () => importSessions() },
+    { label: 'Local shell', hint: 'Ctrl+Shift+T', action: () => openLocalShell() },
+];
+
+// Sessions are dragged onto folders (or the list background) to move them.
+const SESSION_DRAG = 'application/x-gophershell-session';
+
+function dropTarget(node, folder) {
+    node.addEventListener('dragover', (e) => {
+        if (!e.dataTransfer.types.includes(SESSION_DRAG)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        node.classList.add('drop-over');
+    });
+    node.addEventListener('dragleave', () => node.classList.remove('drop-over'));
+    node.addEventListener('drop', (e) => {
+        const id = e.dataTransfer.getData(SESSION_DRAG);
+        if (!id) return;
+        e.preventDefault();
+        e.stopPropagation();
+        node.classList.remove('drop-over');
+        const session = allSessions.find((s) => s.id === id);
+        if (session && session.folder !== folder) moveSession(session, folder);
+    });
 }
 
 // Words in the search box must all appear in the name, folder, user or host.
@@ -161,40 +346,50 @@ function renderSessions() {
     const sessions = matchingSessions();
     const searching = $('#session-search').value.trim() !== '';
     const list = $('#session-list');
-    const action = (label, title, fn) => el('button', {
-        class: 'icon',
-        title,
-        onclick: (e) => { e.stopPropagation(); fn(); },
-    }, label);
-    const sessionRow = (s, nested) => el('li', {
-        class: `session${nested ? ' nested' : ''}`,
-        title: `${s.user}@${s.host}:${s.port}`,
-        ondblclick: () => openSession(s),
-    },
-        el('span', { class: 'session-name' }, s.name),
-        el('span', { class: 'session-actions' },
-            action('▶', 'Connect', () => openSession(s)),
-            action('✎', 'Edit', () => editSession(s)),
-            action('✕', 'Delete', () => deleteSession(s)),
-        ),
-    );
+    const live = new Set([...tabs].filter((t) => t.state === 'connected' && t.session.id).map((t) => t.session.id));
 
-    // Sessions without a folder first, then one collapsible group per folder
-    // (ListSessions already sorts by folder, then name).
-    const groups = new Map();
+    const sessionRow = (s, depth) => {
+        const row = el('li', {
+            class: `session${live.has(s.id) ? ' live' : ''}`,
+            title: `${s.user}@${s.host}:${s.port}${live.has(s.id) ? ' (connected)' : ''}`,
+            style: `padding-left: ${8 + depth * 14}px`,
+            draggable: 'true',
+            ondblclick: () => openSession(s),
+            oncontextmenu: (e) => menuFromEvent(e, sessionMenu(s)),
+            ondragstart: (e) => {
+                e.dataTransfer.setData(SESSION_DRAG, s.id);
+                e.dataTransfer.effectAllowed = 'move';
+            },
+        },
+            icon('server'),
+            el('span', { class: 'session-name' }, s.name),
+            el('span', { class: 'live-dot' }),
+            el('span', { class: 'session-actions' },
+                el('button', { class: 'icon', title: 'Connect', onclick: (e) => { e.stopPropagation(); openSession(s); } }, '▶'),
+                el('button', { class: 'icon', title: 'More actions', onclick: (e) => menuFromEvent(e, sessionMenu(s)) }, '⋯'),
+            ),
+        );
+        return row;
+    };
+
+    // Folders form a tree from their " / " separated names. While searching, only
+    // folders with matching sessions are shown, all open.
+    const folders = new Set(searching ? [] : allFolders);
     for (const s of sessions) {
-        if (!groups.has(s.folder)) groups.set(s.folder, []);
-        groups.get(s.folder).push(s);
+        for (let f = s.folder; f; f = parentFolder(f)) folders.add(f);
     }
+    const children = (parent) => [...folders].filter((f) => parentFolder(f) === parent)
+        .sort((x, y) => x.localeCompare(y, undefined, { sensitivity: 'base' }));
+    const sessionsIn = (folder) => sessions.filter((s) => (s.folder || '') === folder);
+    const countIn = (folder) => sessions.filter((s) => s.folder && (s.folder === folder || s.folder.startsWith(`${folder} / `))).length;
+
     const rows = [];
-    for (const [folder, items] of groups) {
-        if (!folder) {
-            rows.push(...items.map((s) => sessionRow(s, false)));
-            continue;
-        }
+    const addFolder = (folder, depth) => {
         const open = searching || !collapsedFolders.has(folder);
-        rows.push(el('li', {
+        const row = el('li', {
             class: 'folder',
+            style: `padding-left: ${4 + depth * 14}px`,
+            title: folder,
             onclick: () => {
                 if (searching) return;
                 if (open) collapsedFolders.add(folder);
@@ -202,22 +397,37 @@ function renderSessions() {
                 saveCollapsedFolders();
                 renderSessions();
             },
+            oncontextmenu: (e) => menuFromEvent(e, folderMenu(folder)),
         },
             el('span', { class: `twisty${open ? ' open' : ''}` }, '›'),
-            el('span', { class: 'session-name' }, folder),
-            el('span', { class: 'folder-count' }, String(items.length)),
-        ));
-        if (open) rows.push(...items.map((s) => sessionRow(s, true)));
-    }
+            icon(open ? 'folderOpen' : 'folder'),
+            el('span', { class: 'session-name' }, folderName(folder)),
+            el('span', { class: 'folder-count' }, String(countIn(folder))),
+        );
+        dropTarget(row, folder);
+        rows.push(row);
+        if (!open) return;
+        for (const sub of children(folder)) addFolder(sub, depth + 1);
+        rows.push(...sessionsIn(folder).map((s) => sessionRow(s, depth + 1)));
+    };
+    for (const f of children('')) addFolder(f, 0);
+    rows.push(...sessionsIn('').map((s) => sessionRow(s, 0)));
+
     list.replaceChildren(...rows);
-    const folders = [...new Set(allSessions.map((s) => s.folder).filter(Boolean))];
-    $('#folder-list').replaceChildren(...folders.map((f) => el('option', { value: f })));
+    $('#folder-list').replaceChildren(...allFolders.map((f) => el('option', { value: f })));
     if (allSessions.length === 0) {
         list.append(el('li', { class: 'hint' }, 'No sessions yet. Click + to add one, or type user@host above.'));
     } else if (sessions.length === 0) {
         list.append(el('li', { class: 'hint' }, `No match. Press Enter to connect to "${$('#session-search').value.trim()}".`));
     }
 }
+
+// Right-click on the empty part of the list, and dropping a session there moves it to the top level.
+$('#session-list').addEventListener('contextmenu', (e) => {
+    if (e.target === e.currentTarget || e.target.classList.contains('hint')) menuFromEvent(e, listMenu());
+});
+dropTarget($('#session-list'), '');
+$('#new-folder').addEventListener('click', () => newFolder());
 
 // Search box: typing filters the list. Enter opens the only match, or quick-connects
 // when the text looks like an address (user@host, host:port) or matches nothing.
@@ -397,6 +607,8 @@ let settings = {
     filesOnConnect: true,
     copyOnSelect: false,
     followTerminal: false,
+    fileOpen: 'download',
+    editorCommand: 'vim',
 };
 
 async function loadSettings() {
@@ -420,7 +632,7 @@ function applySettings() {
 }
 
 function fillSettingsForm(form, values) {
-    for (const key of ['renderer', 'fontFamily', 'fontSize', 'scrollback']) form.elements[key].value = values[key];
+    for (const key of ['renderer', 'fontFamily', 'fontSize', 'scrollback', 'fileOpen', 'editorCommand']) form.elements[key].value = values[key];
     for (const key of ['filesOnConnect', 'copyOnSelect', 'followTerminal']) form.elements[key].checked = values[key];
 }
 
@@ -448,6 +660,8 @@ async function openSettings() {
             filesOnConnect: form.elements.filesOnConnect.checked,
             copyOnSelect: form.elements.copyOnSelect.checked,
             followTerminal: form.elements.followTerminal.checked,
+            fileOpen: form.elements.fileOpen.value,
+            editorCommand: form.elements.editorCommand.value,
         }),
     });
     if (action !== 'save') return;
@@ -727,6 +941,7 @@ function activate(tab) {
 
 function setState(tab, state) {
     tab.state = state;
+    if (tab.session.id) renderSessions(); // live dot in the sidebar
     tab.status.className = `tab-status ${state}`;
     if (state !== 'connected') {
         tab.sftp.root.classList.add('hidden');
@@ -968,6 +1183,11 @@ function closeTab(tab) {
 
 // ---------- SFTP panel ----------
 
+// Quotes a path for a POSIX shell: 'it'\''s' style.
+function shellQuote(text) {
+    return `'${text.replaceAll("'", "'\\''")}'`;
+}
+
 function joinPath(dir, name) {
     return dir.endsWith('/') ? dir + name : `${dir}/${name}`;
 }
@@ -992,6 +1212,7 @@ const icons = {
     folder: '<svg viewBox="0 0 16 16"><path d="M1.5 3h4.2l1.5 1.5h7.3v8.5h-13z" fill="currentColor"/></svg>',
     folderOpen: '<svg viewBox="0 0 16 16"><path d="M1.5 3h4.2l1.5 1.5h6.3V6H4L1.5 13z" fill="currentColor" opacity=".55"/><path d="M4 6.5h11l-2.5 6.5h-11z" fill="currentColor"/></svg>',
     file: '<svg viewBox="0 0 16 16"><path d="M3.5 1.5h6l3 3v10h-9z M9.5 1.5v3h3" fill="none" stroke="currentColor"/></svg>',
+    server: '<svg viewBox="0 0 16 16"><rect x="2" y="2.5" width="12" height="4.5" rx="1" fill="none" stroke="currentColor"/><rect x="2" y="9" width="12" height="4.5" rx="1" fill="none" stroke="currentColor"/><circle cx="4.5" cy="4.75" r=".8" fill="currentColor"/><circle cx="4.5" cy="11.25" r=".8" fill="currentColor"/></svg>',
     refresh: '<svg viewBox="0 0 16 16"><path d="M13 8a5 5 0 1 1-1.5-3.5M13 2.5v3h-3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     upload: '<svg viewBox="0 0 16 16"><path d="M8 11V2.5M4.5 6 8 2.5 11.5 6M2.5 13.5h11" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     newFolder: '<svg viewBox="0 0 16 16"><path d="M1.5 3h4.2l1.5 1.5h7.3v8.5h-13z M8 7v4M6 9h4" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>',
@@ -1122,7 +1343,12 @@ function buildSftpPanel(tab) {
                 if (entry.isDir) toggle(full);
                 else render();
             },
-            ondblclick: () => (entry.isDir ? setRoot(full) : download(full, false)),
+            ondblclick: () => (entry.isDir ? setRoot(full) : openFile(full)),
+            oncontextmenu: (e) => {
+                selected = { path: full, isDir: entry.isDir };
+                render();
+                menuFromEvent(e, entry.isDir ? dirMenu(full) : fileMenu(full));
+            },
         },
             ...guides,
             el('span', { class: `twisty${open ? ' open' : ''}` }, entry.isDir ? '›' : ''),
@@ -1188,6 +1414,73 @@ function buildSftpPanel(tab) {
         await StartUpload(tab.connId, dir, folder);
     });
 
+    // Types a command into this tab's shell, as if the user typed it.
+    const typeCommand = (command) => {
+        if (tab.state !== 'connected') return;
+        Write(tab.connId, `${command}\r`).catch(() => {});
+        tab.term.focus();
+    };
+    const openInEditor = (path) => typeCommand(`${settings.editorCommand} ${shellQuote(path)}`);
+    const openFile = (path) => (settings.fileOpen === 'editor' ? openInEditor(path) : download(path, false));
+
+    const newFolderIn = (dir) => run(async () => {
+        const name = await promptBox('New folder', `Create in ${dir}`);
+        if (!name) return;
+        await SftpMkdir(tab.connId, joinPath(dir, name));
+        if (dir !== panel.path) expanded.add(dir);
+        await refresh();
+    });
+
+    const rename = (path) => run(async () => {
+        const name = await promptBox('Rename', path, { value: path.slice(path.lastIndexOf('/') + 1) });
+        if (!name || name.includes('/')) return;
+        const target = joinPath(parentPath(path), name);
+        if (target === path) return;
+        await SftpRename(tab.connId, path, target);
+        if (expanded.delete(path)) expanded.add(target);
+        if (selected?.path === path) selected = { ...selected, path: target };
+        await refresh();
+    });
+
+    const copyPath = (path) => ClipboardSetText(path);
+
+    const fileMenu = (path) => [
+        { label: 'Open in editor', hint: settings.editorCommand, action: () => openInEditor(path) },
+        { label: 'Download…', action: () => download(path, false) },
+        '-',
+        { label: 'Rename…', action: () => rename(path) },
+        { label: 'Copy path', action: () => copyPath(path) },
+        '-',
+        { label: 'Delete', danger: true, action: () => remove(path, false) },
+    ];
+    const dirMenu = (path) => [
+        { label: 'Open', action: () => setRoot(path) },
+        { label: 'cd here in terminal', action: () => typeCommand(`cd ${shellQuote(path)}`) },
+        '-',
+        { label: 'Upload files here…', action: () => upload(path, false) },
+        { label: 'Upload folder here…', action: () => upload(path, true) },
+        { label: 'New folder here…', action: () => newFolderIn(path) },
+        { label: 'Download folder…', action: () => download(path, true) },
+        '-',
+        { label: 'Rename…', action: () => rename(path) },
+        { label: 'Copy path', action: () => copyPath(path) },
+        '-',
+        { label: 'Delete', danger: true, action: () => remove(path, true) },
+    ];
+    const backgroundMenu = () => [
+        { label: 'Refresh', action: () => run(refresh) },
+        { label: 'cd here in terminal', action: () => typeCommand(`cd ${shellQuote(panel.path)}`) },
+        '-',
+        { label: 'Upload files…', action: () => upload(panel.path, false) },
+        { label: 'Upload folder…', action: () => upload(panel.path, true) },
+        { label: 'New folder…', action: () => newFolderIn(panel.path) },
+        '-',
+        { label: 'Copy path', action: () => copyPath(panel.path) },
+    ];
+    listEl.addEventListener('contextmenu', (e) => {
+        if (!e.target.closest('.tree-row') && panel.path) menuFromEvent(e, backgroundMenu());
+    });
+
     const remove = (remotePath, isDir) => run(async () => {
         const message = isDir ? `Delete ${remotePath} and everything in it?` : `Delete ${remotePath}?`;
         if (!(await confirmBox(`Delete ${isDir ? 'folder' : 'file'}`, message, { okLabel: 'Delete' }))) return;
@@ -1210,14 +1503,7 @@ function buildSftpPanel(tab) {
             button('refresh', 'Refresh', () => run(refresh)),
             button('upload', 'Upload files to selected folder (or drop files here)', () => upload(targetDir(), false)),
             button('uploadFolder', 'Upload a folder to selected folder', () => upload(targetDir(), true)),
-            button('newFolder', 'New folder in selected folder', () => run(async () => {
-                const dir = targetDir();
-                const name = await promptBox('New folder', `Create in ${dir}`);
-                if (!name) return;
-                await SftpMkdir(tab.connId, joinPath(dir, name));
-                if (dir !== panel.path) expanded.add(dir);
-                await refresh();
-            })),
+            button('newFolder', 'New folder in selected folder', () => newFolderIn(targetDir())),
             button('close', 'Hide files panel', () => showSftp(tab, false)),
         ),
         el('div', { class: 'sftp-path' },

@@ -8,7 +8,11 @@ export function ConfirmHostKey(arg1:string,arg2:boolean):Promise<void>;
 
 export function Connect(arg1:main.Session,arg2:string):Promise<string>;
 
+export function CreateFolder(arg1:string):Promise<string>;
+
 export function DefaultSettings():Promise<main.Settings>;
+
+export function DeleteFolder(arg1:string):Promise<void>;
 
 export function DeleteSession(arg1:string):Promise<void>;
 
@@ -24,11 +28,15 @@ export function ImportFile():Promise<main.ImportScan>;
 
 export function ImportSessions(arg1:Array<main.Session>):Promise<number>;
 
+export function ListFolders():Promise<Array<string>>;
+
 export function ListSessions():Promise<Array<main.Session>>;
 
 export function ParseQuickConnect(arg1:string):Promise<main.Session>;
 
 export function RememberSecret(arg1:string,arg2:string):Promise<void>;
+
+export function RenameFolder(arg1:string,arg2:string):Promise<string>;
 
 export function Resize(arg1:string,arg2:number,arg3:number):Promise<void>;
 
@@ -47,6 +55,8 @@ export function SftpMkdir(arg1:string,arg2:string):Promise<void>;
 export function SftpMkdirAll(arg1:string,arg2:string):Promise<void>;
 
 export function SftpRemove(arg1:string,arg2:string,arg3:boolean):Promise<void>;
+
+export function SftpRename(arg1:string,arg2:string,arg3:string):Promise<void>;
 
 export function StartDownload(arg1:string,arg2:string,arg3:boolean):Promise<string>;
 

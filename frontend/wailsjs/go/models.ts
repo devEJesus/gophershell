@@ -148,6 +148,8 @@ export namespace main {
 	    filesOnConnect: boolean;
 	    copyOnSelect: boolean;
 	    followTerminal: boolean;
+	    fileOpen: string;
+	    editorCommand: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new Settings(source);
@@ -162,6 +164,8 @@ export namespace main {
 	        this.filesOnConnect = source["filesOnConnect"];
 	        this.copyOnSelect = source["copyOnSelect"];
 	        this.followTerminal = source["followTerminal"];
+	        this.fileOpen = source["fileOpen"];
+	        this.editorCommand = source["editorCommand"];
 	    }
 	}
 

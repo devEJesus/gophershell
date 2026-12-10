@@ -19,6 +19,10 @@ type Settings struct {
 	CopyOnSelect   bool   `json:"copyOnSelect"`
 	// FollowTerminal makes the files panel track the shell's folder (OSC 7).
 	FollowTerminal bool `json:"followTerminal"`
+	// FileOpen is what double-clicking a file in the files panel does:
+	// "download" or "editor" (run EditorCommand on it in the tab's shell).
+	FileOpen      string `json:"fileOpen"`
+	EditorCommand string `json:"editorCommand"`
 }
 
 const defaultFontFamily = `"JetBrainsMono Nerd Font", "JetBrains Mono", "Cascadia Mono", Consolas, "DejaVu Sans Mono", monospace`
@@ -33,6 +37,8 @@ func defaultSettings() Settings {
 		FilesOnConnect: true,
 		CopyOnSelect:   false,
 		FollowTerminal: false,
+		FileOpen:       "download",
+		EditorCommand:  "vim",
 	}
 }
 
@@ -45,6 +51,13 @@ func (s Settings) normalize() Settings {
 	s.FontFamily = strings.TrimSpace(s.FontFamily)
 	if s.FontFamily == "" {
 		s.FontFamily = d.FontFamily
+	}
+	if s.FileOpen != "editor" {
+		s.FileOpen = "download"
+	}
+	s.EditorCommand = strings.TrimSpace(s.EditorCommand)
+	if s.EditorCommand == "" {
+		s.EditorCommand = d.EditorCommand
 	}
 	s.FontSize = clamp(s.FontSize, 8, 32, d.FontSize)
 	s.Scrollback = clamp(s.Scrollback, 100, 100000, d.Scrollback)

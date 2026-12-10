@@ -9,7 +9,8 @@ Built with Go, [Wails](https://wails.io) and [xterm.js](https://xtermjs.org).
 ## Features
 
 **Sessions**
-- Saved sessions grouped in collapsible folders, with search
+- Saved sessions in nested folders, with search; drag sessions between folders
+- Right-click menus on sessions, folders and files
 - Quick connect: type `user@host`, `host:port` or an `~/.ssh/config` alias and press Enter
 - Import from OpenSSH config, MobaXterm (`MobaXterm.ini`) and PuTTY (Windows registry)
 - Password, private key, ssh-agent or automatic login (agent, default keys, then password)
@@ -25,6 +26,8 @@ Built with Go, [Wails](https://wails.io) and [xterm.js](https://xtermjs.org).
 **Files panel**
 - Directory tree that loads folders as you open them
 - Upload and download files or whole folders in the background, with progress, speed and cancel
+- Double-click a file to download it or open it in your terminal editor (`vim` by default, configurable)
+- Rename, delete, copy path and `cd` here from the right-click menu
 - Optionally follows the terminal's current folder as you `cd` (bash and zsh)
 
 **Security**
@@ -50,6 +53,11 @@ To build it yourself, see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
 ## Usage
 
+**Sessions and folders.** Right-click a session, a folder or the empty list for its actions:
+connect, edit, duplicate, move to a folder, copy the address, new folder, rename, delete.
+Drag a session onto a folder to move it. Folders nest with "A / B" names; deleting a
+folder keeps its sessions and moves them up.
+
 **Connect.** Type an address in the search box at the top of the sidebar and press
 Enter, or click **+** to create a saved session. Double-click a saved session to
 connect. A quick-connect tab shows a ☆ button to save it as a session.
@@ -59,9 +67,14 @@ connect. A quick-connect tab shows a ☆ button to save it as a session.
 portable `MobaXterm.ini` or another config file.
 
 **Files.** The files panel opens on connect (configurable). Click a folder to open it,
-double-click to make it the top folder, and use the toolbar to refresh, upload files,
+double-click a folder to make it the top folder, and use the toolbar to refresh, upload files,
 upload a folder or create a folder. Hover a row for download and delete. Uploads go
-into the selected folder. Drag the panel's left edge to resize it.
+into the selected folder. Drag the panel's left edge to resize it. Right-click a file or folder
+for more: open in editor, rename, copy path, `cd` here in the terminal, upload here.
+
+**Open files in an editor.** In Settings, set *Double-clicking a file* to *Opens it in the
+terminal editor*. Gophershell then types `vim '<file>'` (or your editor command) into the
+session's terminal, so you edit the file directly on the server.
 
 **Follow the terminal folder.** Tick *Follow terminal folder* at the bottom of the
 files panel. For bash and zsh, Gophershell sends a one-line setup at the first prompt of

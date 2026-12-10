@@ -80,7 +80,7 @@ func (a *App) SaveSession(s Session) (Session, error) {
 	s.User = strings.TrimSpace(s.User)
 	s.Name = strings.TrimSpace(s.Name)
 	s.KeyPath = strings.TrimSpace(s.KeyPath)
-	s.Folder = strings.TrimSpace(s.Folder)
+	s.Folder = cleanFolder(s.Folder)
 	if s.Host == "" || s.User == "" {
 		return s, errors.New("host and user are required")
 	}
