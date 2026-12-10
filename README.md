@@ -4,7 +4,9 @@ A small, fast SSH client for Linux and Windows, in the spirit of MobaXterm:
 saved sessions, tabbed terminals and a files panel next to every terminal.
 Built with Go, [Wails](https://wails.io) and [xterm.js](https://xtermjs.org).
 
-![Gophershell: sessions, terminal and files panel](docs/screenshots/main.png)
+![Gophershell demo: connect, the file tree follows cd, open a file in vim, upload with progress, switch themes](docs/demo.gif)
+
+<sub>Demo with sample servers and data.</sub>
 
 ## Features
 
@@ -41,7 +43,8 @@ Built with Go, [Wails](https://wails.io) and [xterm.js](https://xtermjs.org).
 
 | | |
 |---|---|
-| ![Import dialog](docs/screenshots/import.png) | ![Settings](docs/screenshots/settings.png) |
+| ![Sessions, terminal and files panel](docs/screenshots/main.png) | ![Settings and themes](docs/screenshots/settings.png) |
+| ![Import dialog](docs/screenshots/import.png) | ![Find in scrollback](docs/screenshots/search.png) |
 
 ## Install
 
