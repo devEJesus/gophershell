@@ -26,6 +26,11 @@ func main() {
 		BackgroundColour: &options.RGBA{R: 30, G: 31, B: 34, A: 1},
 		OnStartup:        app.startup,
 		OnShutdown:       app.shutdown,
+		// Files dropped on the files panel are uploaded (see OnFileDrop in main.js).
+		DragAndDrop: &options.DragAndDrop{
+			EnableFileDrop:     true,
+			DisableWebViewDrop: true,
+		},
 		Bind: []interface{}{
 			app,
 		},

@@ -244,6 +244,28 @@ main {
 }
 .sftp-status.error { color: var(--danger); white-space: normal; }
 
+/* Transfers */
+.transfers { border-top: 1px solid var(--border); max-height: 40%; overflow-y: auto; }
+.transfers:empty { display: none; }
+.transfer { padding: 6px 10px; font-size: 12px; }
+.transfer + .transfer { border-top: 1px solid var(--border); }
+.transfer-line { display: flex; align-items: center; gap: 6px; }
+.transfer-kind { color: var(--accent); }
+.transfer-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.transfer button.icon { padding: 0 4px; }
+.progress { height: 4px; margin: 5px 0 3px; background: var(--bg-3); border-radius: 2px; overflow: hidden; }
+.progress .bar { height: 100%; width: 0; background: var(--accent); transition: width .15s; }
+.transfer.counting .bar { width: 30% !important; animation: counting 1s ease-in-out infinite alternate; }
+@keyframes counting { from { margin-left: 0; } to { margin-left: 70%; } }
+.transfer[data-state="done"] .bar { background: var(--ok); }
+.transfer[data-state="error"] .bar, .transfer[data-state="cancelled"] .bar { background: var(--danger); }
+.transfer-text { display: block; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.transfer[data-state="error"] .transfer-text { color: var(--danger); white-space: normal; }
+
+/* Drop targets: Wails adds this class to the drop target under the pointer. */
+.sftp-list.wails-drop-target-active { outline: 2px dashed var(--accent); outline-offset: -4px; }
+.tree-row.dir.wails-drop-target-active { background: color-mix(in srgb, var(--accent) 30%, transparent); }
+
 /* Tree */
 .tree-row {
     position: relative;

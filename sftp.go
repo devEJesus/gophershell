@@ -2,15 +2,12 @@ package main
 
 import (
 	"fmt"
-	"io"
 	"os"
 	"path"
-	"path/filepath"
 	"sort"
 	"strings"
 
 	"github.com/pkg/sftp"
-	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 type FileEntry struct {
@@ -30,7 +27,7 @@ func (a *App) sftpClient(id string) (*sftp.Client, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.sftp == nil {
-		client, err := sftp.NewClient(c.client.Client)
+		client, err := sftp.NewClient(c.client.Client, sftp.UseConcurrentWrites(true))
 		if err != nil {
 			return nil, fmt.Errorf("open sftp: %w", err)
 		}
@@ -82,82 +79,6 @@ func (a *App) SftpList(id, dir string) ([]FileEntry, error) {
 	return entries, nil
 }
 
-// SftpDownload asks for a local destination and copies the remote file there.
-// It returns the local path, or "" when the user cancels.
-func (a *App) SftpDownload(id, remotePath string) (string, error) {
-	localPath, err := runtime.SaveFileDialog(a.ctx, runtime.SaveDialogOptions{
-		Title:           "Download " + path.Base(remotePath),
-		DefaultFilename: path.Base(remotePath),
-	})
-	if err != nil || localPath == "" {
-		return "", err
-	}
-	return localPath, a.downloadFile(id, remotePath, localPath)
-}
-
-func (a *App) downloadFile(id, remotePath, localPath string) error {
-	client, err := a.sftpClient(id)
-	if err != nil {
-		return err
-	}
-	src, err := client.Open(remotePath)
-	if err != nil {
-		return err
-	}
-	defer src.Close()
-	dst, err := os.Create(localPath)
-	if err != nil {
-		return err
-	}
-	if _, err := io.Copy(dst, src); err != nil {
-		dst.Close()
-		return err
-	}
-	return dst.Close()
-}
-
-// SftpUpload asks for local files and copies them into remoteDir.
-// It returns the number of uploaded files.
-func (a *App) SftpUpload(id, remoteDir string) (int, error) {
-	localPaths, err := runtime.OpenMultipleFilesDialog(a.ctx, runtime.OpenDialogOptions{
-		Title: "Upload to " + remoteDir,
-	})
-	if err != nil {
-		return 0, err
-	}
-	return a.uploadFiles(id, remoteDir, localPaths)
-}
-
-func (a *App) uploadFiles(id, remoteDir string, localPaths []string) (int, error) {
-	client, err := a.sftpClient(id)
-	if err != nil {
-		return 0, err
-	}
-	for i, lp := range localPaths {
-		if err := uploadFile(client, lp, path.Join(remoteDir, filepath.Base(lp))); err != nil {
-			return i, fmt.Errorf("upload %s: %w", filepath.Base(lp), err)
-		}
-	}
-	return len(localPaths), nil
-}
-
-func uploadFile(client *sftp.Client, localPath, remotePath string) error {
-	src, err := os.Open(localPath)
-	if err != nil {
-		return err
-	}
-	defer src.Close()
-	dst, err := client.Create(remotePath)
-	if err != nil {
-		return err
-	}
-	if _, err := io.Copy(dst, src); err != nil {
-		dst.Close()
-		return err
-	}
-	return dst.Close()
-}
-
 func (a *App) SftpMkdir(id, dir string) error {
 	client, err := a.sftpClient(id)
 	if err != nil {
@@ -166,14 +87,14 @@ func (a *App) SftpMkdir(id, dir string) error {
 	return client.Mkdir(dir)
 }
 
-// SftpRemove deletes a file or an empty directory.
+// SftpRemove deletes a file, or a directory with everything in it.
 func (a *App) SftpRemove(id, p string, isDir bool) error {
 	client, err := a.sftpClient(id)
 	if err != nil {
 		return err
 	}
 	if isDir {
-		return client.RemoveDirectory(p)
+		return client.RemoveAll(p)
 	}
 	return client.Remove(p)
 }

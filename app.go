@@ -29,6 +29,9 @@ type App struct {
 
 	hostKeyMu       sync.Mutex
 	pendingHostKeys map[string]chan bool
+
+	transfersMu sync.Mutex
+	transfers   map[string]*transfer
 }
 
 func NewApp() *App {
@@ -36,6 +39,7 @@ func NewApp() *App {
 		emit:            func(string, ...interface{}) {},
 		conns:           map[string]*conn{},
 		pendingHostKeys: map[string]chan bool{},
+		transfers:       map[string]*transfer{},
 	}
 }
 
