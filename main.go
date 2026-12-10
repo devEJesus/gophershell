@@ -27,9 +27,11 @@ func main() {
 		OnStartup:        app.startup,
 		OnShutdown:       app.shutdown,
 		// Files dropped on the files panel are uploaded (see OnFileDrop in main.js).
+		// DisableWebViewDrop must stay false: on Linux it calls gtk_drag_dest_unset on
+		// the webview, so GTK never delivers the drop to Wails. The Wails runtime
+		// already cancels the browser's own handling of dropped files.
 		DragAndDrop: &options.DragAndDrop{
-			EnableFileDrop:     true,
-			DisableWebViewDrop: true,
+			EnableFileDrop: true,
 		},
 		Bind: []interface{}{
 			app,

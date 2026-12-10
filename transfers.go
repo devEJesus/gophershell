@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/base64"
 	"fmt"
 	"io"
 	"io/fs"
@@ -379,4 +380,31 @@ func (p *progressWriter) Write(b []byte) (int, error) {
 	n, err := p.w.Write(b)
 	p.add(int64(n))
 	return n, err
+}
+
+// UploadChunk writes base64 data at offset into remotePath; offset 0 creates or
+// truncates the file. Drag and drop uses it when the webview only exposes the
+// dropped files' contents, not their paths (WebKitGTK).
+func (a *App) UploadChunk(connID, remotePath string, offset int64, data string) error {
+	client, err := a.sftpClient(connID)
+	if err != nil {
+		return err
+	}
+	b, err := base64.StdEncoding.DecodeString(data)
+	if err != nil {
+		return err
+	}
+	flags := os.O_WRONLY | os.O_CREATE
+	if offset == 0 {
+		flags |= os.O_TRUNC
+	}
+	f, err := client.OpenFile(remotePath, flags)
+	if err != nil {
+		return err
+	}
+	if _, err := f.WriteAt(b, offset); err != nil {
+		f.Close()
+		return err
+	}
+	return f.Close()
 }

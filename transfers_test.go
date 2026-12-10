@@ -3,6 +3,8 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -146,5 +148,40 @@ func TestSafeJoin(t *testing.T) {
 		if _, err := safeJoin(root, rel); err == nil {
 			t.Errorf("safeJoin(%q) allowed a path outside root", rel)
 		}
+	}
+}
+
+func TestUploadChunk(t *testing.T) {
+	a, _, id := connectTestSftp(t)
+	enc := base64.StdEncoding.EncodeToString
+	if err := a.SftpMkdirAll(id, "/drop/sub"); err != nil {
+		t.Fatal(err)
+	}
+	p := "/drop/sub/f.txt"
+	if err := a.UploadChunk(id, p, 0, enc([]byte("hello "))); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.UploadChunk(id, p, 6, enc([]byte("world"))); err != nil {
+		t.Fatal(err)
+	}
+	// Offset 0 again truncates: a re-upload must not keep old bytes.
+	client, _ := a.sftpClient(id)
+	f, err := client.Open(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := io.ReadAll(f)
+	f.Close()
+	if string(b) != "hello world" {
+		t.Fatalf("content = %q", b)
+	}
+	if err := a.UploadChunk(id, p, 0, enc([]byte("hi"))); err != nil {
+		t.Fatal(err)
+	}
+	f, _ = client.Open(p)
+	b, _ = io.ReadAll(f)
+	f.Close()
+	if string(b) != "hi" {
+		t.Fatalf("after truncate = %q", b)
 	}
 }

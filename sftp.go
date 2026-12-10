@@ -87,6 +87,15 @@ func (a *App) SftpMkdir(id, dir string) error {
 	return client.Mkdir(dir)
 }
 
+// SftpMkdirAll creates dir and any missing parents.
+func (a *App) SftpMkdirAll(id, dir string) error {
+	client, err := a.sftpClient(id)
+	if err != nil {
+		return err
+	}
+	return client.MkdirAll(dir)
+}
+
 // SftpRemove deletes a file, or a directory with everything in it.
 func (a *App) SftpRemove(id, p string, isDir bool) error {
 	client, err := a.sftpClient(id)

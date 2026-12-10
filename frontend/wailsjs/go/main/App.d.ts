@@ -42,6 +42,8 @@ export function SftpList(arg1:string,arg2:string):Promise<Array<main.FileEntry>>
 
 export function SftpMkdir(arg1:string,arg2:string):Promise<void>;
 
+export function SftpMkdirAll(arg1:string,arg2:string):Promise<void>;
+
 export function SftpRemove(arg1:string,arg2:string,arg3:boolean):Promise<void>;
 
 export function StartDownload(arg1:string,arg2:string,arg3:boolean):Promise<string>;
@@ -49,6 +51,8 @@ export function StartDownload(arg1:string,arg2:string,arg3:boolean):Promise<stri
 export function StartShell(arg1:string,arg2:number,arg3:number):Promise<void>;
 
 export function StartUpload(arg1:string,arg2:string,arg3:boolean):Promise<string>;
+
+export function UploadChunk(arg1:string,arg2:string,arg3:number,arg4:string):Promise<void>;
 
 export function UploadPaths(arg1:string,arg2:string,arg3:Array<string>):Promise<string>;
 

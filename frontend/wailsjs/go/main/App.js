@@ -82,6 +82,10 @@ export function SftpMkdir(arg1, arg2) {
   return window['go']['main']['App']['SftpMkdir'](arg1, arg2);
 }
 
+export function SftpMkdirAll(arg1, arg2) {
+  return window['go']['main']['App']['SftpMkdirAll'](arg1, arg2);
+}
+
 export function SftpRemove(arg1, arg2, arg3) {
   return window['go']['main']['App']['SftpRemove'](arg1, arg2, arg3);
 }
@@ -96,6 +100,10 @@ export function StartShell(arg1, arg2, arg3) {
 
 export function StartUpload(arg1, arg2, arg3) {
   return window['go']['main']['App']['StartUpload'](arg1, arg2, arg3);
+}
+
+export function UploadChunk(arg1, arg2, arg3, arg4) {
+  return window['go']['main']['App']['UploadChunk'](arg1, arg2, arg3, arg4);
 }
 
 export function UploadPaths(arg1, arg2, arg3) {
