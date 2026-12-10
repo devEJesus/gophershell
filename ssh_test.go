@@ -336,3 +336,23 @@ func TestKeepaliveClosesDeadConnection(t *testing.T) {
 		t.Fatal("keepalive did not close an unresponsive connection")
 	}
 }
+
+func TestAutoAuthFallsBackToPassword(t *testing.T) {
+	t.Setenv("HOME", t.TempDir()) // no default keys
+	t.Setenv("USERPROFILE", os.Getenv("HOME"))
+	t.Setenv("SSH_AUTH_SOCK", "")
+	srv := startTestServer(t, false)
+	a, _ := newTestApp(t)
+	trustHost(t, a, srv, srv.signer.PublicKey())
+	s := srv.session()
+	s.AuthType = "auto"
+
+	if _, err := a.Connect(s, ""); err == nil || !strings.Contains(err.Error(), "password required") {
+		t.Fatalf("no keys, no password: err = %v, want password required", err)
+	}
+	id, err := a.Connect(s, testPassword)
+	if err != nil {
+		t.Fatalf("auto with password: %v", err)
+	}
+	a.Disconnect(id)
+}

@@ -73,6 +73,11 @@ func (a *App) shutdown(ctx context.Context) {
 	}
 }
 
+// Version returns the build version ("dev" for local builds).
+func (a *App) Version() string {
+	return version
+}
+
 func configDir() (string, error) {
 	base, err := os.UserConfigDir()
 	if err != nil {

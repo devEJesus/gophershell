@@ -17,7 +17,7 @@ type Session struct {
 	Host     string `json:"host"`
 	Port     int    `json:"port"`
 	User     string `json:"user"`
-	AuthType string `json:"authType"` // "password", "key" or "agent"
+	AuthType string `json:"authType"` // "password", "key", "agent" or "auto" (agent, default keys, then password)
 	KeyPath  string `json:"keyPath"`
 	Folder   string `json:"folder"` // sidebar group; "" = top level
 	// SavePassword keeps the password or key passphrase in the OS keyring.
@@ -91,7 +91,7 @@ func (a *App) SaveSession(s Session) (Session, error) {
 		s.Name = s.User + "@" + s.Host
 	}
 	switch s.AuthType {
-	case "password", "agent":
+	case "password", "agent", "auto":
 	case "key":
 		if s.KeyPath == "" {
 			return s, errors.New("key file is required for key authentication")

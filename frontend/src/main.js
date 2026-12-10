@@ -8,7 +8,7 @@ import { SearchAddon } from '@xterm/addon-search';
 import { WebLinksAddon } from '@xterm/addon-web-links';
 import {
     ListSessions, SaveSession, DeleteSession,
-    ScanImports, ImportFile, ImportSessions, Duplicate, RememberSecret, GetSettings, SaveSettings, DefaultSettings,
+    ScanImports, ImportFile, ImportSessions, Duplicate, RememberSecret, ParseQuickConnect, Version, GetSettings, SaveSettings, DefaultSettings,
     Connect, StartShell, Write, Resize, Disconnect, ConfirmHostKey,
     SftpHome, SftpList, SftpMkdir, SftpRemove, StartDownload, StartUpload, UploadPaths, CancelTransfer, UploadChunk, SftpMkdirAll,
 } from '../wailsjs/go/main/App';
@@ -133,13 +133,31 @@ function saveCollapsedFolders() {
     } catch {}
 }
 
+let allSessions = [];
+
 async function refreshSessions() {
-    let sessions = [];
     try {
-        sessions = await ListSessions();
+        allSessions = await ListSessions();
     } catch (err) {
         await alertBox('Could not load sessions', errText(err));
     }
+    renderSessions();
+    return allSessions;
+}
+
+// Words in the search box must all appear in the name, folder, user or host.
+function matchingSessions() {
+    const words = $('#session-search').value.toLowerCase().split(/\s+/).filter(Boolean);
+    if (!words.length) return allSessions;
+    return allSessions.filter((s) => {
+        const text = `${s.name} ${s.folder} ${s.user}@${s.host}:${s.port}`.toLowerCase();
+        return words.every((w) => text.includes(w));
+    });
+}
+
+function renderSessions() {
+    const sessions = matchingSessions();
+    const searching = $('#session-search').value.trim() !== '';
     const list = $('#session-list');
     const action = (label, title, fn) => el('button', {
         class: 'icon',
@@ -172,14 +190,15 @@ async function refreshSessions() {
             rows.push(...items.map((s) => sessionRow(s, false)));
             continue;
         }
-        const open = !collapsedFolders.has(folder);
+        const open = searching || !collapsedFolders.has(folder);
         rows.push(el('li', {
             class: 'folder',
             onclick: () => {
+                if (searching) return;
                 if (open) collapsedFolders.add(folder);
                 else collapsedFolders.delete(folder);
                 saveCollapsedFolders();
-                refreshSessions();
+                renderSessions();
             },
         },
             el('span', { class: `twisty${open ? ' open' : ''}` }, '›'),
@@ -189,20 +208,53 @@ async function refreshSessions() {
         if (open) rows.push(...items.map((s) => sessionRow(s, true)));
     }
     list.replaceChildren(...rows);
-    $('#folder-list').replaceChildren(...[...groups.keys()].filter(Boolean).map((f) => el('option', { value: f })));
-    if (sessions.length === 0) {
-        list.append(el('li', { class: 'hint' }, 'No sessions yet. Click + to add one.'));
+    const folders = [...new Set(allSessions.map((s) => s.folder).filter(Boolean))];
+    $('#folder-list').replaceChildren(...folders.map((f) => el('option', { value: f })));
+    if (allSessions.length === 0) {
+        list.append(el('li', { class: 'hint' }, 'No sessions yet. Click + to add one, or type user@host above.'));
+    } else if (sessions.length === 0) {
+        list.append(el('li', { class: 'hint' }, `No match. Press Enter to connect to "${$('#session-search').value.trim()}".`));
     }
-    return sessions;
 }
 
+// Search box: typing filters the list. Enter opens the only match, or quick-connects
+// when the text looks like an address (user@host, host:port) or matches nothing.
+$('#session-search').addEventListener('input', renderSessions);
+$('#session-search').addEventListener('keydown', async (e) => {
+    const box = e.currentTarget;
+    if (e.key === 'Escape') {
+        box.value = '';
+        renderSessions();
+        return;
+    }
+    if (e.key !== 'Enter') return;
+    const text = box.value.trim();
+    if (!text) return;
+    const matches = matchingSessions();
+    const looksLikeAddress = /[@:]/.test(text);
+    if (matches.length && !looksLikeAddress) {
+        openSession(matches[0]);
+    } else {
+        try {
+            openSession(await ParseQuickConnect(text));
+        } catch (err) {
+            await alertBox('Quick connect', errText(err));
+            return;
+        }
+    }
+    box.value = '';
+    renderSessions();
+});
+
+// Edits `session`, or creates a new one when it has no id (optionally prefilled).
+// Returns the saved session, or null.
 async function editSession(session) {
     const dlg = $('#session-dialog');
     const form = dlg.querySelector('form');
     const { action, data } = await showDialog(dlg, {
         setup: () => {
             form.reset();
-            $('#session-dialog-title').textContent = session ? 'Edit session' : 'New session';
+            $('#session-dialog-title').textContent = session?.id ? 'Edit session' : 'New session';
             if (session) {
                 for (const key of ['name', 'folder', 'host', 'user', 'port', 'authType', 'keyPath']) {
                     form.elements[key].value = session[key] ?? '';
@@ -216,13 +268,15 @@ async function editSession(session) {
             savePassword: form.elements.savePassword.checked && form.elements.authType.value !== 'agent',
         }),
     });
-    if (action !== 'save') return;
+    if (action !== 'save') return null;
 
     try {
-        await SaveSession({ ...data, id: session?.id ?? '', port: Number(data.port) || 22 });
+        const saved = await SaveSession({ ...data, id: session?.id ?? '', port: Number(data.port) || 22 });
         await refreshSessions();
+        return saved;
     } catch (err) {
         await alertBox('Could not save session', errText(err));
+        return null;
     }
 }
 
@@ -380,7 +434,10 @@ async function saveSettings(next) {
 async function openSettings() {
     const form = $('#settings-dialog form');
     const { action, data } = await showDialog($('#settings-dialog'), {
-        setup: () => fillSettingsForm(form, settings),
+        setup: async () => {
+            fillSettingsForm(form, settings);
+            $('#settings-version').textContent = `goterm ${await Version()}`;
+        },
         collect: () => ({
             renderer: form.elements.renderer.value,
             fontFamily: form.elements.fontFamily.value,
@@ -442,9 +499,21 @@ function createTab(session) {
         title: 'Toggle SFTP browser',
         onclick: (e) => { e.stopPropagation(); toggleSftp(tab); },
     }, '⇅');
+    tab.label = el('span', { class: 'tab-label', title: 'Double-click to rename' }, session.name);
+    tab.label.addEventListener('dblclick', (e) => {
+        e.stopPropagation();
+        renameTab(tab);
+    });
+    // Quick-connect tabs have no saved session yet; offer to save one.
+    tab.saveBtn = el('button', {
+        class: `icon${session.id ? ' hidden' : ''}`,
+        title: 'Save as session',
+        onclick: (e) => { e.stopPropagation(); saveTabSession(tab); },
+    }, '☆');
     tab.header = el('div', { class: 'tab', onclick: () => activate(tab), title: `${session.user}@${session.host}` },
         tab.status,
-        el('span', {}, session.name),
+        tab.label,
+        tab.saveBtn,
         tab.sftpBtn,
         el('button', { class: 'icon', title: 'Duplicate tab, reusing the connection (Ctrl+Shift+D)', onclick: (e) => { e.stopPropagation(); duplicateTab(tab); } }, '⧉'),
         el('button', { class: 'icon', title: 'Close', onclick: (e) => { e.stopPropagation(); closeTab(tab); } }, '✕'),
@@ -606,6 +675,33 @@ function buildSearchBar(tab) {
     };
 }
 
+function renameTab(tab) {
+    const input = el('input', { class: 'tab-rename', value: tab.label.textContent, spellcheck: 'false' });
+    const finish = (save) => {
+        if (save && input.value.trim()) tab.label.textContent = input.value.trim();
+        input.replaceWith(tab.label);
+        tab.term.focus();
+    };
+    input.addEventListener('keydown', (e) => {
+        e.stopPropagation();
+        if (e.key === 'Enter') finish(true);
+        if (e.key === 'Escape') finish(false);
+    });
+    input.addEventListener('blur', () => input.isConnected && finish(true));
+    input.addEventListener('click', (e) => e.stopPropagation());
+    tab.label.replaceWith(input);
+    input.focus();
+    input.select();
+}
+
+async function saveTabSession(tab) {
+    const saved = await editSession({ ...tab.session, id: '' });
+    if (!saved) return;
+    tab.session = saved;
+    tab.saveBtn.classList.add('hidden');
+    tab.label.textContent = saved.name;
+}
+
 function activate(tab) {
     activeTab = tab;
     for (const t of tabs) {
@@ -660,17 +756,20 @@ async function connectWithPrompts(tab) {
         try {
             const id = await Connect(s, secret);
             if (secret) tab.secret = secret;
-            if (prompted) await updateSavedSecret(s, prompted);
+            if (prompted && s.id) await updateSavedSecret(s, prompted);
             return id;
         } catch (err) {
             const msg = errText(err);
-            const wrongPassword = s.authType === 'password' && msg.includes('unable to authenticate');
+            const usesPassword = s.authType === 'password' || s.authType === 'auto';
+            const wrongPassword = usesPassword && msg.includes('unable to authenticate');
             const needSecret = msg.includes('password required') || msg.includes('passphrase required') || wrongPassword;
             if (!needSecret || attempt >= 3) throw err;
-            if (wrongPassword) tab.term.writeln('\x1b[33mWrong password.\x1b[0m');
+            if (wrongPassword && secret) tab.term.writeln('\x1b[33mWrong password.\x1b[0m');
             tab.secret = null;
             const isKey = s.authType === 'key';
-            prompted = await promptSecret(isKey ? 'Key passphrase' : 'Password', isKey ? s.keyPath : `${s.user}@${s.host}`, Boolean(s.savePassword));
+            // Unsaved (quick-connect) sessions have nowhere to store a secret: no checkbox.
+            const rememberDefault = s.id ? Boolean(s.savePassword) : undefined;
+            prompted = await promptSecret(isKey ? 'Key passphrase' : 'Password', isKey ? s.keyPath : `${s.user}@${s.host}`, rememberDefault);
             if (!prompted) return null;
             secret = prompted.value;
         }

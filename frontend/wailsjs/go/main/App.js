@@ -50,6 +50,10 @@ export function ListSessions() {
   return window['go']['main']['App']['ListSessions']();
 }
 
+export function ParseQuickConnect(arg1) {
+  return window['go']['main']['App']['ParseQuickConnect'](arg1);
+}
+
 export function RememberSecret(arg1, arg2) {
   return window['go']['main']['App']['RememberSecret'](arg1, arg2);
 }
@@ -108,6 +112,10 @@ export function UploadChunk(arg1, arg2, arg3, arg4) {
 
 export function UploadPaths(arg1, arg2, arg3) {
   return window['go']['main']['App']['UploadPaths'](arg1, arg2, arg3);
+}
+
+export function Version() {
+  return window['go']['main']['App']['Version']();
 }
 
 export function Write(arg1, arg2) {

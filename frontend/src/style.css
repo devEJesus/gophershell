@@ -1,4 +1,5 @@
 :root {
+    color-scheme: dark; /* dark native scrollbars and form controls */
     --bg: #1e1f22;
     --bg-2: #26272b;
     --bg-3: #2f3136;
@@ -116,6 +117,9 @@ input:focus, select:focus { outline: none; border-color: var(--accent); }
 #session-list li.hint { padding: 8px; color: var(--muted); }
 #session-list { flex: 1; }
 .sidebar-footer { padding: 6px; border-top: 1px solid var(--border); }
+.sidebar-search { padding: 0 8px 6px; }
+.sidebar-search input { padding: 4px 8px; font-size: 12px; }
+.tab-rename { width: 120px; padding: 1px 4px; font-size: 13px; }
 .sidebar-footer button.icon { width: 100%; text-align: left; padding: 4px 6px; border-radius: 4px; }
 .sidebar-footer button.icon:hover { background: var(--bg-3); }
 

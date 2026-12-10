@@ -1,0 +1,141 @@
+# Architecture
+
+goterm is a [Wails v2](https://wails.io) app. The Go backend does all SSH, SFTP and file
+work. The frontend is a single page (plain JavaScript, no framework) that draws the UI
+and runs the terminals with xterm.js. The two sides talk in two ways:
+
+- **Bound methods**: every exported method on `App` can be called from JavaScript and
+  returns a Promise. Wails generates the wrappers in `frontend/wailsjs/`.
+- **Events**: the backend pushes data with `a.emit(name, data)`; the frontend listens
+  with `EventsOn(name, ...)`.
+
+```
+┌──────────────────────── frontend (webview) ────────────────────────┐
+│ sidebar: sessions, search, import       tabs: xterm.js + files panel│
+└───────────▲───────────────────────────────────────┬────────────────┘
+            │ events (term:data, transfer:update…)  │ bound methods (Connect, Write…)
+┌───────────┴───────────────────────────────────────▼────────────────┐
+│ App (Go)                                                            │
+│  sessions/settings (JSON)   keyring   ssh connections   transfers   │
+└─────────────────────────────────────────────────────────────────────┘
+```
+
+## Backend files
+
+| File | Responsibility |
+|---|---|
+| `main.go` | Wails options (window, drag and drop), build `version` |
+| `app.go` | `App` struct, startup and shutdown, config folder |
+| `store.go` | Saved sessions: `ListSessions`, `SaveSession`, `DeleteSession` |
+| `settings.go` | App settings with defaults and value limits |
+| `secrets.go` | Passwords and passphrases in the OS keyring (`zalando/go-keyring`) |
+| `ssh.go` | Connecting, authentication, host keys, shells, output, keepalive |
+| `agent_unix.go`, `agent_windows.go` | Connecting to ssh-agent (Unix socket or Windows named pipe) |
+| `quick.go` | Parsing quick-connect input |
+| `sftp.go` | Listing, creating and deleting remote files |
+| `transfers.go` | Background uploads and downloads with progress |
+| `import*.go` | Importing sessions from OpenSSH, MobaXterm and PuTTY |
+
+## Connections and tabs
+
+`Connect(session, secret)` dials the server, authenticates and returns a connection ID.
+The frontend then subscribes to that ID's events and calls `StartShell(id, cols, rows)`.
+
+- A `sharedClient` wraps one `*ssh.Client` with a reference count. Each tab holds a `conn`
+  (one shell session plus a lazily opened SFTP client) that points at a `sharedClient`.
+  `Duplicate(id)` adds a reference, so a second tab reuses the login. The SSH connection
+  closes when the last tab using it closes.
+- `keepalive` sends `keepalive@openssh.com` every 30 seconds and closes the connection if
+  the server does not answer within 15 seconds. That ends the shell, which fires
+  `term:closed:<id>`, so a dead network shows up as a closed tab instead of a frozen one.
+
+### Terminal output
+
+Shell output is collected in an `outputBuffer` and sent as base64 on `term:data:<id>`.
+Base64 keeps multi-byte UTF-8 characters intact when a read splits them. The first
+chunk is sent immediately, so typing echoes without delay; after that, sends are spaced
+5 ms apart, so a flood such as `cat bigfile` becomes a few large events instead of
+thousands of small ones. Keystrokes go back through `Write(id, data)`.
+
+### Authentication
+
+An empty secret means "use what is saved". `Connect` then reads the session's keyring
+entry, if it has one. If a secret is still needed, it returns `password required` or
+`passphrase required`, and the frontend shows a prompt and retries.
+
+| `authType` | Methods |
+|---|---|
+| `password` | password, keyboard-interactive |
+| `key` | the key file (passphrase from the secret) |
+| `agent` | ssh-agent (`SSH_AUTH_SOCK`, or `\\.\pipe\openssh-ssh-agent` on Windows) |
+| `auto` | agent, unencrypted `~/.ssh/id_ed25519`, `id_ecdsa`, `id_rsa`, then password |
+
+### Host keys
+
+`hostKeyCallback` checks `~/.ssh/known_hosts` and goterm's own `known_hosts`. An unknown
+key is sent to the frontend as a `hostkey:confirm` event. The backend waits for
+`ConfirmHostKey` for up to two minutes and saves the key to goterm's file if the user
+accepts. A key that differs from a known one is always refused.
+
+## Files panel
+
+The tree is built in the frontend. It loads each folder's entries with `SftpList` when
+the folder is first opened and caches them; *Refresh* reloads the top folder and every
+open folder.
+
+### Transfers
+
+`StartUpload`, `StartDownload` and `UploadPaths` start a background goroutine and return
+a transfer ID. The transfer first walks the files to find the total size, then copies
+them. Progress goes out on `transfer:update` at most every 150 ms, with a final update
+when the state becomes `done`, `error` or `cancelled`. `CancelTransfer` cancels the
+transfer's context; the copy loop stops and deletes the half-written file.
+
+Uploads use `ReadFromWithConcurrency` with concurrent SFTP writes. Downloads refuse
+server-supplied names that would land outside the chosen folder.
+
+### Follow terminal folder
+
+Shells can report their folder with the OSC 7 escape sequence. The frontend registers an
+OSC 7 handler in xterm.js and moves the tree when a folder arrives. For bash and zsh that
+do not send OSC 7, the frontend types a one-line setup (`PROMPT_COMMAND` or `precmd`) once
+the login output has been quiet for 500 ms, and cuts the echoed line out of the output.
+This only happens at the start of a connection, so the text cannot land in a running
+program.
+
+### Drag and drop
+
+Three routes, depending on the webview:
+
+1. **Windows (WebView2):** Wails resolves the dropped files' real paths and calls
+   `OnFileDrop`, which calls `UploadPaths`.
+2. **A drop with a `text/uri-list`:** the page converts the `file://` URIs to paths and
+   calls `UploadPaths`.
+3. **Otherwise:** the page reads the files, and folders through `webkitGetAsEntry`, and
+   uploads them in 1 MB pieces with `UploadChunk`.
+
+None of these routes works on Linux with WebKitGTK under Wayland yet; see the README.
+
+## Frontend
+
+`frontend/src/main.js` is organised in sections: dialogs, sessions, settings, tabs,
+follow terminal folder, files panel, transfers and drag and drop. A few rules hold
+throughout:
+
+- **Dialogs** open one at a time from a queue (`showDialog`). Each dialog fills its
+  fields in `setup` and reads them in `collect`, so a queued dialog cannot overwrite
+  another's fields.
+- **Untrusted text** (server output, file names) is only ever inserted with
+  `textContent` or through xterm.js, never as HTML.
+- **Settings** are loaded at startup and applied to open tabs immediately when saved.
+
+## Configuration files
+
+| File | Contents |
+|---|---|
+| `sessions.json` | Saved sessions; never contains secrets |
+| `settings.json` | App settings; missing fields keep their defaults |
+| `known_hosts` | Host keys accepted in goterm |
+
+They live in `os.UserConfigDir()/goterm`: `~/.config/goterm` on Linux and
+`%AppData%\goterm` on Windows.

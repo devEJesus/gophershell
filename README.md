@@ -1,73 +1,113 @@
 # goterm
 
-A small MobaXterm-style SSH client: saved sessions, tabbed terminals and an SFTP browser.
-Built with Go, [Wails v2](https://wails.io) and [xterm.js](https://xtermjs.org).
+A small, fast SSH client for Linux and Windows, in the spirit of MobaXterm:
+saved sessions, tabbed terminals and a files panel next to every terminal.
+Built with Go, [Wails](https://wails.io) and [xterm.js](https://xtermjs.org).
+
+![goterm: sessions, terminal and files panel](docs/screenshots/main.png)
 
 ## Features
 
-- Saved sessions (`~/.config/goterm/sessions.json`) grouped in collapsible folders
-- Optional saved passwords/passphrases in the OS keyring (Windows Credential Manager, Secret
-  Service on Linux), never in the JSON; a tab remembers its login so reconnect needs no typing
-- Duplicate tab (⧉ or Ctrl+Shift+D): a new shell on the same SSH connection, no new login
-- Import sessions (offered at startup when new ones exist, or via the ⇣ button) from:
-  OpenSSH config (`~/.ssh/config` and the system-wide `ssh_config`), MobaXterm (`MobaXterm.ini`),
-  PuTTY (Windows registry), or any file picked with "From file…"
-- Auth: password (plus keyboard-interactive), private key (with passphrase prompt), ssh-agent
-  (`SSH_AUTH_SOCK` on Linux; the OpenSSH agent pipe `\\.\pipe\openssh-ssh-agent` on Windows)
-- Host key verification against `~/.ssh/known_hosts` and `~/.config/goterm/known_hosts`;
-  unknown hosts ask for confirmation, changed keys are refused
-- Tabbed xterm-256color terminals with resize; press Enter in a closed tab to reconnect
-- Keepalive every 30s; a dead connection closes the tab instead of hanging it
-- Files panel per tab: lazy directory tree with new folder and delete (folders recursively); resizable
-- Background transfers with progress, speed and cancel: upload files or whole folders, download
-  files or folders, or drag files from the desktop onto the panel or onto a folder in the tree
-  (drag and drop: works through Wails on Windows; on Linux/Wayland with WebKitGTK it does not
-  work yet — use the upload buttons)
-- "Follow terminal folder": the tree tracks the shell's folder via OSC 7. For bash/zsh that don't
-  send OSC 7, goterm types a one-line setup at the first prompt and hides its echo
-- Ctrl+Shift+C / Ctrl+Shift+V copy and paste, Ctrl+Shift+F find in scrollback
-- Settings (⚙ in the sidebar, `settings.json` next to `sessions.json`): renderer (Standard DOM by default,
-  WebGL optional), font, size, scrollback, files panel on connect, copy on select; applied live
-- Unicode 11 widths for emoji/CJK, clickable links
+**Sessions**
+- Saved sessions grouped in collapsible folders, with search
+- Quick connect: type `user@host`, `host:port` or an `~/.ssh/config` alias and press Enter
+- Import from OpenSSH config, MobaXterm (`MobaXterm.ini`) and PuTTY (Windows registry)
+- Password, private key, ssh-agent or automatic login (agent, default keys, then password)
+- Optional saved passwords in the OS keyring, never in plain files
 
-## Layout
+**Terminal**
+- Tabs; duplicate a tab to get a second shell on the same connection without logging in again
+- Find in scrollback, clickable links, correct emoji and CJK widths
+- Reconnect a closed tab with Enter; rename tabs by double-clicking them
+- Keepalive: a dead connection closes the tab instead of hanging it
 
-| File | Purpose |
-|------|---------|
-| `app.go` | App struct, startup/shutdown, config dir |
-| `store.go` | Session CRUD (JSON file) |
-| `ssh.go` | Connect, PTY shell, output batching, keepalive, auth, host keys |
-| `agent_unix.go`, `agent_windows.go` | ssh-agent connection per OS |
-| `import*.go` | Import from OpenSSH config, MobaXterm.ini and PuTTY |
-| `sftp.go` | SFTP operations |
-| `frontend/src/main.js` | UI: sessions, tabs, terminal, SFTP panel |
+**Files panel**
+- Directory tree that loads folders as you open them
+- Upload and download files or whole folders in the background, with progress, speed and cancel
+- Optionally follows the terminal's current folder as you `cd` (bash and zsh)
 
-Terminal output goes Go → JS as base64 on the `term:data:<id>` event, so UTF-8 sequences split
-across reads stay intact. Output is batched (first chunk at once, then every 5ms) so a flood such
-as `cat bigfile` does not freeze the UI. Input goes JS → Go through the bound `Write` method.
+**Security**
+- Unknown host keys must be confirmed; changed host keys are refused
+- Reads your existing `~/.ssh/known_hosts`; new keys go to goterm's own file
 
-## Develop
+| | |
+|---|---|
+| ![Import dialog](docs/screenshots/import.png) | ![Settings](docs/screenshots/settings.png) |
 
-Requires Go, Node and the Wails CLI (`go install github.com/wailsapp/wails/v2/cmd/wails@latest`).
-On Linux with WebKitGTK 4.1 (Arch, Ubuntu 24.04+) add the `webkit2_41` tag:
+## Install
 
-```sh
-wails dev -tags webkit2_41     # live reload
-wails build -tags webkit2_41   # binary at build/bin/goterm
-```
+Download the latest build from the [Releases page](https://github.com/devEJesus/go-term/releases):
 
-Windows is a supported target. Build on Windows with `wails build`, or cross-compile from Linux:
+- **Windows**: `goterm-<version>-windows-amd64.zip`. Unzip and run `goterm.exe`.
+  Needs the WebView2 runtime, which is included in Windows 10 and 11.
+- **Linux**: `goterm-<version>-linux-amd64.tar.gz`. Extract and run `./goterm`.
+  Needs GTK 3 and WebKitGTK 4.1 (`webkit2gtk-4.1` on Arch, `libwebkit2gtk-4.1-0` on Debian/Ubuntu).
 
-```sh
-wails build -platform windows/amd64 -o goterm.exe   # needs the WebView2 runtime (built into Windows 10/11)
-```
+To build it yourself, see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
-## Test
+## Usage
 
-```sh
-(cd frontend && npm run build)   # go:embed needs frontend/dist
-go test -race ./...
-```
+**Connect.** Type an address in the search box at the top of the sidebar and press
+Enter, or click **+** to create a saved session. Double-click a saved session to
+connect. A quick-connect tab shows a ☆ button to save it as a session.
 
-The tests run an in-process SSH server (echo shell + in-memory SFTP), so they need no network or
-real server. CI (`.github/workflows/ci.yml`) runs vet, tests and a full app build on Linux and Windows.
+**Import.** goterm offers to import sessions on first start when it finds any. Use the
+⇣ button in the sidebar to import again, or **From file…** in the dialog for a
+portable `MobaXterm.ini` or another config file.
+
+**Files.** The files panel opens on connect (configurable). Click a folder to open it,
+double-click to make it the top folder, and use the toolbar to refresh, upload files,
+upload a folder or create a folder. Hover a row for download and delete. Uploads go
+into the selected folder. Drag the panel's left edge to resize it.
+
+**Follow the terminal folder.** Tick *Follow terminal folder* at the bottom of the
+files panel. For bash and zsh, goterm sends a one-line setup at the first prompt of
+each connection so the shell reports its folder; the line is hidden from the
+terminal. It is off by default because other shells (fish, network devices) would
+show it as an error.
+
+### Keyboard shortcuts
+
+| Keys | Action |
+|---|---|
+| Ctrl+Shift+C / Ctrl+Shift+V | Copy / paste |
+| Ctrl+Shift+F | Find in scrollback (Enter / Shift+Enter: next / previous, Esc: close) |
+| Ctrl+Shift+D | Duplicate tab on the same connection |
+| Enter (in a closed tab) | Reconnect |
+| Double-click a tab | Rename it |
+| Esc (in the search box) | Clear the search |
+
+### Settings
+
+The ⚙ button in the sidebar opens the settings: renderer, font, font size,
+scrollback length, files panel on connect, copy on select and follow terminal folder.
+Changes apply to open tabs immediately.
+
+The **Standard (DOM)** renderer is the default because the WebGL renderer makes typing
+lag under WebKitGTK on Linux. WebGL can be faster for very heavy output, especially on
+Windows.
+
+## Where goterm keeps its data
+
+| What | Linux | Windows |
+|---|---|---|
+| Sessions, settings, known hosts | `~/.config/goterm/` | `%AppData%\goterm\` |
+| Saved passwords | Secret Service (GNOME Keyring, KWallet) | Windows Credential Manager |
+
+`sessions.json` and `settings.json` are plain JSON and safe to back up or copy between
+machines. Saved passwords are stored under the service name `goterm`, keyed by session ID.
+
+## Known limitations
+
+- Drag and drop works through Wails on Windows. On Linux (WebKitGTK, Wayland) it does not
+  work yet; use the upload buttons.
+- PuTTY `.ppk` keys are not supported. Convert them in PuTTYgen
+  (Conversions → Export OpenSSH key).
+- No jump hosts (ProxyJump), port forwarding, X11, local shell, RDP or VNC yet.
+- goterm runs inside a system webview, so it uses more memory than a native terminal
+  (roughly 150–300 MB).
+
+## Documentation
+
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): how goterm is built
+- [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md): building, testing and releasing

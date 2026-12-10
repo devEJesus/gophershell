@@ -381,6 +381,9 @@ func authMethods(s Session, secret string) ([]ssh.AuthMethod, func(), error) {
 		}
 		return []ssh.AuthMethod{ssh.PublicKeys(signer)}, noop, nil
 
+	case "auto":
+		return autoAuthMethods(secret)
+
 	case "agent":
 		agentConn, err := dialAgent()
 		if err != nil {
@@ -390,15 +393,52 @@ func authMethods(s Session, secret string) ([]ssh.AuthMethod, func(), error) {
 		return []ssh.AuthMethod{ssh.PublicKeysCallback(signers)}, func() { agentConn.Close() }, nil
 
 	default:
-		answer := func(user, instruction string, questions []string, echos []bool) ([]string, error) {
-			answers := make([]string, len(questions))
-			for i := range answers {
-				answers[i] = secret
-			}
-			return answers, nil
-		}
-		return []ssh.AuthMethod{ssh.Password(secret), ssh.KeyboardInteractive(answer)}, noop, nil
+		password, interactive := passwordMethods(secret)
+		return []ssh.AuthMethod{password, interactive}, noop, nil
 	}
+}
+
+// autoAuthMethods tries what plain `ssh` would: the agent, unencrypted default
+// keys (~/.ssh/id_ed25519, id_ecdsa, id_rsa), then the password if one is given.
+func autoAuthMethods(secret string) ([]ssh.AuthMethod, func(), error) {
+	var methods []ssh.AuthMethod
+	cleanup := func() {}
+	if agentConn, err := dialAgent(); err == nil {
+		methods = append(methods, ssh.PublicKeysCallback(agent.NewClient(agentConn).Signers))
+		cleanup = func() { agentConn.Close() }
+	}
+	var signers []ssh.Signer
+	for _, name := range []string{"id_ed25519", "id_ecdsa", "id_rsa"} {
+		pemBytes, err := os.ReadFile(expandHome("~/.ssh/" + name))
+		if err != nil {
+			continue
+		}
+		if signer, err := ssh.ParsePrivateKey(pemBytes); err == nil {
+			signers = append(signers, signer)
+		}
+	}
+	if len(signers) > 0 {
+		methods = append(methods, ssh.PublicKeys(signers...))
+	}
+	if secret != "" {
+		password, interactive := passwordMethods(secret)
+		methods = append(methods, password, interactive)
+	}
+	if len(methods) == 0 {
+		return nil, cleanup, errPasswordRequired
+	}
+	return methods, cleanup, nil
+}
+
+func passwordMethods(secret string) (ssh.AuthMethod, ssh.AuthMethod) {
+	answer := func(user, instruction string, questions []string, echos []bool) ([]string, error) {
+		answers := make([]string, len(questions))
+		for i := range answers {
+			answers[i] = secret
+		}
+		return answers, nil
+	}
+	return ssh.Password(secret), ssh.KeyboardInteractive(answer)
 }
 
 func expandHome(p string) string {

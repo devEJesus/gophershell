@@ -15,6 +15,9 @@
                 <button id="new-session" class="icon" title="New session">+</button>
             </span>
         </div>
+        <div class="sidebar-search">
+            <input id="session-search" placeholder="Search, or user@host to connect" spellcheck="false" autocomplete="off">
+        </div>
         <ul id="session-list"></ul>
         <div class="sidebar-footer">
             <button id="open-settings" class="icon" title="Settings">⚙ Settings</button>
@@ -47,6 +50,7 @@
         </div>
         <label>Authentication
             <select name="authType">
+                <option value="auto">Automatic (agent, default keys, then password)</option>
                 <option value="password">Password</option>
                 <option value="key">Private key</option>
                 <option value="agent">SSH agent</option>
@@ -95,6 +99,7 @@
         <label class="check"><input name="filesOnConnect" type="checkbox"> Open files panel on connect</label>
         <label class="check"><input name="copyOnSelect" type="checkbox"> Copy selected text automatically</label>
         <label class="check"><input name="followTerminal" type="checkbox"> Files panel follows the terminal folder (bash/zsh)</label>
+        <p id="settings-version" class="muted"></p>
         <menu>
             <button type="button" id="settings-reset" class="left">Defaults</button>
             <button type="button" data-cancel>Cancel</button>

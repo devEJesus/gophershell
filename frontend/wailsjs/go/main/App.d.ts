@@ -26,6 +26,8 @@ export function ImportSessions(arg1:Array<main.Session>):Promise<number>;
 
 export function ListSessions():Promise<Array<main.Session>>;
 
+export function ParseQuickConnect(arg1:string):Promise<main.Session>;
+
 export function RememberSecret(arg1:string,arg2:string):Promise<void>;
 
 export function Resize(arg1:string,arg2:number,arg3:number):Promise<void>;
@@ -55,5 +57,7 @@ export function StartUpload(arg1:string,arg2:string,arg3:boolean):Promise<string
 export function UploadChunk(arg1:string,arg2:string,arg3:number,arg4:string):Promise<void>;
 
 export function UploadPaths(arg1:string,arg2:string,arg3:Array<string>):Promise<string>;
+
+export function Version():Promise<string>;
 
 export function Write(arg1:string,arg2:string):Promise<void>;
