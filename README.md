@@ -1,10 +1,10 @@
-# goterm
+# Gophershell
 
 A small, fast SSH client for Linux and Windows, in the spirit of MobaXterm:
 saved sessions, tabbed terminals and a files panel next to every terminal.
 Built with Go, [Wails](https://wails.io) and [xterm.js](https://xtermjs.org).
 
-![goterm: sessions, terminal and files panel](docs/screenshots/main.png)
+![Gophershell: sessions, terminal and files panel](docs/screenshots/main.png)
 
 ## Features
 
@@ -28,7 +28,7 @@ Built with Go, [Wails](https://wails.io) and [xterm.js](https://xtermjs.org).
 
 **Security**
 - Unknown host keys must be confirmed; changed host keys are refused
-- Reads your existing `~/.ssh/known_hosts`; new keys go to goterm's own file
+- Reads your existing `~/.ssh/known_hosts`; new keys go to Gophershell's own file
 
 | | |
 |---|---|
@@ -36,11 +36,11 @@ Built with Go, [Wails](https://wails.io) and [xterm.js](https://xtermjs.org).
 
 ## Install
 
-Download the latest build from the [Releases page](https://github.com/devEJesus/go-term/releases):
+Download the latest build from the [Releases page](https://github.com/devEJesus/gophershell/releases):
 
-- **Windows**: `goterm-<version>-windows-amd64.zip`. Unzip and run `goterm.exe`.
+- **Windows**: `gophershell-<version>-windows-amd64.zip`. Unzip and run `gophershell.exe`.
   Needs the WebView2 runtime, which is included in Windows 10 and 11.
-- **Linux**: `goterm-<version>-linux-amd64.tar.gz`. Extract and run `./goterm`.
+- **Linux**: `gophershell-<version>-linux-amd64.tar.gz`. Extract and run `./gophershell`.
   Needs GTK 3 and WebKitGTK 4.1 (`webkit2gtk-4.1` on Arch, `libwebkit2gtk-4.1-0` on Debian/Ubuntu).
 
 To build it yourself, see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
@@ -51,7 +51,7 @@ To build it yourself, see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 Enter, or click **+** to create a saved session. Double-click a saved session to
 connect. A quick-connect tab shows a ☆ button to save it as a session.
 
-**Import.** goterm offers to import sessions on first start when it finds any. Use the
+**Import.** Gophershell offers to import sessions on first start when it finds any. Use the
 ⇣ button in the sidebar to import again, or **From file…** in the dialog for a
 portable `MobaXterm.ini` or another config file.
 
@@ -61,7 +61,7 @@ upload a folder or create a folder. Hover a row for download and delete. Uploads
 into the selected folder. Drag the panel's left edge to resize it.
 
 **Follow the terminal folder.** Tick *Follow terminal folder* at the bottom of the
-files panel. For bash and zsh, goterm sends a one-line setup at the first prompt of
+files panel. For bash and zsh, Gophershell sends a one-line setup at the first prompt of
 each connection so the shell reports its folder; the line is hidden from the
 terminal. It is off by default because other shells (fish, network devices) would
 show it as an error.
@@ -87,15 +87,19 @@ The **Standard (DOM)** renderer is the default because the WebGL renderer makes 
 lag under WebKitGTK on Linux. WebGL can be faster for very heavy output, especially on
 Windows.
 
-## Where goterm keeps its data
+## Where Gophershell keeps its data
 
 | What | Linux | Windows |
 |---|---|---|
-| Sessions, settings, known hosts | `~/.config/goterm/` | `%AppData%\goterm\` |
+| Sessions, settings, known hosts | `~/.config/gophershell/` | `%AppData%\gophershell\` |
 | Saved passwords | Secret Service (GNOME Keyring, KWallet) | Windows Credential Manager |
 
 `sessions.json` and `settings.json` are plain JSON and safe to back up or copy between
-machines. Saved passwords are stored under the service name `goterm`, keyed by session ID.
+machines. Saved passwords are stored under the service name `gophershell`, keyed by session ID.
+
+**Upgrading from goterm (v0.1).** Gophershell was called goterm before v0.2.0. On first
+start it copies your sessions, settings and known hosts from the old `goterm` folder, and
+moves saved passwords to the new keyring name the first time each session connects.
 
 ## Known limitations
 
@@ -104,12 +108,12 @@ machines. Saved passwords are stored under the service name `goterm`, keyed by s
 - PuTTY `.ppk` keys are not supported. Convert them in PuTTYgen
   (Conversions → Export OpenSSH key).
 - No jump hosts (ProxyJump), port forwarding, X11, local shell, RDP or VNC yet.
-- goterm runs inside a system webview, so it uses more memory than a native terminal
+- Gophershell runs inside a system webview, so it uses more memory than a native terminal
   (roughly 150–300 MB).
 
 ## Documentation
 
-- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): how goterm is built
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): how Gophershell is built
 - [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md): building, testing and releasing
 
 ## License

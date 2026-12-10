@@ -54,17 +54,17 @@ jobs:
 
       - name: Package (Linux)
         if: runner.os == 'Linux'
-        run: tar -czf goterm-${{ github.ref_name }}-linux-amd64.tar.gz -C build/bin goterm
+        run: tar -czf gophershell-${{ github.ref_name }}-linux-amd64.tar.gz -C build/bin gophershell
 
       - name: Package (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
-        run: Compress-Archive -Path build/bin/goterm.exe -DestinationPath goterm-${{ github.ref_name }}-windows-amd64.zip
+        run: Compress-Archive -Path build/bin/gophershell.exe -DestinationPath gophershell-${{ github.ref_name }}-windows-amd64.zip
 
       - uses: actions/upload-artifact@v4
         with:
           name: package-${{ runner.os }}
-          path: goterm-${{ github.ref_name }}-*
+          path: gophershell-${{ github.ref_name }}-*
 
   release:
     needs: build
@@ -77,5 +77,5 @@ jobs:
 
       - uses: softprops/action-gh-release@v2
         with:
-          files: goterm-${{ github.ref_name }}-*
+          files: gophershell-${{ github.ref_name }}-*
           generate_release_notes: true

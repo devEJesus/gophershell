@@ -121,10 +121,12 @@ function syncKeyField() {
 $('#session-dialog select[name=authType]').addEventListener('change', syncKeyField);
 
 // Collapsed sidebar folders are a per-machine view preference.
-const COLLAPSED_KEY = 'goterm.collapsedFolders';
+const COLLAPSED_KEY = 'gophershell.collapsedFolders';
 let collapsedFolders = new Set();
 try {
-    collapsedFolders = new Set(JSON.parse(localStorage.getItem(COLLAPSED_KEY) || '[]'));
+    // Falls back to the key used before the rename (goterm v0.1).
+    const saved = localStorage.getItem(COLLAPSED_KEY) ?? localStorage.getItem('goterm.collapsedFolders');
+    collapsedFolders = new Set(JSON.parse(saved || '[]'));
 } catch {}
 
 function saveCollapsedFolders() {
@@ -436,7 +438,7 @@ async function openSettings() {
     const { action, data } = await showDialog($('#settings-dialog'), {
         setup: async () => {
             fillSettingsForm(form, settings);
-            $('#settings-version').textContent = `goterm ${await Version()}`;
+            $('#settings-version').textContent = `Gophershell ${await Version()}`;
         },
         collect: () => ({
             renderer: form.elements.renderer.value,
@@ -964,9 +966,9 @@ function icon(name) {
 }
 
 // The files panel width is shared by all tabs and remembered between runs.
-const SFTP_WIDTH_KEY = 'goterm.sftpWidth';
+const SFTP_WIDTH_KEY = 'gophershell.sftpWidth';
 try {
-    const saved = Number(localStorage.getItem(SFTP_WIDTH_KEY));
+    const saved = Number(localStorage.getItem(SFTP_WIDTH_KEY) ?? localStorage.getItem('goterm.sftpWidth'));
     if (saved) document.documentElement.style.setProperty('--sftp-width', `${saved}px`);
 } catch {}
 

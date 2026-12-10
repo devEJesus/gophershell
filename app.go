@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"os"
 	"path/filepath"
 	"sync"
@@ -19,7 +20,7 @@ type App struct {
 	// emit sends an event to the frontend. Tests replace it to capture events.
 	emit func(event string, data ...interface{})
 
-	// knownHostsPath is goterm's own file; new host keys are written there.
+	// knownHostsPath is Gophershell's own file; new host keys are written there.
 	// extraKnownHosts are read-only files such as ~/.ssh/known_hosts.
 	knownHostsPath  string
 	extraKnownHosts []string
@@ -78,13 +79,39 @@ func (a *App) Version() string {
 	return version
 }
 
+// configDir returns the config folder, creating it. The app was called goterm
+// before v0.2.0; on first start its old folder is copied over (and left in place).
 func configDir() (string, error) {
 	base, err := os.UserConfigDir()
 	if err != nil {
 		return "", err
 	}
-	dir := filepath.Join(base, "goterm")
+	dir := filepath.Join(base, "gophershell")
+	if _, err := os.Stat(dir); errors.Is(err, os.ErrNotExist) {
+		copyFiles(filepath.Join(base, "goterm"), dir)
+	}
 	return dir, os.MkdirAll(dir, 0o700)
+}
+
+// copyFiles copies the regular files of src into dst. Missing src is not an error.
+func copyFiles(src, dst string) {
+	entries, err := os.ReadDir(src)
+	if err != nil {
+		return
+	}
+	if err := os.MkdirAll(dst, 0o700); err != nil {
+		return
+	}
+	for _, e := range entries {
+		if !e.Type().IsRegular() {
+			continue
+		}
+		data, err := os.ReadFile(filepath.Join(src, e.Name()))
+		if err != nil {
+			continue
+		}
+		_ = os.WriteFile(filepath.Join(dst, e.Name()), data, 0o600)
+	}
 }
 
 func newID() string {

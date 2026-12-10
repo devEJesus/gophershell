@@ -16,7 +16,7 @@ type ImportCandidate struct {
 	Source    string  `json:"source"`    // "OpenSSH", "MobaXterm" or "PuTTY"
 	Exists    bool    `json:"exists"`    // a saved session already has the same user, host and port
 	Duplicate bool    `json:"duplicate"` // an earlier candidate has the same user, host and port
-	Note      string  `json:"note"`      // settings goterm could not carry over
+	Note      string  `json:"note"`      // settings Gophershell could not carry over
 }
 
 // ImportSource reports one place that was checked, so the UI can show where it looked.

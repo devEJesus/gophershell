@@ -16,8 +16,8 @@ Run `wails doctor` to check your setup.
 ```sh
 wails dev -tags webkit2_41      # Linux: live reload
 wails dev                       # Windows
-wails build -tags webkit2_41    # Linux binary in build/bin/goterm
-wails build                     # Windows binary in build/bin/goterm.exe
+wails build -tags webkit2_41    # Linux binary in build/bin/gophershell
+wails build                     # Windows binary in build/bin/gophershell.exe
 ```
 
 The `webkit2_41` tag selects WebKitGTK 4.1, which current Linux distributions ship.
@@ -25,7 +25,7 @@ The `webkit2_41` tag selects WebKitGTK 4.1, which current Linux distributions sh
 Cross-compile the Windows build from Linux:
 
 ```sh
-wails build -platform windows/amd64 -o goterm.exe
+wails build -platform windows/amd64 -o gophershell.exe
 ```
 
 `wails dev` also serves the app at http://localhost:34115, where it runs in a normal
@@ -70,8 +70,8 @@ and a full `wails build`, and uploads the binaries as workflow artifacts.
    git push origin v0.1.0
    ```
 3. `.github/workflows/release.yml` builds both platforms with the tag as the version
-   (shown in Settings), packs `goterm-v0.1.0-linux-amd64.tar.gz` and
-   `goterm-v0.1.0-windows-amd64.zip`, and publishes them as a GitHub release with
+   (shown in Settings), packs `gophershell-v0.1.0-linux-amd64.tar.gz` and
+   `gophershell-v0.1.0-windows-amd64.zip`, and publishes them as a GitHub release with
    generated notes.
 
 ## Conventions

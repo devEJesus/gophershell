@@ -13,11 +13,11 @@ jobs:
           - os: ubuntu-24.04
             race: -race
             wails-flags: -tags webkit2_41
-            artifact: build/bin/goterm
+            artifact: build/bin/gophershell
           - os: windows-latest
             race: ""
             wails-flags: ""
-            artifact: build/bin/goterm.exe
+            artifact: build/bin/gophershell.exe
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -57,5 +57,5 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: goterm-${{ runner.os }}
+          name: gophershell-${{ runner.os }}
           path: ${{ matrix.artifact }}

@@ -1,4 +1,4 @@
-module goterm
+module gophershell
 
 go 1.26.0
 

@@ -18,7 +18,7 @@ func main() {
 	app := NewApp()
 
 	err := wails.Run(&options.App{
-		Title:     "goterm",
+		Title:     "Gophershell",
 		Width:     1200,
 		Height:    780,
 		MinWidth:  640,

@@ -1,6 +1,6 @@
 # Architecture
 
-goterm is a [Wails v2](https://wails.io) app. The Go backend does all SSH, SFTP and file
+Gophershell is a [Wails v2](https://wails.io) app. The Go backend does all SSH, SFTP and file
 work. The frontend is a single page (plain JavaScript, no framework) that draws the UI
 and runs the terminals with xterm.js. The two sides talk in two ways:
 
@@ -72,9 +72,9 @@ entry, if it has one. If a secret is still needed, it returns `password required
 
 ### Host keys
 
-`hostKeyCallback` checks `~/.ssh/known_hosts` and goterm's own `known_hosts`. An unknown
+`hostKeyCallback` checks `~/.ssh/known_hosts` and Gophershell's own `known_hosts`. An unknown
 key is sent to the frontend as a `hostkey:confirm` event. The backend waits for
-`ConfirmHostKey` for up to two minutes and saves the key to goterm's file if the user
+`ConfirmHostKey` for up to two minutes and saves the key to Gophershell's file if the user
 accepts. A key that differs from a known one is always refused.
 
 ## Files panel
@@ -135,7 +135,7 @@ throughout:
 |---|---|
 | `sessions.json` | Saved sessions; never contains secrets |
 | `settings.json` | App settings; missing fields keep their defaults |
-| `known_hosts` | Host keys accepted in goterm |
+| `known_hosts` | Host keys accepted in Gophershell |
 
-They live in `os.UserConfigDir()/goterm`: `~/.config/goterm` on Linux and
-`%AppData%\goterm` on Windows.
+They live in `os.UserConfigDir()/gophershell`: `~/.config/gophershell` on Linux and
+`%AppData%\gophershell` on Windows.

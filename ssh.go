@@ -450,8 +450,8 @@ func expandHome(p string) string {
 	return p
 }
 
-// hostKeyCallback checks ~/.ssh/known_hosts and goterm's own known_hosts.
-// Unknown hosts are confirmed by the user and then saved to goterm's file.
+// hostKeyCallback checks ~/.ssh/known_hosts and Gophershell's own known_hosts.
+// Unknown hosts are confirmed by the user and then saved to Gophershell's file.
 // Changed keys are always rejected.
 func (a *App) hostKeyCallback() (ssh.HostKeyCallback, error) {
 	var files []string

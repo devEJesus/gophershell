@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// puttyValues are the registry values goterm reads from one PuTTY saved session.
+// puttyValues are the registry values Gophershell reads from one PuTTY saved session.
 type puttyValues struct {
 	HostName      string
 	UserName      string

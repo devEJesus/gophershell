@@ -120,3 +120,19 @@ func TestDuplicateSharesConnection(t *testing.T) {
 		t.Error("duplicate of a closed connection succeeded")
 	}
 }
+
+func TestLegacySecretIsMigrated(t *testing.T) {
+	s := Session{ID: "legacy1", SavePassword: true}
+	if err := keyring.Set(legacyKeyringService, s.ID, "old-secret"); err != nil {
+		t.Fatal(err)
+	}
+	if got := savedSecret(s); got != "old-secret" {
+		t.Fatalf("savedSecret = %q, want old-secret", got)
+	}
+	if got, err := keyring.Get(keyringService, s.ID); err != nil || got != "old-secret" {
+		t.Errorf("not moved to new service: %q, %v", got, err)
+	}
+	if _, err := keyring.Get(legacyKeyringService, s.ID); err != keyring.ErrNotFound {
+		t.Errorf("legacy entry not removed: %v", err)
+	}
+}
