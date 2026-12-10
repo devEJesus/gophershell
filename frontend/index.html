@@ -11,7 +11,7 @@
         <div class="sidebar-header">
             <span>Sessions</span>
             <span>
-                <button id="import-sessions" class="icon" title="Import from ~/.ssh/config">⇣</button>
+                <button id="import-sessions" class="icon" title="Import sessions (OpenSSH, PuTTY, MobaXterm)">⇣</button>
                 <button id="new-session" class="icon" title="New session">+</button>
             </span>
         </div>
@@ -55,10 +55,15 @@
 
 <dialog id="import-dialog">
     <form method="dialog">
-        <h2>Import from ~/.ssh/config</h2>
+        <h2>Import sessions</h2>
         <p id="import-message" class="muted"></p>
-        <ul id="import-list"></ul>
+        <div id="import-list"></div>
+        <details id="import-sources-box">
+            <summary>Places checked</summary>
+            <ul id="import-sources"></ul>
+        </details>
         <menu>
+            <button type="button" id="import-file" class="left">From file…</button>
             <button type="button" data-cancel>Skip</button>
             <button value="ok" class="primary" id="import-ok">Import</button>
         </menu>

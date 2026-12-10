@@ -18,6 +18,10 @@ export function Disconnect(arg1) {
   return window['go']['main']['App']['Disconnect'](arg1);
 }
 
+export function ImportFile() {
+  return window['go']['main']['App']['ImportFile']();
+}
+
 export function ImportSessions(arg1) {
   return window['go']['main']['App']['ImportSessions'](arg1);
 }
@@ -34,8 +38,8 @@ export function SaveSession(arg1) {
   return window['go']['main']['App']['SaveSession'](arg1);
 }
 
-export function ScanSSHConfig() {
-  return window['go']['main']['App']['ScanSSHConfig']();
+export function ScanImports() {
+  return window['go']['main']['App']['ScanImports']();
 }
 
 export function SftpDownload(arg1, arg2) {

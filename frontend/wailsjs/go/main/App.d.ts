@@ -10,6 +10,8 @@ export function DeleteSession(arg1:string):Promise<void>;
 
 export function Disconnect(arg1:string):Promise<void>;
 
+export function ImportFile():Promise<main.ImportScan>;
+
 export function ImportSessions(arg1:Array<main.Session>):Promise<number>;
 
 export function ListSessions():Promise<Array<main.Session>>;
@@ -18,7 +20,7 @@ export function Resize(arg1:string,arg2:number,arg3:number):Promise<void>;
 
 export function SaveSession(arg1:main.Session):Promise<main.Session>;
 
-export function ScanSSHConfig():Promise<Array<main.ImportCandidate>>;
+export function ScanImports():Promise<main.ImportScan>;
 
 export function SftpDownload(arg1:string,arg2:string):Promise<string>;
 

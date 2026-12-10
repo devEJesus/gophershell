@@ -4,7 +4,7 @@ import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import {
     ListSessions, SaveSession, DeleteSession,
-    ScanSSHConfig, ImportSessions,
+    ScanImports, ImportFile, ImportSessions,
     Connect, StartShell, Write, Resize, Disconnect, ConfirmHostKey,
     SftpHome, SftpList, SftpDownload, SftpUpload, SftpMkdir, SftpRemove,
 } from '../wailsjs/go/main/App';
@@ -173,57 +173,96 @@ $('#new-session').addEventListener('click', () => editSession(null));
 
 const authLabels = { password: 'password', key: 'key', agent: 'ssh-agent' };
 
-// On startup, only shows the dialog when ~/.ssh/config has hosts that are not saved yet.
-async function importFromSshConfig({ startup = false } = {}) {
-    let candidates;
-    try {
-        candidates = await ScanSSHConfig();
-    } catch (err) {
-        if (!startup) await alertBox('Could not read ~/.ssh/config', errText(err));
-        return;
-    }
-    const fresh = candidates.filter((c) => !c.exists);
-    if (startup && fresh.length === 0) return;
-    if (candidates.length === 0) {
-        await alertBox('Nothing to import', 'No hosts found in ~/.ssh/config.');
-        return;
-    }
+$('#import-file').addEventListener('click', () => $('#import-dialog').close('file'));
 
+// Shows the scan result and returns { action, data: chosen sessions }.
+function showImportDialog(scan) {
     const list = $('#import-list');
-    const rows = candidates.map((c, i) => {
-        const s = c.session;
-        const box = el('input', { type: 'checkbox', 'data-index': i });
-        box.checked = !c.exists;
-        box.disabled = c.exists;
-        const details = [`${s.user}@${s.host}:${s.port}`, authLabels[s.authType] ?? s.authType];
-        if (s.keyPath) details.push(s.keyPath);
-        if (c.exists) details.push('already saved');
-        if (c.note) details.push(c.note);
-        return el('li', {}, el('label', {}, box,
-            el('span', {}, el('b', {}, s.name), el('span', { class: 'detail' }, details.join(' · '))),
-        ));
+    const groups = new Map();
+    scan.candidates.forEach((c, i) => {
+        if (!groups.has(c.source)) groups.set(c.source, []);
+        groups.get(c.source).push([c, i]);
     });
-    const { action, data: chosen } = await showDialog($('#import-dialog'), {
+    const fresh = scan.candidates.filter((c) => !c.exists && !c.duplicate);
+
+    const sections = [...groups].map(([source, items]) => el('section', {},
+        el('h3', {}, `${source} (${items.length})`),
+        el('ul', {}, ...items.map(([c, i]) => {
+            const s = c.session;
+            const box = el('input', { type: 'checkbox', 'data-index': i });
+            box.checked = !c.exists && !c.duplicate;
+            box.disabled = c.exists;
+            const details = [`${s.user}@${s.host}:${s.port}`, authLabels[s.authType] ?? s.authType];
+            if (s.keyPath) details.push(s.keyPath);
+            if (c.exists) details.push('already saved');
+            else if (c.duplicate) details.push('duplicate');
+            return el('li', {}, el('label', {}, box,
+                el('span', {},
+                    el('b', {}, s.name),
+                    el('span', { class: 'detail' }, details.join(' · ')),
+                    c.note ? el('span', { class: 'detail warn' }, c.note) : '',
+                ),
+            ));
+        })),
+    ));
+
+    const sources = scan.sources.map((src) => {
+        const state = src.error ? `error: ${src.error}` : src.found ? `${src.count} session(s)` : 'not found';
+        return el('li', { class: src.error ? 'warn' : src.found ? '' : 'muted' }, `${src.name} — ${src.path} — ${state}`);
+    });
+
+    return showDialog($('#import-dialog'), {
         setup: () => {
-            list.replaceChildren(...rows);
-            $('#import-message').textContent = fresh.length
-                ? `Found ${fresh.length} new host(s). Select the ones to add as sessions.`
-                : 'All hosts are already saved.';
+            list.replaceChildren(...sections);
+            $('#import-sources').replaceChildren(...sources);
+            $('#import-sources-box').open = scan.candidates.length === 0;
+            $('#import-message').textContent = scan.candidates.length === 0
+                ? 'No sessions found. Use "From file…" for a portable MobaXterm.ini or another config file.'
+                : fresh.length
+                    ? `Found ${fresh.length} new session(s). Select the ones to add.`
+                    : 'All found sessions are already saved.';
             $('#import-ok').disabled = fresh.length === 0;
         },
         collect: () => [...list.querySelectorAll('input:checked')]
-            .map((box) => candidates[Number(box.dataset.index)].session),
+            .map((box) => scan.candidates[Number(box.dataset.index)].session),
     });
-    if (action !== 'ok' || chosen.length === 0) return;
-    try {
-        await ImportSessions(chosen);
-    } catch (err) {
-        await alertBox('Import failed', errText(err));
-    }
-    await refreshSessions();
 }
 
-$('#import-sessions').addEventListener('click', () => importFromSshConfig());
+// Imports from OpenSSH config, MobaXterm.ini and PuTTY (Windows).
+// On startup the dialog only opens when there are sessions not saved yet.
+async function importSessions({ startup = false } = {}) {
+    let scan;
+    try {
+        scan = await ScanImports();
+    } catch (err) {
+        if (!startup) await alertBox('Could not scan for sessions', errText(err));
+        return;
+    }
+    if (startup && !scan.candidates.some((c) => !c.exists && !c.duplicate)) return;
+
+    for (;;) {
+        const { action, data: chosen } = await showImportDialog(scan);
+        if (action === 'file') {
+            try {
+                const fromFile = await ImportFile();
+                if (fromFile.sources.length > 0) scan = fromFile;
+            } catch (err) {
+                await alertBox('Could not read file', errText(err));
+            }
+            continue;
+        }
+        if (action !== 'ok' || chosen.length === 0) return;
+        try {
+            await ImportSessions(chosen);
+        } catch (err) {
+            await alertBox('Import failed', errText(err));
+        }
+        await refreshSessions();
+        return;
+    }
+}
+
+$('#import-sessions').addEventListener('click', () => importSessions());
 
 // ---------- Tabs ----------
 
@@ -406,7 +445,8 @@ async function connectTab(tab) {
         return markClosed(tab, 'Could not start shell.');
     }
     setState(tab, 'connected');
-    tab.sftp.path = null;
+    tab.sftp.reset();
+    showSftp(tab, true);
     if (activeTab === tab) tab.term.focus();
 }
 
@@ -444,16 +484,62 @@ function formatSize(bytes) {
     return `${i === 0 ? bytes : bytes.toFixed(1)} ${units[i]}`;
 }
 
-function formatDate(unix) {
-    const d = new Date(unix * 1000);
-    return d.toLocaleDateString(undefined, { year: '2-digit', month: '2-digit', day: '2-digit' });
+const icons = {
+    folder: '<svg viewBox="0 0 16 16"><path d="M1.5 3h4.2l1.5 1.5h7.3v8.5h-13z" fill="currentColor"/></svg>',
+    folderOpen: '<svg viewBox="0 0 16 16"><path d="M1.5 3h4.2l1.5 1.5h6.3V6H4L1.5 13z" fill="currentColor" opacity=".55"/><path d="M4 6.5h11l-2.5 6.5h-11z" fill="currentColor"/></svg>',
+    file: '<svg viewBox="0 0 16 16"><path d="M3.5 1.5h6l3 3v10h-9z M9.5 1.5v3h3" fill="none" stroke="currentColor"/></svg>',
+    refresh: '<svg viewBox="0 0 16 16"><path d="M13 8a5 5 0 1 1-1.5-3.5M13 2.5v3h-3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    upload: '<svg viewBox="0 0 16 16"><path d="M8 11V2.5M4.5 6 8 2.5 11.5 6M2.5 13.5h11" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    newFolder: '<svg viewBox="0 0 16 16"><path d="M1.5 3h4.2l1.5 1.5h7.3v8.5h-13z M8 7v4M6 9h4" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>',
+    close: '<svg viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>',
+    up: '<svg viewBox="0 0 16 16"><path d="M8 13V3M4 7l4-4 4 4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+};
+
+function icon(name) {
+    const span = el('span', { class: `tree-icon ${name}` });
+    span.innerHTML = icons[name];
+    return span;
 }
 
+// The files panel width is shared by all tabs and remembered between runs.
+const SFTP_WIDTH_KEY = 'goterm.sftpWidth';
+try {
+    const saved = Number(localStorage.getItem(SFTP_WIDTH_KEY));
+    if (saved) document.documentElement.style.setProperty('--sftp-width', `${saved}px`);
+} catch {}
+
+function startResize(e) {
+    const handle = e.currentTarget;
+    const pane = handle.closest('.pane');
+    handle.setPointerCapture(e.pointerId);
+    handle.classList.add('dragging');
+    let width = 0;
+    const move = (ev) => {
+        const rect = pane.getBoundingClientRect();
+        width = Math.round(Math.min(Math.max(rect.right - ev.clientX, 200), rect.width - 300));
+        document.documentElement.style.setProperty('--sftp-width', `${width}px`);
+    };
+    const up = () => {
+        handle.classList.remove('dragging');
+        handle.removeEventListener('pointermove', move);
+        try {
+            if (width) localStorage.setItem(SFTP_WIDTH_KEY, String(width));
+        } catch {}
+    };
+    handle.addEventListener('pointermove', move);
+    handle.addEventListener('pointerup', up, { once: true });
+}
+
+// The SFTP panel is a lazy directory tree. Folders load their children on first expand;
+// `cache` maps a directory path to its entries, `expanded` holds the open folders.
 function buildSftpPanel(tab) {
     const pathInput = el('input', { spellcheck: 'false' });
-    const tbody = el('tbody');
+    const tree = el('div', { class: 'tree', role: 'tree' });
     const status = el('div', { class: 'sftp-status' });
     const panel = { root: null, path: null };
+    let cache = new Map();
+    let expanded = new Set();
+    let selected = null; // { path, isDir }
 
     const setStatus = (msg, isError = false) => {
         status.textContent = msg;
@@ -467,84 +553,188 @@ function buildSftpPanel(tab) {
         }
     };
 
-    const load = (dir) => run(async () => {
-        const entries = await SftpList(tab.connId, dir);
-        panel.path = dir;
-        pathInput.value = dir;
-        tbody.replaceChildren(...entries.map((entry) => fileRow(entry)));
-        setStatus(`${entries.length} items`);
-    });
+    const loadDir = async (dir) => {
+        cache.set(dir, await SftpList(tab.connId, dir));
+    };
 
-    const download = (entry) => run(async () => {
-        setStatus(`Downloading ${entry.name}...`);
-        const local = await SftpDownload(tab.connId, joinPath(panel.path, entry.name));
-        setStatus(local ? `Saved to ${local}` : '');
-    });
+    // Upload and new folder go into the selected folder, or the selected file's folder.
+    const targetDir = () => {
+        if (!selected) return panel.path;
+        return selected.isDir ? selected.path : parentPath(selected.path);
+    };
 
-    const remove = (entry) => run(async () => {
-        const kind = entry.isDir ? 'directory' : 'file';
-        if (!(await confirmBox(`Delete ${kind}`, `Delete ${joinPath(panel.path, entry.name)}?`, { okLabel: 'Delete' }))) return;
-        await SftpRemove(tab.connId, joinPath(panel.path, entry.name), entry.isDir);
-        await load(panel.path);
-    });
+    const render = () => {
+        const rows = [];
+        const walk = (dir, depth) => {
+            for (const entry of cache.get(dir) ?? []) {
+                const full = joinPath(dir, entry.name);
+                const open = entry.isDir && expanded.has(full);
+                rows.push(treeRow(entry, full, depth, open));
+                if (open) {
+                    if (cache.has(full)) walk(full, depth + 1);
+                    else rows.push(el('div', { class: 'tree-row muted', style: indent(depth + 1) }, 'Loading…'));
+                }
+            }
+        };
+        walk(panel.path, 0);
+        if (rows.length === 0) rows.push(el('div', { class: 'tree-row muted', style: indent(0) }, 'Empty folder'));
+        tree.replaceChildren(...rows);
+    };
 
-    const fileRow = (entry) => {
+    const indent = (depth) => `padding-left: ${8 + depth * 16 + 16}px`;
+
+    const treeRow = (entry, full, depth, open) => {
+        const action = (label, title, fn) => el('button', {
+            class: 'icon',
+            title,
+            onclick: (e) => { e.stopPropagation(); fn(); },
+        }, label);
         const actions = el('span', { class: 'row-actions' });
-        if (!entry.isDir) {
-            actions.append(el('button', { class: 'icon', title: 'Download', onclick: () => download(entry) }, '↓'));
-        }
-        actions.append(el('button', { class: 'icon', title: 'Delete', onclick: () => remove(entry) }, '✕'));
-        return el('tr', {
-            class: entry.isDir ? 'dir' : 'file',
-            title: `${entry.mode}  ${entry.name}`,
-            ondblclick: () => (entry.isDir ? load(joinPath(panel.path, entry.name)) : download(entry)),
+        if (!entry.isDir) actions.append(action('↓', 'Download', () => download(full)));
+        actions.append(action('✕', 'Delete', () => remove(full, entry.isDir)));
+
+        const guides = Array.from({ length: depth }, () => el('span', { class: 'guide' }));
+        return el('div', {
+            class: `tree-row ${entry.isDir ? 'dir' : 'file'}${selected?.path === full ? ' selected' : ''}`,
+            title: `${entry.mode}  ${full}`,
+            onclick: () => {
+                selected = { path: full, isDir: entry.isDir };
+                if (entry.isDir) toggle(full);
+                else render();
+            },
+            ondblclick: () => (entry.isDir ? setRoot(full) : download(full)),
         },
-            el('td', { class: 'name' }, entry.isDir ? `${entry.name}/` : entry.name),
-            el('td', { class: 'size' }, entry.isDir ? '' : formatSize(entry.size)),
-            el('td', { class: 'date' }, formatDate(entry.modTime)),
-            el('td', {}, actions),
+            ...guides,
+            el('span', { class: `twisty${open ? ' open' : ''}` }, entry.isDir ? '›' : ''),
+            icon(entry.isDir ? (open ? 'folderOpen' : 'folder') : 'file'),
+            el('span', { class: 'tree-name' }, entry.name),
+            el('span', { class: 'tree-size' }, entry.isDir ? '' : formatSize(entry.size)),
+            actions,
         );
     };
 
-    pathInput.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') load(pathInput.value.trim() || '/');
+    const toggle = (dir) => run(async () => {
+        if (expanded.has(dir)) {
+            expanded.delete(dir);
+            render();
+            return;
+        }
+        expanded.add(dir);
+        render();
+        if (!cache.has(dir)) {
+            try {
+                await loadDir(dir);
+            } catch (err) {
+                expanded.delete(dir);
+                throw err;
+            } finally {
+                render();
+            }
+        }
     });
 
-    const button = (label, title, fn) => el('button', { title, onclick: fn }, label);
+    const setRoot = (dir) => run(async () => {
+        await loadDir(dir);
+        panel.path = dir;
+        pathInput.value = dir;
+        selected = null;
+        render();
+        setStatus(`${cache.get(dir).length} items`);
+    });
+
+    // Reloads the root and every open folder below it; folders that vanished are closed.
+    const refresh = async () => {
+        const dirs = [panel.path, ...[...expanded].filter((d) => d.startsWith(joinPath(panel.path, '')))];
+        cache = new Map();
+        await loadDir(panel.path);
+        for (const dir of dirs.slice(1)) {
+            try {
+                await loadDir(dir);
+            } catch {
+                expanded.delete(dir);
+            }
+        }
+        render();
+    };
+
+    const download = (remotePath) => run(async () => {
+        setStatus(`Downloading ${remotePath}...`);
+        const local = await SftpDownload(tab.connId, remotePath);
+        setStatus(local ? `Saved to ${local}` : '');
+    });
+
+    const remove = (remotePath, isDir) => run(async () => {
+        const kind = isDir ? 'folder' : 'file';
+        if (!(await confirmBox(`Delete ${kind}`, `Delete ${remotePath}?`, { okLabel: 'Delete' }))) return;
+        await SftpRemove(tab.connId, remotePath, isDir);
+        if (selected?.path === remotePath) selected = null;
+        expanded.delete(remotePath);
+        await refresh();
+        setStatus(`Deleted ${remotePath}`);
+    });
+
+    pathInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') setRoot(pathInput.value.trim() || '/');
+    });
+
+    const button = (iconName, title, fn) => el('button', { class: 'icon', title, onclick: fn }, icon(iconName));
     panel.root = el('div', { class: 'sftp hidden' },
-        el('div', { class: 'sftp-toolbar' },
-            button('↑', 'Parent directory', () => load(parentPath(panel.path ?? '/'))),
-            pathInput,
-            button('⟳', 'Refresh', () => load(panel.path ?? '/')),
-            button('⤒', 'Upload files', () => run(async () => {
-                setStatus('Uploading...');
-                const count = await SftpUpload(tab.connId, panel.path);
-                await load(panel.path);
-                setStatus(count ? `Uploaded ${count} file(s)` : '');
+        el('div', { class: 'splitter', title: 'Drag to resize', onpointerdown: startResize }),
+        el('div', { class: 'sftp-header' },
+            el('span', { class: 'sftp-title' }, 'Files'),
+            button('refresh', 'Refresh', () => run(refresh)),
+            button('upload', 'Upload files to selected folder', () => run(async () => {
+                const dir = targetDir();
+                setStatus(`Uploading to ${dir}…`);
+                const count = await SftpUpload(tab.connId, dir);
+                if (dir !== panel.path) expanded.add(dir);
+                await refresh();
+                setStatus(count ? `Uploaded ${count} file(s) to ${dir}` : '');
             })),
-            button('+', 'New folder', () => run(async () => {
-                const name = await promptBox('New folder', `Create in ${panel.path}`);
+            button('newFolder', 'New folder in selected folder', () => run(async () => {
+                const dir = targetDir();
+                const name = await promptBox('New folder', `Create in ${dir}`);
                 if (!name) return;
-                await SftpMkdir(tab.connId, joinPath(panel.path, name));
-                await load(panel.path);
+                await SftpMkdir(tab.connId, joinPath(dir, name));
+                if (dir !== panel.path) expanded.add(dir);
+                await refresh();
             })),
+            button('close', 'Hide files panel', () => showSftp(tab, false)),
         ),
-        el('div', { class: 'sftp-list' }, el('table', {}, tbody)),
+        el('div', { class: 'sftp-path' },
+            button('up', 'Parent folder', () => setRoot(parentPath(panel.path ?? '/'))),
+            pathInput,
+        ),
+        el('div', { class: 'sftp-list' }, tree),
         status,
     );
 
     panel.open = () => run(async () => {
-        await load(panel.path ?? (await SftpHome(tab.connId)));
+        if (panel.path) await refresh();
+        else await setRoot(await SftpHome(tab.connId));
     });
+    // Called on every (re)connect: the old tree may be stale.
+    panel.reset = () => {
+        panel.path = null;
+        cache = new Map();
+        expanded = new Set();
+        selected = null;
+        tree.replaceChildren();
+        setStatus('');
+    };
     return panel;
 }
 
-function toggleSftp(tab) {
+function showSftp(tab, show) {
     if (tab.state !== 'connected') return;
-    const hidden = tab.sftp.root.classList.toggle('hidden');
-    tab.sftpBtn.classList.toggle('on', !hidden);
-    if (!hidden) tab.sftp.open();
+    tab.sftp.root.classList.toggle('hidden', !show);
+    tab.sftpBtn.classList.toggle('on', show);
+    if (show) tab.sftp.open();
     requestAnimationFrame(() => tab.fit.fit());
+}
+
+function toggleSftp(tab) {
+    showSftp(tab, tab.sftp.root.classList.contains('hidden'));
 }
 
 // ---------- Host key confirmation ----------
@@ -561,4 +751,4 @@ EventsOn('hostkey:confirm', async (req) => {
 });
 
 activate(null);
-refreshSessions().then(() => importFromSshConfig({ startup: true }));
+refreshSessions().then(() => importSessions({ startup: true }));

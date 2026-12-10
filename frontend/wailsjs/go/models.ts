@@ -46,7 +46,9 @@ export namespace main {
 	}
 	export class ImportCandidate {
 	    session: Session;
+	    source: string;
 	    exists: boolean;
+	    duplicate: boolean;
 	    note: string;
 	
 	    static createFrom(source: any = {}) {
@@ -56,7 +58,9 @@ export namespace main {
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.session = this.convertValues(source["session"], Session);
+	        this.source = source["source"];
 	        this.exists = source["exists"];
+	        this.duplicate = source["duplicate"];
 	        this.note = source["note"];
 	    }
 	
@@ -78,6 +82,59 @@ export namespace main {
 		    return a;
 		}
 	}
+	export class ImportSource {
+	    name: string;
+	    path: string;
+	    found: boolean;
+	    count: number;
+	    error: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new ImportSource(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.path = source["path"];
+	        this.found = source["found"];
+	        this.count = source["count"];
+	        this.error = source["error"];
+	    }
+	}
+	export class ImportScan {
+	    candidates: ImportCandidate[];
+	    sources: ImportSource[];
+	
+	    static createFrom(source: any = {}) {
+	        return new ImportScan(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.candidates = this.convertValues(source["candidates"], ImportCandidate);
+	        this.sources = this.convertValues(source["sources"], ImportSource);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
 
 }
 

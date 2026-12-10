@@ -6,14 +6,16 @@ Built with Go, [Wails v2](https://wails.io) and [xterm.js](https://xtermjs.org).
 ## Features
 
 - Saved sessions (`~/.config/goterm/sessions.json`; passwords are never stored)
-- Import hosts from `~/.ssh/config` (offered at startup when new hosts exist, or via the ⇣ button)
+- Import sessions (offered at startup when new ones exist, or via the ⇣ button) from:
+  OpenSSH config (`~/.ssh/config` and the system-wide `ssh_config`), MobaXterm (`MobaXterm.ini`),
+  PuTTY (Windows registry), or any file picked with "From file…"
 - Auth: password (plus keyboard-interactive), private key (with passphrase prompt), ssh-agent
   (`SSH_AUTH_SOCK` on Linux; the OpenSSH agent pipe `\\.\pipe\openssh-ssh-agent` on Windows)
 - Host key verification against `~/.ssh/known_hosts` and `~/.config/goterm/known_hosts`;
   unknown hosts ask for confirmation, changed keys are refused
 - Tabbed xterm-256color terminals with resize; press Enter in a closed tab to reconnect
 - Keepalive every 30s; a dead connection closes the tab instead of hanging it
-- SFTP side panel per tab: browse, upload, download, new folder, delete
+- Files panel per tab: lazy directory tree with upload, download, new folder, delete; resizable
 - Ctrl+Shift+C / Ctrl+Shift+V copy and paste
 
 ## Layout
@@ -24,7 +26,7 @@ Built with Go, [Wails v2](https://wails.io) and [xterm.js](https://xtermjs.org).
 | `store.go` | Session CRUD (JSON file) |
 | `ssh.go` | Connect, PTY shell, output batching, keepalive, auth, host keys |
 | `agent_unix.go`, `agent_windows.go` | ssh-agent connection per OS |
-| `import.go` | Import hosts from `~/.ssh/config` |
+| `import*.go` | Import from OpenSSH config, MobaXterm.ini and PuTTY |
 | `sftp.go` | SFTP operations |
 | `frontend/src/main.js` | UI: sessions, tabs, terminal, SFTP panel |
 

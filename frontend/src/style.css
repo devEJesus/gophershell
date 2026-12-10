@@ -150,26 +150,106 @@ main {
 
 /* SFTP panel */
 .sftp {
-    width: 380px;
+    position: relative;
+    width: var(--sftp-width, 300px);
+    flex: none;
     display: flex;
     flex-direction: column;
     border-left: 1px solid var(--border);
     background: var(--bg-2);
+    min-width: 0;
 }
-.sftp-toolbar { display: flex; gap: 4px; padding: 6px; border-bottom: 1px solid var(--border); }
-.sftp-toolbar input { flex: 1; }
-.sftp-toolbar button { padding: 4px 7px; }
-.sftp-list { flex: 1; overflow-y: auto; }
-.sftp table { width: 100%; border-collapse: collapse; }
-.sftp td { padding: 3px 6px; white-space: nowrap; }
-.sftp td.name { width: 100%; max-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.sftp td.size, .sftp td.date { color: var(--muted); text-align: right; font-size: 12px; }
-.sftp tr:hover { background: var(--bg-3); }
-.sftp tr .row-actions { visibility: hidden; }
-.sftp tr:hover .row-actions { visibility: visible; }
-.sftp tr.dir td.name { color: var(--accent); }
-.sftp-status { padding: 4px 8px; border-top: 1px solid var(--border); color: var(--muted); font-size: 12px; min-height: 24px; }
-.sftp-status.error { color: var(--danger); }
+.splitter {
+    position: absolute;
+    left: -3px;
+    top: 0;
+    bottom: 0;
+    width: 6px;
+    cursor: col-resize;
+    z-index: 5;
+}
+.splitter:hover, .splitter.dragging { background: var(--accent); opacity: .6; }
+.sftp-header {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    padding: 6px 6px 4px 12px;
+}
+.sftp-title {
+    flex: 1;
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: .05em;
+    color: var(--muted);
+}
+.sftp-header button.icon, .sftp-path button.icon { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; border-radius: 4px; }
+.sftp-header button.icon:hover { background: var(--bg-3); }
+.sftp-path { display: flex; gap: 4px; padding: 0 6px 6px; border-bottom: 1px solid var(--border); }
+.sftp-path button.icon { width: 26px; height: auto; border: 1px solid var(--border); }
+.sftp-path input { flex: 1; min-width: 0; padding: 3px 6px; font: 12px ui-monospace, "Cascadia Mono", Consolas, monospace; }
+.sftp-list { flex: 1; overflow: auto; padding: 4px 0; }
+.sftp-status {
+    padding: 4px 10px;
+    border-top: 1px solid var(--border);
+    color: var(--muted);
+    font-size: 12px;
+    min-height: 24px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.sftp-status.error { color: var(--danger); white-space: normal; }
+
+/* Tree */
+.tree-row {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    height: 24px;
+    padding: 0 8px;
+    white-space: nowrap;
+    cursor: default;
+}
+.tree-row:hover { background: var(--bg-3); }
+.tree-row.selected { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+.tree-row .guide {
+    flex: none;
+    align-self: stretch;
+    width: 16px;
+    margin-left: 0;
+    background: linear-gradient(var(--border), var(--border)) 7px 0 / 1px 100% no-repeat;
+}
+.twisty {
+    flex: none;
+    width: 12px;
+    color: var(--muted);
+    text-align: center;
+    font-size: 14px;
+    line-height: 1;
+    transition: transform .1s;
+}
+.twisty.open { transform: rotate(90deg); }
+.tree-icon { flex: none; display: inline-flex; width: 16px; height: 16px; }
+.tree-icon svg { width: 16px; height: 16px; }
+.tree-icon.folder, .tree-icon.folderOpen { color: #d9a54a; }
+.tree-icon.file { color: var(--muted); }
+.tree-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.tree-size { flex: none; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.tree-row .row-actions {
+    display: none;
+    position: absolute;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    align-items: center;
+    padding: 0 4px;
+    background: var(--bg-3);
+}
+.tree-row:hover .row-actions { display: flex; }
+.tree-row:hover .tree-size { visibility: hidden; }
+.tree-row .row-actions button.icon:hover { color: var(--text); }
 
 /* Dialogs */
 dialog {
@@ -191,10 +271,17 @@ dialog p { white-space: pre-wrap; word-break: break-word; user-select: text; }
 dialog menu { display: flex; justify-content: flex-end; gap: 8px; padding: 0; margin: 16px 0 0; }
 
 /* Import dialog */
-#import-dialog { width: 480px; }
-#import-list { list-style: none; margin: 0; padding: 0; max-height: 320px; overflow-y: auto; }
+#import-dialog { width: 540px; }
+#import-list { max-height: 340px; overflow-y: auto; }
+#import-list h3 { margin: 10px 0 4px; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+#import-list ul { list-style: none; margin: 0; padding: 0; }
 #import-list label { display: flex; gap: 10px; align-items: flex-start; margin: 0; padding: 6px 4px; color: var(--text); border-radius: 4px; }
 #import-list label:hover { background: var(--bg-3); }
 #import-list input { width: auto; margin-top: 3px; }
 #import-list .detail { display: block; color: var(--muted); font-size: 12px; }
+#import-list .detail.warn, #import-sources .warn { color: var(--warn); }
 #import-list input:disabled + span { opacity: .5; }
+#import-sources-box { margin-top: 10px; color: var(--muted); font-size: 12px; }
+#import-sources-box summary { cursor: pointer; }
+#import-sources { margin: 6px 0 0; padding-left: 18px; user-select: text; word-break: break-all; }
+dialog menu .left { margin-right: auto; }

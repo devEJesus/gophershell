@@ -1,71 +1,122 @@
 package main
 
 import (
-	"errors"
 	"fmt"
 	"os"
 	"os/user"
 	"path/filepath"
-	"strconv"
 	"strings"
 
-	"github.com/kevinburke/ssh_config"
+	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
-// ImportCandidate is one Host alias from ~/.ssh/config, ready to save as a Session.
+// ImportCandidate is one session found in another tool's configuration.
 type ImportCandidate struct {
-	Session Session `json:"session"`
-	Exists  bool    `json:"exists"` // a saved session already has the same user, host and port
-	Note    string  `json:"note"`   // settings goterm does not support yet
+	Session   Session `json:"session"`
+	Source    string  `json:"source"`    // "OpenSSH", "MobaXterm" or "PuTTY"
+	Exists    bool    `json:"exists"`    // a saved session already has the same user, host and port
+	Duplicate bool    `json:"duplicate"` // an earlier candidate has the same user, host and port
+	Note      string  `json:"note"`      // settings goterm could not carry over
 }
 
-// ScanSSHConfig lists the concrete Host aliases in ~/.ssh/config.
-// Wildcard patterns are skipped; they are defaults, not connectable hosts.
-func (a *App) ScanSSHConfig() ([]ImportCandidate, error) {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return nil, err
-	}
-	f, err := os.Open(filepath.Join(home, ".ssh", "config"))
-	if errors.Is(err, os.ErrNotExist) {
-		return []ImportCandidate{}, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	cfg, err := ssh_config.Decode(f)
-	if err != nil {
-		return nil, fmt.Errorf("parse ~/.ssh/config: %w", err)
+// ImportSource reports one place that was checked, so the UI can show where it looked.
+type ImportSource struct {
+	Name  string `json:"name"`
+	Path  string `json:"path"`
+	Found bool   `json:"found"`
+	Count int    `json:"count"`
+	Error string `json:"error"`
+}
+
+type ImportScan struct {
+	Candidates []ImportCandidate `json:"candidates"`
+	Sources    []ImportSource    `json:"sources"`
+}
+
+// importEnv holds the local defaults that fill gaps in imported sessions.
+type importEnv struct {
+	home        string
+	defaultUser string
+	hasAgent    bool
+}
+
+func newImportEnv() importEnv {
+	home, _ := os.UserHomeDir()
+	return importEnv{home: home, defaultUser: defaultUsername(), hasAgent: agentAvailable()}
+}
+
+// ScanImports checks every known source: OpenSSH config files, MobaXterm.ini
+// and, on Windows, PuTTY's saved sessions in the registry.
+func (a *App) ScanImports() (ImportScan, error) {
+	env := newImportEnv()
+	var scan ImportScan
+	add := func(cands []ImportCandidate, src ImportSource) {
+		src.Count = len(cands)
+		scan.Candidates = append(scan.Candidates, cands...)
+		scan.Sources = append(scan.Sources, src)
 	}
 
+	for _, p := range sshConfigPaths(env.home) {
+		add(scanSSHConfigFile(p, env))
+	}
+	for _, p := range mobaXtermPaths(env.home) {
+		add(scanMobaXtermFile(p, env))
+	}
+	if cands, src, ok := scanPuTTY(env); ok {
+		add(cands, src)
+	}
+	return a.markKnown(scan)
+}
+
+// ImportFile asks for a MobaXterm.ini or OpenSSH config file, for portable
+// installs or configs in unusual places. A cancelled dialog returns an empty scan.
+func (a *App) ImportFile() (ImportScan, error) {
+	p, err := runtime.OpenFileDialog(a.ctx, runtime.OpenDialogOptions{
+		Title: "Import sessions from MobaXterm.ini or an OpenSSH config file",
+	})
+	if err != nil || p == "" {
+		return ImportScan{}, err
+	}
+	return a.scanFile(p)
+}
+
+func (a *App) scanFile(p string) (ImportScan, error) {
+	env := newImportEnv()
+	var cands []ImportCandidate
+	var src ImportSource
+	if strings.EqualFold(filepath.Ext(p), ".ini") {
+		cands, src = scanMobaXtermFile(p, env)
+	} else {
+		cands, src = scanSSHConfigFile(p, env)
+	}
+	src.Count = len(cands)
+	if src.Error != "" {
+		return ImportScan{}, fmt.Errorf("%s: %s", p, src.Error)
+	}
+	return a.markKnown(ImportScan{Candidates: cands, Sources: []ImportSource{src}})
+}
+
+// markKnown flags candidates that are already saved or repeat an earlier candidate.
+func (a *App) markKnown(scan ImportScan) (ImportScan, error) {
 	existing, err := a.ListSessions()
 	if err != nil {
-		return nil, err
+		return scan, err
 	}
 	saved := map[string]bool{}
 	for _, s := range existing {
 		saved[sessionKey(s)] = true
 	}
-
-	defaultUser := defaultUsername()
-	hasAgent := agentAvailable()
-
-	candidates := []ImportCandidate{}
 	seen := map[string]bool{}
-	for _, host := range cfg.Hosts {
-		for _, pattern := range host.Patterns {
-			alias := pattern.String()
-			if alias == "" || strings.ContainsAny(alias, "*?!") || seen[alias] {
-				continue
-			}
-			seen[alias] = true
-			c := candidateFor(cfg, alias, defaultUser, hasAgent)
-			c.Exists = saved[sessionKey(c.Session)]
-			candidates = append(candidates, c)
-		}
+	for i := range scan.Candidates {
+		key := sessionKey(scan.Candidates[i].Session)
+		scan.Candidates[i].Exists = saved[key]
+		scan.Candidates[i].Duplicate = seen[key]
+		seen[key] = true
 	}
-	return candidates, nil
+	if scan.Candidates == nil {
+		scan.Candidates = []ImportCandidate{}
+	}
+	return scan, nil
 }
 
 // defaultUsername is the local login name, which ssh uses when no User is set.
@@ -82,47 +133,13 @@ func defaultUsername() string {
 	return name
 }
 
-func candidateFor(cfg *ssh_config.Config, alias, defaultUser string, hasAgent bool) ImportCandidate {
-	get := func(key string) string {
-		v, _ := cfg.Get(alias, key)
-		return strings.TrimSpace(v)
-	}
-
-	s := Session{Name: alias, Host: get("HostName"), User: get("User"), AuthType: "password"}
-	if s.Host == "" {
-		s.Host = alias
-	}
-	// HostName may use %h for the alias itself.
-	s.Host = strings.ReplaceAll(s.Host, "%h", alias)
-	if s.User == "" {
-		s.User = defaultUser
-	}
-	s.Port, _ = strconv.Atoi(get("Port"))
-	if s.Port == 0 {
-		s.Port = 22
-	}
-	if key := get("IdentityFile"); key != "" {
-		s.AuthType = "key"
-		s.KeyPath = key
-	} else if hasAgent {
-		s.AuthType = "agent"
-	}
-
-	var unsupported []string
-	for _, key := range []string{"ProxyJump", "ProxyCommand", "LocalForward", "RemoteForward", "DynamicForward"} {
-		if get(key) != "" {
-			unsupported = append(unsupported, key)
-		}
-	}
-	c := ImportCandidate{Session: s}
-	if len(unsupported) > 0 {
-		c.Note = "ignored: " + strings.Join(unsupported, ", ")
-	}
-	return c
-}
-
 func sessionKey(s Session) string {
 	return strings.ToLower(fmt.Sprintf("%s@%s:%d", s.User, s.Host, s.Port))
+}
+
+// ppkNote explains why a PuTTY-format key was not carried over: x/crypto/ssh reads OpenSSH keys only.
+func ppkNote(keyPath string) string {
+	return fmt.Sprintf("PuTTY key %s not supported; export it as OpenSSH in PuTTYgen (Conversions > Export OpenSSH key), then edit the session", keyPath)
 }
 
 // ImportSessions saves the given sessions as new entries and returns how many were saved.

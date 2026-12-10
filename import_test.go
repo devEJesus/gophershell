@@ -1,6 +1,8 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -50,5 +52,104 @@ func TestSessionKey(t *testing.T) {
 	b := Session{User: "dev", Host: "example.com", Port: 22, Name: "other"}
 	if sessionKey(a) != sessionKey(b) {
 		t.Errorf("keys differ: %q vs %q", sessionKey(a), sessionKey(b))
+	}
+}
+
+func TestParseMobaXterm(t *testing.T) {
+	env := importEnv{home: "/home/me", defaultUser: "me"}
+	ini := "[Misc]\r\n" +
+		"web=#109#0%ignored.example.com%22%root%\r\n" +
+		"[Bookmarks]\r\n" +
+		"SubRep=\r\n" +
+		"ImgNum=42\r\n" +
+		"vps= #109#0%49.13.235.178%22%devejesus%%-1%-1%%%22%%0%0%0%_ProfileDir_/.ssh/id_ed25519%%-1%0%0%0%%1080%%0%0%1#MobaFont%10#0# #-1\r\n" +
+		"desktop=#91#4%10.0.0.9%3389%admin%\r\n" +
+		"[Bookmarks_1]\r\n" +
+		"SubRep=Clients\\Acme\r\n" +
+		"ImgNum=41\r\n" +
+		"db=#109#0%db.acme.local%2222%%%-1%-1%%%22%%0%0%0%C:\\keys\\acme.ppk%%-1#MobaFont#0\r\n"
+
+	cands, err := parseMobaXterm(strings.NewReader(ini), env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cands) != 2 {
+		t.Fatalf("got %d candidates, want 2: %+v", len(cands), cands)
+	}
+
+	want := Session{Name: "vps", Host: "49.13.235.178", Port: 22, User: "devejesus", AuthType: "key", KeyPath: "/home/me/.ssh/id_ed25519"}
+	if cands[0].Session != want || cands[0].Source != "MobaXterm" {
+		t.Errorf("vps = %+v", cands[0])
+	}
+
+	db := cands[1]
+	want = Session{Name: "Clients / Acme / db", Host: "db.acme.local", Port: 2222, User: "me", AuthType: "password"}
+	if db.Session != want {
+		t.Errorf("db = %+v", db.Session)
+	}
+	if !strings.Contains(db.Note, "no user") || !strings.Contains(db.Note, "acme.ppk") {
+		t.Errorf("db note = %q", db.Note)
+	}
+}
+
+func TestPuttyCandidate(t *testing.T) {
+	env := importEnv{defaultUser: "me"}
+
+	c, ok := puttyCandidate("My%20Server", puttyValues{HostName: "admin@10.0.0.5", Protocol: "ssh", PortNumber: 2222, PublicKeyFile: `C:\keys\id_ed25519`}, env)
+	want := Session{Name: "My Server", Host: "10.0.0.5", Port: 2222, User: "admin", AuthType: "key", KeyPath: `C:\keys\id_ed25519`}
+	if !ok || c.Session != want || c.Source != "PuTTY" {
+		t.Errorf("got %+v ok=%v", c, ok)
+	}
+
+	c, ok = puttyCandidate("plain", puttyValues{HostName: "host", Protocol: "ssh", PublicKeyFile: `C:\keys\k.ppk`}, env)
+	if !ok || c.Session.User != "me" || c.Session.Port != 22 || c.Session.AuthType != "password" || !strings.Contains(c.Note, "k.ppk") {
+		t.Errorf("plain = %+v ok=%v", c, ok)
+	}
+
+	for _, tc := range []struct {
+		name string
+		v    puttyValues
+	}{
+		{"Default%20Settings", puttyValues{HostName: "h", Protocol: "ssh"}},
+		{"telnet", puttyValues{HostName: "h", Protocol: "telnet"}},
+		{"nohost", puttyValues{Protocol: "ssh"}},
+	} {
+		if _, ok := puttyCandidate(tc.name, tc.v, env); ok {
+			t.Errorf("%s: want skipped", tc.name)
+		}
+	}
+}
+
+func TestScanFileMarksSavedAndDuplicates(t *testing.T) {
+	dir := t.TempDir()
+	a := NewApp()
+	a.store = &sessionStore{path: filepath.Join(dir, "sessions.json")}
+	if _, err := a.SaveSession(Session{Host: "saved.example.com", User: "dev", Port: 22}); err != nil {
+		t.Fatal(err)
+	}
+	cfgPath := filepath.Join(dir, "config")
+	cfg := "Host saved\n  HostName saved.example.com\n  User dev\n" +
+		"Host a\n  HostName new.example.com\n  User dev\n" +
+		"Host b\n  HostName new.example.com\n  User dev\n"
+	if err := os.WriteFile(cfgPath, []byte(cfg), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	scan, err := a.scanFile(cfgPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string][2]bool{}
+	for _, c := range scan.Candidates {
+		got[c.Session.Name] = [2]bool{c.Exists, c.Duplicate}
+	}
+	want := map[string][2]bool{"saved": {true, false}, "a": {false, false}, "b": {false, true}}
+	for name, w := range want {
+		if got[name] != w {
+			t.Errorf("%s: exists,duplicate = %v, want %v", name, got[name], w)
+		}
+	}
+	if len(scan.Sources) != 1 || !scan.Sources[0].Found || scan.Sources[0].Count != 3 {
+		t.Errorf("sources = %+v", scan.Sources)
 	}
 }
