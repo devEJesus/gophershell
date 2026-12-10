@@ -13,8 +13,9 @@ import (
 
 // App is the Wails-bound backend. Every exported method is callable from JS.
 type App struct {
-	ctx   context.Context
-	store *sessionStore
+	ctx      context.Context
+	store    *sessionStore
+	settings *settingsStore
 	// emit sends an event to the frontend. Tests replace it to capture events.
 	emit func(event string, data ...interface{})
 
@@ -50,6 +51,7 @@ func (a *App) startup(ctx context.Context) {
 		dir = os.TempDir()
 	}
 	a.store = &sessionStore{path: filepath.Join(dir, "sessions.json")}
+	a.settings = &settingsStore{path: filepath.Join(dir, "settings.json")}
 	a.knownHostsPath = filepath.Join(dir, "known_hosts")
 	if home, err := os.UserHomeDir(); err == nil {
 		a.extraKnownHosts = []string{filepath.Join(home, ".ssh", "known_hosts")}

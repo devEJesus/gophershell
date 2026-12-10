@@ -1,0 +1,107 @@
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"strings"
+	"sync"
+)
+
+// Settings are app-wide preferences, stored in settings.json next to sessions.json.
+type Settings struct {
+	Renderer       string `json:"renderer"` // "dom" (default) or "webgl"
+	FontFamily     string `json:"fontFamily"`
+	FontSize       int    `json:"fontSize"`
+	Scrollback     int    `json:"scrollback"`
+	FilesOnConnect bool   `json:"filesOnConnect"`
+	CopyOnSelect   bool   `json:"copyOnSelect"`
+}
+
+const defaultFontFamily = `"JetBrainsMono Nerd Font", "JetBrains Mono", "Cascadia Mono", Consolas, "DejaVu Sans Mono", monospace`
+
+func defaultSettings() Settings {
+	return Settings{
+		// WebGL makes typing laggy under WebKitGTK on Linux, so the DOM renderer is the default.
+		Renderer:       "dom",
+		FontFamily:     defaultFontFamily,
+		FontSize:       14,
+		Scrollback:     3000,
+		FilesOnConnect: true,
+		CopyOnSelect:   false,
+	}
+}
+
+// normalize clamps values to sane ranges and fills blanks with defaults.
+func (s Settings) normalize() Settings {
+	d := defaultSettings()
+	if s.Renderer != "webgl" {
+		s.Renderer = "dom"
+	}
+	s.FontFamily = strings.TrimSpace(s.FontFamily)
+	if s.FontFamily == "" {
+		s.FontFamily = d.FontFamily
+	}
+	s.FontSize = clamp(s.FontSize, 8, 32, d.FontSize)
+	s.Scrollback = clamp(s.Scrollback, 100, 100000, d.Scrollback)
+	return s
+}
+
+// clamp limits v to [lo, hi]; zero means "not set" and becomes def.
+func clamp(v, lo, hi, def int) int {
+	switch {
+	case v == 0:
+		return def
+	case v < lo:
+		return lo
+	case v > hi:
+		return hi
+	}
+	return v
+}
+
+type settingsStore struct {
+	mu   sync.Mutex
+	path string
+}
+
+func (a *App) GetSettings() (Settings, error) {
+	a.settings.mu.Lock()
+	defer a.settings.mu.Unlock()
+
+	s := defaultSettings()
+	data, err := os.ReadFile(a.settings.path)
+	if errors.Is(err, os.ErrNotExist) {
+		return s, nil
+	}
+	if err != nil {
+		return s, err
+	}
+	// Unmarshal over the defaults so fields added later keep their default values.
+	if err := json.Unmarshal(data, &s); err != nil {
+		return defaultSettings(), fmt.Errorf("parse %s: %w", a.settings.path, err)
+	}
+	return s.normalize(), nil
+}
+
+func (a *App) SaveSettings(s Settings) (Settings, error) {
+	s = s.normalize()
+	data, err := json.MarshalIndent(s, "", "  ")
+	if err != nil {
+		return s, err
+	}
+
+	a.settings.mu.Lock()
+	defer a.settings.mu.Unlock()
+	tmp := a.settings.path + ".tmp"
+	if err := os.WriteFile(tmp, data, 0o600); err != nil {
+		return s, err
+	}
+	return s, os.Rename(tmp, a.settings.path)
+}
+
+// DefaultSettings lets the UI's "Defaults" button show the real default values.
+func (a *App) DefaultSettings() Settings {
+	return defaultSettings()
+}

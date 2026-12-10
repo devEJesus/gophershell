@@ -16,6 +16,9 @@
             </span>
         </div>
         <ul id="session-list"></ul>
+        <div class="sidebar-footer">
+            <button id="open-settings" class="icon" title="Settings">⚙ Settings</button>
+        </div>
     </aside>
     <main>
         <div id="tabs"></div>
@@ -66,6 +69,30 @@
             <button type="button" id="import-file" class="left">From file…</button>
             <button type="button" data-cancel>Skip</button>
             <button value="ok" class="primary" id="import-ok">Import</button>
+        </menu>
+    </form>
+</dialog>
+
+<dialog id="settings-dialog">
+    <form method="dialog">
+        <h2>Settings</h2>
+        <label>Renderer
+            <select name="renderer">
+                <option value="dom">Standard (DOM) — fastest typing on Linux</option>
+                <option value="webgl">WebGL (GPU) — faster with heavy output</option>
+            </select>
+        </label>
+        <label>Font family <input name="fontFamily" spellcheck="false"></label>
+        <div class="row">
+            <label class="grow">Font size <input name="fontSize" type="number" min="8" max="32"></label>
+            <label class="grow">Scrollback lines <input name="scrollback" type="number" min="100" max="100000" step="100"></label>
+        </div>
+        <label class="check"><input name="filesOnConnect" type="checkbox"> Open files panel on connect</label>
+        <label class="check"><input name="copyOnSelect" type="checkbox"> Copy selected text automatically</label>
+        <menu>
+            <button type="button" id="settings-reset" class="left">Defaults</button>
+            <button type="button" data-cancel>Cancel</button>
+            <button value="save" class="primary">Save</button>
         </menu>
     </form>
 </dialog>

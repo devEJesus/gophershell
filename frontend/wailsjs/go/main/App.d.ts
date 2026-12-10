@@ -6,9 +6,13 @@ export function ConfirmHostKey(arg1:string,arg2:boolean):Promise<void>;
 
 export function Connect(arg1:main.Session,arg2:string):Promise<string>;
 
+export function DefaultSettings():Promise<main.Settings>;
+
 export function DeleteSession(arg1:string):Promise<void>;
 
 export function Disconnect(arg1:string):Promise<void>;
+
+export function GetSettings():Promise<main.Settings>;
 
 export function ImportFile():Promise<main.ImportScan>;
 
@@ -19,6 +23,8 @@ export function ListSessions():Promise<Array<main.Session>>;
 export function Resize(arg1:string,arg2:number,arg3:number):Promise<void>;
 
 export function SaveSession(arg1:main.Session):Promise<main.Session>;
+
+export function SaveSettings(arg1:main.Settings):Promise<main.Settings>;
 
 export function ScanImports():Promise<main.ImportScan>;
 

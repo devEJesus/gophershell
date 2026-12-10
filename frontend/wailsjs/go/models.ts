@@ -135,6 +135,29 @@ export namespace main {
 		}
 	}
 	
+	
+	export class Settings {
+	    renderer: string;
+	    fontFamily: string;
+	    fontSize: number;
+	    scrollback: number;
+	    filesOnConnect: boolean;
+	    copyOnSelect: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new Settings(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.renderer = source["renderer"];
+	        this.fontFamily = source["fontFamily"];
+	        this.fontSize = source["fontSize"];
+	        this.scrollback = source["scrollback"];
+	        this.filesOnConnect = source["filesOnConnect"];
+	        this.copyOnSelect = source["copyOnSelect"];
+	    }
+	}
 
 }
 

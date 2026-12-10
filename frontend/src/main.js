@@ -8,7 +8,7 @@ import { SearchAddon } from '@xterm/addon-search';
 import { WebLinksAddon } from '@xterm/addon-web-links';
 import {
     ListSessions, SaveSession, DeleteSession,
-    ScanImports, ImportFile, ImportSessions,
+    ScanImports, ImportFile, ImportSessions, GetSettings, SaveSettings, DefaultSettings,
     Connect, StartShell, Write, Resize, Disconnect, ConfirmHostKey,
     SftpHome, SftpList, SftpDownload, SftpUpload, SftpMkdir, SftpRemove,
 } from '../wailsjs/go/main/App';
@@ -268,6 +268,69 @@ async function importSessions({ startup = false } = {}) {
 
 $('#import-sessions').addEventListener('click', () => importSessions());
 
+// ---------- Settings ----------
+
+let settings = {
+    renderer: 'dom',
+    fontFamily: 'monospace',
+    fontSize: 14,
+    scrollback: 3000,
+    filesOnConnect: true,
+    copyOnSelect: false,
+};
+
+async function loadSettings() {
+    try {
+        settings = await GetSettings();
+    } catch (err) {
+        await alertBox('Could not load settings', `${errText(err)}\n\nUsing defaults.`);
+    }
+}
+
+// Applies settings to every open tab without reconnecting.
+function applySettings() {
+    for (const tab of tabs) {
+        tab.term.options.fontFamily = settings.fontFamily;
+        tab.term.options.fontSize = settings.fontSize;
+        tab.term.options.scrollback = settings.scrollback;
+        setRenderer(tab, settings.renderer);
+        if (activeTab === tab) requestAnimationFrame(() => tab.fit.fit());
+    }
+}
+
+function fillSettingsForm(form, values) {
+    for (const key of ['renderer', 'fontFamily', 'fontSize', 'scrollback']) form.elements[key].value = values[key];
+    for (const key of ['filesOnConnect', 'copyOnSelect']) form.elements[key].checked = values[key];
+}
+
+$('#settings-reset').addEventListener('click', async () => {
+    fillSettingsForm($('#settings-dialog form'), await DefaultSettings());
+});
+
+async function openSettings() {
+    const form = $('#settings-dialog form');
+    const { action, data } = await showDialog($('#settings-dialog'), {
+        setup: () => fillSettingsForm(form, settings),
+        collect: () => ({
+            renderer: form.elements.renderer.value,
+            fontFamily: form.elements.fontFamily.value,
+            fontSize: Number(form.elements.fontSize.value) || 0,
+            scrollback: Number(form.elements.scrollback.value) || 0,
+            filesOnConnect: form.elements.filesOnConnect.checked,
+            copyOnSelect: form.elements.copyOnSelect.checked,
+        }),
+    });
+    if (action !== 'save') return;
+    try {
+        settings = await SaveSettings(data);
+        applySettings();
+    } catch (err) {
+        await alertBox('Could not save settings', errText(err));
+    }
+}
+
+$('#open-settings').addEventListener('click', openSettings);
+
 // ---------- Tabs ----------
 
 const tabs = new Set();
@@ -283,9 +346,9 @@ const termTheme = {
 function createTab(session) {
     const term = new Terminal({
         cursorBlink: true,
-        fontFamily: '"JetBrainsMono Nerd Font", "JetBrains Mono", "Cascadia Mono", Consolas, "DejaVu Sans Mono", monospace',
-        fontSize: 14,
-        scrollback: 3000,
+        fontFamily: settings.fontFamily,
+        fontSize: settings.fontSize,
+        scrollback: settings.scrollback,
         theme: termTheme,
         allowProposedApi: true, // needed by the unicode11 and search decoration APIs
     });
@@ -330,7 +393,11 @@ function createTab(session) {
     term.unicode.activeVersion = '11';
     term.loadAddon(new WebLinksAddon((_event, uri) => BrowserOpenURL(uri)));
     term.loadAddon(tab.search);
-    loadWebgl(term);
+    setRenderer(tab, settings.renderer);
+    term.onSelectionChange(() => {
+        const selection = term.getSelection();
+        if (settings.copyOnSelect && selection) ClipboardSetText(selection);
+    });
 
     term.onData((data) => {
         if (tab.state === 'connected') {
@@ -369,15 +436,21 @@ function createTab(session) {
     return tab;
 }
 
-// GPU rendering. Falls back to xterm's default DOM renderer when WebGL is
-// missing (some WebKitGTK setups) or the GPU context is lost.
-function loadWebgl(term) {
-    try {
-        const webgl = new WebglAddon();
-        webgl.onContextLoss(() => webgl.dispose());
-        term.loadAddon(webgl);
-    } catch (err) {
-        console.warn('WebGL renderer unavailable, using DOM renderer:', err);
+// "webgl" draws on the GPU; "dom" is xterm's default renderer. WebGL falls back
+// to DOM when it is unavailable or its GPU context is lost.
+function setRenderer(tab, renderer) {
+    if (renderer === 'webgl' && !tab.webgl) {
+        try {
+            const webgl = new WebglAddon();
+            webgl.onContextLoss(() => setRenderer(tab, 'dom'));
+            tab.term.loadAddon(webgl);
+            tab.webgl = webgl;
+        } catch (err) {
+            console.warn('WebGL renderer unavailable, using DOM renderer:', err);
+        }
+    } else if (renderer !== 'webgl' && tab.webgl) {
+        tab.webgl.dispose();
+        tab.webgl = null;
     }
 }
 
@@ -545,7 +618,7 @@ async function connectTab(tab) {
     }
     setState(tab, 'connected');
     tab.sftp.reset();
-    showSftp(tab, true);
+    if (settings.filesOnConnect) showSftp(tab, true);
     if (activeTab === tab) tab.term.focus();
 }
 
@@ -850,4 +923,6 @@ EventsOn('hostkey:confirm', async (req) => {
 });
 
 activate(null);
-refreshSessions().then(() => importSessions({ startup: true }));
+loadSettings()
+    .then(refreshSessions)
+    .then(() => importSessions({ startup: true }));
