@@ -21,6 +21,8 @@ Built with Go, [Wails v2](https://wails.io) and [xterm.js](https://xtermjs.org).
 - Files panel per tab: lazy directory tree with new folder and delete (folders recursively); resizable
 - Background transfers with progress, speed and cancel: upload files or whole folders, download
   files or folders, or drag files from the desktop onto the panel or onto a folder in the tree
+  (drag and drop: works through Wails on Windows; on Linux/Wayland with WebKitGTK it does not
+  work yet — use the upload buttons)
 - "Follow terminal folder": the tree tracks the shell's folder via OSC 7. For bash/zsh that don't
   send OSC 7, goterm types a one-line setup at the first prompt and hides its echo
 - Ctrl+Shift+C / Ctrl+Shift+V copy and paste, Ctrl+Shift+F find in scrollback
