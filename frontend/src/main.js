@@ -27,8 +27,7 @@ function el(tag, props = {}, ...children) {
     return node;
 }
 
-function b64ToBytes(b64) {
-    const bin = atob(b64);
+function binToBytes(bin) {
     const bytes = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
     return bytes;
@@ -277,6 +276,7 @@ let settings = {
     scrollback: 3000,
     filesOnConnect: true,
     copyOnSelect: false,
+    followTerminal: false,
 };
 
 async function loadSettings() {
@@ -294,18 +294,24 @@ function applySettings() {
         tab.term.options.fontSize = settings.fontSize;
         tab.term.options.scrollback = settings.scrollback;
         setRenderer(tab, settings.renderer);
+        tab.sftp.syncFollow();
         if (activeTab === tab) requestAnimationFrame(() => tab.fit.fit());
     }
 }
 
 function fillSettingsForm(form, values) {
     for (const key of ['renderer', 'fontFamily', 'fontSize', 'scrollback']) form.elements[key].value = values[key];
-    for (const key of ['filesOnConnect', 'copyOnSelect']) form.elements[key].checked = values[key];
+    for (const key of ['filesOnConnect', 'copyOnSelect', 'followTerminal']) form.elements[key].checked = values[key];
 }
 
 $('#settings-reset').addEventListener('click', async () => {
     fillSettingsForm($('#settings-dialog form'), await DefaultSettings());
 });
+
+async function saveSettings(next) {
+    settings = await SaveSettings(next);
+    applySettings();
+}
 
 async function openSettings() {
     const form = $('#settings-dialog form');
@@ -318,12 +324,12 @@ async function openSettings() {
             scrollback: Number(form.elements.scrollback.value) || 0,
             filesOnConnect: form.elements.filesOnConnect.checked,
             copyOnSelect: form.elements.copyOnSelect.checked,
+            followTerminal: form.elements.followTerminal.checked,
         }),
     });
     if (action !== 'save') return;
     try {
-        settings = await SaveSettings(data);
-        applySettings();
+        await saveSettings(data);
     } catch (err) {
         await alertBox('Could not save settings', errText(err));
     }
@@ -393,6 +399,15 @@ function createTab(session) {
     term.unicode.activeVersion = '11';
     term.loadAddon(new WebLinksAddon((_event, uri) => BrowserOpenURL(uri)));
     term.loadAddon(tab.search);
+    // OSC 7 reports the shell's folder: "file://host/path" or, from our own setup, a plain path.
+    term.parser.registerOscHandler(7, (data) => {
+        const dir = parseOsc7(data);
+        if (dir) {
+            tab.cwd = dir;
+            tab.sftp.follow(dir);
+        }
+        return true;
+    });
     setRenderer(tab, settings.renderer);
     term.onSelectionChange(() => {
         const selection = term.getSelection();
@@ -605,7 +620,12 @@ async function connectTab(tab) {
     }
 
     tab.connId = id;
-    EventsOn(`term:data:${id}`, (b64) => tab.term.write(b64ToBytes(b64)));
+    tab.cwd = null;
+    tab.followInjected = false;
+    EventsOn(`term:data:${id}`, (b64) => {
+        writeOutput(tab, atob(b64));
+        scheduleFollowSetup(tab);
+    });
     EventsOn(`term:closed:${id}`, () => markClosed(tab, 'Connection closed.'));
 
     try {
@@ -617,9 +637,78 @@ async function connectTab(tab) {
         return markClosed(tab, 'Could not start shell.');
     }
     setState(tab, 'connected');
+    scheduleFollowSetup(tab);
     tab.sftp.reset();
     if (settings.filesOnConnect) showSftp(tab, true);
     if (activeTab === tab) tab.term.focus();
+}
+
+// ---------- Follow terminal folder ----------
+
+// One line that makes bash and zsh report their folder with OSC 7 before every prompt.
+// It is typed into the shell once per connection. The leading space keeps it out of
+// history (HISTCONTROL=ignorespace); "if [ -n" and ": gtend" let writeOutput hide its echo.
+const FOLLOW_SETUP = ' if [ -n "$ZSH_VERSION" ]; then _gt7(){ printf \'\\e]7;%s\\a\' "$PWD"; }; ' +
+    'precmd_functions+=(_gt7); else PROMPT_COMMAND=\'printf "\\e]7;%s\\a" "$PWD";\'"$PROMPT_COMMAND"; fi; : gtend\r';
+const FOLLOW_ECHO_START = 'if [ -n "$ZSH_VERSION" ]';
+const FOLLOW_ECHO_END = ': gtend';
+
+function parseOsc7(data) {
+    if (!data.startsWith('file://')) return data.startsWith('/') ? data : null;
+    const rest = data.slice('file://'.length);
+    const slash = rest.indexOf('/');
+    if (slash < 0) return null;
+    try {
+        return decodeURIComponent(rest.slice(slash));
+    } catch {
+        return rest.slice(slash);
+    }
+}
+
+// Sends the setup once the login output has been quiet for 500ms, so it lands at the
+// first prompt. Only at the start of a connection: later a full-screen program
+// (vim, top) could be running and would receive the text instead of the shell.
+function scheduleFollowSetup(tab) {
+    if (!settings.followTerminal || tab.followInjected || tab.state !== 'connected') return;
+    clearTimeout(tab.followIdle);
+    tab.followIdle = setTimeout(() => {
+        if (tab.followInjected || tab.state !== 'connected' || tab.cwd) {
+            tab.followInjected = true; // the shell already reports OSC 7 itself
+            return;
+        }
+        tab.followInjected = true;
+        tab.followFilter = { buf: '', timer: setTimeout(() => flushFollowFilter(tab), 2000) };
+        Write(tab.connId, FOLLOW_SETUP).catch(() => flushFollowFilter(tab));
+    }, 500);
+}
+
+// Writes shell output (a binary string) to the terminal. While the setup line is in
+// flight, output is held back until its echo can be cut out; after 2s it is shown as is.
+function writeOutput(tab, bin) {
+    const filter = tab.followFilter;
+    if (!filter) {
+        tab.term.write(binToBytes(bin));
+        return;
+    }
+    filter.buf += bin;
+    const start = filter.buf.indexOf(FOLLOW_ECHO_START);
+    const end = start >= 0 ? filter.buf.indexOf(FOLLOW_ECHO_END, start) : -1;
+    const lineEnd = end >= 0 ? filter.buf.indexOf('\n', end) : -1;
+    if (lineEnd < 0) return;
+
+    // Drop the whole echoed line, including the prompt in front of it.
+    const lineStart = filter.buf.lastIndexOf('\n', start) + 1;
+    const before = lineStart > 0 ? filter.buf.slice(0, lineStart) : '\r\x1b[2K'; // prompt already on screen
+    flushFollowFilter(tab, before + filter.buf.slice(lineEnd + 1));
+}
+
+function flushFollowFilter(tab, out) {
+    const filter = tab.followFilter;
+    if (!filter) return;
+    clearTimeout(filter.timer);
+    tab.followFilter = null;
+    const text = out ?? filter.buf;
+    if (text) tab.term.write(binToBytes(text));
 }
 
 function closeTab(tab) {
@@ -627,6 +716,7 @@ function closeTab(tab) {
     detach(tab);
     tab.state = 'disposed';
     tab.resizeObserver.disconnect();
+    clearTimeout(tab.followIdle);
     tab.term.dispose();
     tab.header.remove();
     tab.pane.remove();
@@ -712,6 +802,17 @@ function buildSftpPanel(tab) {
     let cache = new Map();
     let expanded = new Set();
     let selected = null; // { path, isDir }
+
+    const followBox = el('input', { type: 'checkbox' });
+    followBox.checked = settings.followTerminal;
+    followBox.addEventListener('change', () => run(async () => {
+        await saveSettings({ ...settings, followTerminal: followBox.checked });
+        if (!followBox.checked) return;
+        if (tab.cwd) panel.follow(tab.cwd);
+        else if (tab.followInjected === false && tab.state === 'connected') {
+            setStatus('Follows from the next connect (or as soon as the shell reports its folder).');
+        }
+    }));
 
     const setStatus = (msg, isError = false) => {
         status.textContent = msg;
@@ -878,13 +979,26 @@ function buildSftpPanel(tab) {
             pathInput,
         ),
         el('div', { class: 'sftp-list' }, tree),
-        status,
+        el('div', { class: 'sftp-footer' },
+            el('label', { class: 'follow', title: 'Show the folder the terminal is in (bash/zsh)' }, followBox, 'Follow terminal folder'),
+            status,
+        ),
     );
 
+    const visible = () => !panel.root.classList.contains('hidden') && tab.state === 'connected';
+
     panel.open = () => run(async () => {
-        if (panel.path) await refresh();
+        if (settings.followTerminal && tab.cwd) await setRoot(tab.cwd);
+        else if (panel.path) await refresh();
         else await setRoot(await SftpHome(tab.connId));
     });
+    // Called with each folder the shell reports.
+    panel.follow = (dir) => {
+        if (settings.followTerminal && visible() && dir !== panel.path) setRoot(dir);
+    };
+    panel.syncFollow = () => {
+        followBox.checked = settings.followTerminal;
+    };
     // Called on every (re)connect: the old tree may be stale.
     panel.reset = () => {
         panel.path = null;

@@ -210,9 +210,18 @@ main {
 .sftp-path button.icon { width: 26px; height: auto; border: 1px solid var(--border); }
 .sftp-path input { flex: 1; min-width: 0; padding: 3px 6px; font: 12px ui-monospace, "Cascadia Mono", Consolas, monospace; }
 .sftp-list { flex: 1; overflow: auto; padding: 4px 0; }
+.sftp-footer { border-top: 1px solid var(--border); }
+.sftp-footer label.follow {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 10px 0;
+    font-size: 12px;
+    color: var(--text);
+}
+.sftp-footer label.follow input { width: auto; margin: 0; }
 .sftp-status {
     padding: 4px 10px;
-    border-top: 1px solid var(--border);
     color: var(--muted);
     font-size: 12px;
     min-height: 24px;

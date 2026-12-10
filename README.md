@@ -16,6 +16,8 @@ Built with Go, [Wails v2](https://wails.io) and [xterm.js](https://xtermjs.org).
 - Tabbed xterm-256color terminals with resize; press Enter in a closed tab to reconnect
 - Keepalive every 30s; a dead connection closes the tab instead of hanging it
 - Files panel per tab: lazy directory tree with upload, download, new folder, delete; resizable
+- "Follow terminal folder": the tree tracks the shell's folder via OSC 7. For bash/zsh that don't
+  send OSC 7, goterm types a one-line setup at the first prompt and hides its echo
 - Ctrl+Shift+C / Ctrl+Shift+V copy and paste, Ctrl+Shift+F find in scrollback
 - Settings (⚙ in the sidebar, `settings.json` next to `sessions.json`): renderer (Standard DOM by default,
   WebGL optional), font, size, scrollback, files panel on connect, copy on select; applied live

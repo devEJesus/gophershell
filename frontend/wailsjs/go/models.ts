@@ -143,6 +143,7 @@ export namespace main {
 	    scrollback: number;
 	    filesOnConnect: boolean;
 	    copyOnSelect: boolean;
+	    followTerminal: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new Settings(source);
@@ -156,6 +157,7 @@ export namespace main {
 	        this.scrollback = source["scrollback"];
 	        this.filesOnConnect = source["filesOnConnect"];
 	        this.copyOnSelect = source["copyOnSelect"];
+	        this.followTerminal = source["followTerminal"];
 	    }
 	}
 

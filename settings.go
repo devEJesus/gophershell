@@ -17,6 +17,8 @@ type Settings struct {
 	Scrollback     int    `json:"scrollback"`
 	FilesOnConnect bool   `json:"filesOnConnect"`
 	CopyOnSelect   bool   `json:"copyOnSelect"`
+	// FollowTerminal makes the files panel track the shell's folder (OSC 7).
+	FollowTerminal bool `json:"followTerminal"`
 }
 
 const defaultFontFamily = `"JetBrainsMono Nerd Font", "JetBrains Mono", "Cascadia Mono", Consolas, "DejaVu Sans Mono", monospace`
@@ -30,6 +32,7 @@ func defaultSettings() Settings {
 		Scrollback:     3000,
 		FilesOnConnect: true,
 		CopyOnSelect:   false,
+		FollowTerminal: false,
 	}
 }
 
