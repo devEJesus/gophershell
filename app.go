@@ -25,8 +25,9 @@ type App struct {
 	knownHostsPath  string
 	extraKnownHosts []string
 
-	mu    sync.Mutex
-	conns map[string]*conn
+	mu     sync.Mutex
+	conns  map[string]*conn
+	locals map[string]*localShell // local shell tabs, by frontend-chosen ID
 
 	hostKeyMu       sync.Mutex
 	pendingHostKeys map[string]chan bool
@@ -39,6 +40,7 @@ func NewApp() *App {
 	return &App{
 		emit:            func(string, ...interface{}) {},
 		conns:           map[string]*conn{},
+		locals:          map[string]*localShell{},
 		pendingHostKeys: map[string]chan bool{},
 		transfers:       map[string]*transfer{},
 	}
@@ -65,12 +67,15 @@ func (a *App) startup(ctx context.Context) {
 
 func (a *App) shutdown(ctx context.Context) {
 	a.mu.Lock()
-	conns := a.conns
-	a.conns = map[string]*conn{}
+	conns, locals := a.conns, a.locals
+	a.conns, a.locals = map[string]*conn{}, map[string]*localShell{}
 	a.mu.Unlock()
 
 	for _, c := range conns {
 		c.close()
+	}
+	for _, l := range locals {
+		l.close()
 	}
 }
 

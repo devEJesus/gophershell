@@ -8,7 +8,7 @@ import { SearchAddon } from '@xterm/addon-search';
 import { WebLinksAddon } from '@xterm/addon-web-links';
 import {
     ListSessions, SaveSession, DeleteSession,
-    ScanImports, ImportFile, ImportSessions, Duplicate, RememberSecret, ParseQuickConnect, Version, GetSettings, SaveSettings, DefaultSettings,
+    ScanImports, ImportFile, ImportSessions, Duplicate, RememberSecret, ParseQuickConnect, Version, StartLocalShell, GetSettings, SaveSettings, DefaultSettings,
     Connect, StartShell, Write, Resize, Disconnect, ConfirmHostKey,
     SftpHome, SftpList, SftpMkdir, SftpRemove, StartDownload, StartUpload, UploadPaths, CancelTransfer, UploadChunk, SftpMkdirAll,
 } from '../wailsjs/go/main/App';
@@ -496,8 +496,9 @@ function createTab(session) {
     };
 
     tab.status = el('span', { class: 'tab-status' });
+    // Local shell tabs have no files panel and nothing to save.
     tab.sftpBtn = el('button', {
-        class: 'icon',
+        class: `icon${session.local ? ' hidden' : ''}`,
         title: 'Toggle SFTP browser',
         onclick: (e) => { e.stopPropagation(); toggleSftp(tab); },
     }, '⇅');
@@ -508,11 +509,12 @@ function createTab(session) {
     });
     // Quick-connect tabs have no saved session yet; offer to save one.
     tab.saveBtn = el('button', {
-        class: `icon${session.id ? ' hidden' : ''}`,
+        class: `icon${session.id || session.local ? ' hidden' : ''}`,
         title: 'Save as session',
         onclick: (e) => { e.stopPropagation(); saveTabSession(tab); },
     }, '☆');
-    tab.header = el('div', { class: 'tab', onclick: () => activate(tab), title: `${session.user}@${session.host}` },
+    const tabTitle = session.local ? 'Shell on this computer' : `${session.user}@${session.host}`;
+    tab.header = el('div', { class: 'tab', onclick: () => activate(tab), title: tabTitle },
         tab.status,
         tab.label,
         tab.saveBtn,
@@ -565,6 +567,10 @@ function createTab(session) {
         if (e.code === 'KeyC') {
             const selection = term.getSelection();
             if (selection) ClipboardSetText(selection);
+            return false;
+        }
+        if (e.code === 'KeyT') {
+            openLocalShell();
             return false;
         }
         if (e.code === 'KeyD') {
@@ -794,13 +800,48 @@ async function updateSavedSecret(session, { value, remember }) {
 
 // Opens a second tab on the same connection: no new login.
 async function duplicateTab(source) {
+    if (source.session.local) {
+        openLocalShell();
+        return;
+    }
     const tab = createTab(source.session);
     tab.secret = source.secret;
     await connectTab(tab, source.state === 'connected' ? source.connId : null);
 }
 
+// ---------- Local shell ----------
+
+const LOCAL_SESSION = { id: '', name: 'Local shell', local: true, folder: '', user: '', host: '', port: 0 };
+
+function openLocalShell() {
+    connectTab(createTab({ ...LOCAL_SESSION }));
+}
+
+$('#open-local').addEventListener('click', openLocalShell);
+
+// Starts (or restarts, from a closed tab) a shell on this computer.
+async function startLocalTab(tab) {
+    setState(tab, 'connecting');
+    const id = `local-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    tab.connId = id;
+    tab.cwd = null;
+    tab.followInjected = true; // no files panel to follow
+    EventsOn(`term:data:${id}`, (b64) => writeOutput(tab, atob(b64)));
+    EventsOn(`term:closed:${id}`, () => markClosed(tab, 'Shell exited.'));
+    try {
+        tab.fit.fit();
+        await StartLocalShell(id, tab.term.cols, tab.term.rows);
+    } catch (err) {
+        tab.term.writeln(`\x1b[31m${errText(err)}\x1b[0m`);
+        return markClosed(tab, 'Could not start the shell.');
+    }
+    setState(tab, 'connected');
+    if (activeTab === tab) tab.term.focus();
+}
+
 async function connectTab(tab, duplicateOf = null) {
     const s = tab.session;
+    if (s.local) return startLocalTab(tab);
     setState(tab, 'connecting');
     tab.term.writeln(`\x1b[90m${duplicateOf ? 'Opening a new shell on' : 'Connecting to'} ${s.user}@${s.host}:${s.port}...\x1b[0m`);
 

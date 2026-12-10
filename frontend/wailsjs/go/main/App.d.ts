@@ -50,6 +50,8 @@ export function SftpRemove(arg1:string,arg2:string,arg3:boolean):Promise<void>;
 
 export function StartDownload(arg1:string,arg2:string,arg3:boolean):Promise<string>;
 
+export function StartLocalShell(arg1:string,arg2:number,arg3:number):Promise<void>;
+
 export function StartShell(arg1:string,arg2:number,arg3:number):Promise<void>;
 
 export function StartUpload(arg1:string,arg2:string,arg3:boolean):Promise<string>;

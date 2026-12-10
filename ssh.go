@@ -110,6 +110,12 @@ func (a *App) getConn(id string) (*conn, error) {
 
 func (a *App) closeConn(id string) {
 	a.mu.Lock()
+	if l, ok := a.locals[id]; ok {
+		delete(a.locals, id)
+		a.mu.Unlock()
+		l.close()
+		return
+	}
 	c, ok := a.conns[id]
 	delete(a.conns, id)
 	a.mu.Unlock()
@@ -271,7 +277,7 @@ func (a *App) StartShell(id string, cols, rows int) error {
 		wg.Wait()
 		close(readersDone)
 	}()
-	go a.forwardOutput(id, sess, out, readersDone)
+	go a.forwardOutput(id, func() { _ = sess.Wait() }, out, readersDone)
 	return nil
 }
 
@@ -304,7 +310,8 @@ func (o *outputBuffer) take() []byte {
 // forwardOutput sends output as base64 on "term:data:<id>", so multi-byte UTF-8
 // split across reads survives. The first chunk goes out at once (fast echo),
 // then sends are spaced by flushInterval. When the shell ends it fires "term:closed:<id>".
-func (a *App) forwardOutput(id string, sess *ssh.Session, out *outputBuffer, readersDone <-chan struct{}) {
+// wait runs after the output has ended (for SSH: the session's exit status).
+func (a *App) forwardOutput(id string, wait func(), out *outputBuffer, readersDone <-chan struct{}) {
 	event := "term:data:" + id
 	flush := func() {
 		if b := out.take(); len(b) > 0 {
@@ -318,7 +325,7 @@ func (a *App) forwardOutput(id string, sess *ssh.Session, out *outputBuffer, rea
 			time.Sleep(flushInterval)
 		case <-readersDone:
 			flush()
-			_ = sess.Wait()
+			wait()
 			a.closeConn(id)
 			a.emit("term:closed:" + id)
 			return
@@ -327,6 +334,10 @@ func (a *App) forwardOutput(id string, sess *ssh.Session, out *outputBuffer, rea
 }
 
 func (a *App) Write(id string, data string) error {
+	if l := a.getLocal(id); l != nil {
+		_, err := l.pty.Write([]byte(data))
+		return err
+	}
 	c, err := a.getConn(id)
 	if err != nil {
 		return err
@@ -342,6 +353,9 @@ func (a *App) Write(id string, data string) error {
 }
 
 func (a *App) Resize(id string, cols, rows int) error {
+	if l := a.getLocal(id); l != nil {
+		return l.pty.Resize(cols, rows)
+	}
 	c, err := a.getConn(id)
 	if err != nil {
 		return err

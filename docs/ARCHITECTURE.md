@@ -32,6 +32,7 @@ and runs the terminals with xterm.js. The two sides talk in two ways:
 | `ssh.go` | Connecting, authentication, host keys, shells, output, keepalive |
 | `agent_unix.go`, `agent_windows.go` | Connecting to ssh-agent (Unix socket or Windows named pipe) |
 | `quick.go` | Parsing quick-connect input |
+| `localshell.go` | Local shell tabs in a pseudo-terminal (`aymanbagabas/go-pty`: Unix pty or Windows ConPTY) |
 | `sftp.go` | Listing, creating and deleting remote files |
 | `transfers.go` | Background uploads and downloads with progress |
 | `import*.go` | Importing sessions from OpenSSH, MobaXterm and PuTTY |
@@ -76,6 +77,16 @@ entry, if it has one. If a secret is still needed, it returns `password required
 key is sent to the frontend as a `hostkey:confirm` event. The backend waits for
 `ConfirmHostKey` for up to two minutes and saves the key to Gophershell's file if the user
 accepts. A key that differs from a known one is always refused.
+
+### Local shell tabs
+
+`StartLocalShell(id, cols, rows)` starts the user's shell in a pseudo-terminal:
+PowerShell 7, Windows PowerShell or cmd on Windows, and `$SHELL -l` elsewhere. The
+frontend picks the ID and subscribes to its events before starting, so no output is
+lost. Output, `Write`, `Resize` and `Disconnect` work exactly as for SSH tabs. With
+ConPTY the output pipe only ends when the pseudo-console is closed, so the pty is
+closed as soon as the shell exits. All closing goes through one `sync.Once`, because
+go-pty's `Close` is not safe to call twice at the same time.
 
 ## Files panel
 

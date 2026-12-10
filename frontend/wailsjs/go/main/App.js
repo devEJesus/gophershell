@@ -98,6 +98,10 @@ export function StartDownload(arg1, arg2, arg3) {
   return window['go']['main']['App']['StartDownload'](arg1, arg2, arg3);
 }
 
+export function StartLocalShell(arg1, arg2, arg3) {
+  return window['go']['main']['App']['StartLocalShell'](arg1, arg2, arg3);
+}
+
 export function StartShell(arg1, arg2, arg3) {
   return window['go']['main']['App']['StartShell'](arg1, arg2, arg3);
 }

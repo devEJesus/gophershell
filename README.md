@@ -17,6 +17,7 @@ Built with Go, [Wails](https://wails.io) and [xterm.js](https://xtermjs.org).
 
 **Terminal**
 - Tabs; duplicate a tab to get a second shell on the same connection without logging in again
+- Local shell tabs next to your SSH tabs: PowerShell on Windows, your login shell on Linux
 - Find in scrollback, clickable links, correct emoji and CJK widths
 - Reconnect a closed tab with Enter; rename tabs by double-clicking them
 - Keepalive: a dead connection closes the tab instead of hanging it
@@ -75,6 +76,7 @@ show it as an error.
 | Ctrl+Shift+C / Ctrl+Shift+V | Copy / paste |
 | Ctrl+Shift+F | Find in scrollback (Enter / Shift+Enter: next / previous, Esc: close) |
 | Ctrl+Shift+D | Duplicate tab on the same connection |
+| Ctrl+Shift+T | New local shell tab (also the `>_` button in the sidebar) |
 | Enter (in a closed tab) | Reconnect |
 | Double-click a tab | Rename it |
 | Esc (in the search box) | Clear the search |
@@ -109,7 +111,7 @@ moves saved passwords to the new keyring name the first time each session connec
   work yet; use the upload buttons.
 - PuTTY `.ppk` keys are not supported. Convert them in PuTTYgen
   (Conversions → Export OpenSSH key).
-- No jump hosts (ProxyJump), port forwarding, X11, local shell, RDP or VNC yet.
+- No jump hosts (ProxyJump), port forwarding, X11, RDP or VNC yet.
 - Gophershell runs inside a system webview, so it uses more memory than a native terminal
   (roughly 150–300 MB).
 
