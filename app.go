@@ -43,6 +43,10 @@ type App struct {
 
 	logs map[string]*sessionLog // tab output logs, by connection ID; under mu
 
+	// edits are remote files open in a local editor, by edit ID.
+	editsMu sync.Mutex
+	edits   map[string]*remoteEdit
+
 	// jumpSecrets are passwords typed for jump hosts, by "user@host:port".
 	jumpMu      sync.Mutex
 	jumpSecrets map[string]string
@@ -56,6 +60,7 @@ func NewApp() *App {
 		pendingHostKeys: map[string]chan bool{},
 		pendingAuth:     map[string]chan authAnswer{},
 		transfers:       map[string]*transfer{},
+		edits:           map[string]*remoteEdit{},
 	}
 }
 
@@ -81,6 +86,7 @@ func (a *App) startup(ctx context.Context) {
 }
 
 func (a *App) shutdown(ctx context.Context) {
+	a.stopAllEdits()
 	a.mu.Lock()
 	conns, locals := a.conns, a.locals
 	a.conns, a.locals = map[string]*conn{}, map[string]*localShell{}

@@ -41,7 +41,7 @@ function applySettings() {
     }
 }
 
-const VALUE_FIELDS = ['theme', 'cursorStyle', 'renderer', 'fontFamily', 'fontSize', 'scrollback', 'fileOpen', 'editorCommand', 'logFolder'];
+const VALUE_FIELDS = ['theme', 'cursorStyle', 'renderer', 'fontFamily', 'fontSize', 'scrollback', 'fileOpen', 'editorCommand', 'localEditor', 'logFolder'];
 const CHECK_FIELDS = ['cursorBlink', 'filesOnConnect', 'copyOnSelect', 'followTerminal', 'ctrlVPaste', 'confirmMultilinePaste', 'checkUpdates', 'autoReconnect', 'logSessions'];
 
 function fillSettingsForm(form, values) {
@@ -399,6 +399,7 @@ function readSettingsForm() {
         followTerminal: form.elements.followTerminal.checked,
         fileOpen: form.elements.fileOpen.value,
         editorCommand: form.elements.editorCommand.value,
+        localEditor: form.elements.localEditor.value,
         ctrlVPaste: form.elements.ctrlVPaste.checked,
         confirmMultilinePaste: form.elements.confirmMultilinePaste.checked,
         checkUpdates: form.elements.checkUpdates.checked,

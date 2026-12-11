@@ -1,6 +1,6 @@
 // The files panel of a tab, with its transfers.
 
-import { SftpRename, Write, SftpHome, SftpList, SftpMkdir, SftpRemove, StartDownload, StartUpload, UploadPaths, CancelTransfer } from '../wailsjs/go/main/App';
+import { EditRemoteFile, StopEdit, ResolveEdit, SftpRename, Write, SftpHome, SftpList, SftpMkdir, SftpRemove, StartDownload, StartUpload, UploadPaths, CancelTransfer } from '../wailsjs/go/main/App';
 import { EventsOn, ClipboardSetText } from '../wailsjs/runtime/runtime';
 import { $, el, errText, formatSize, icon, joinPath, parentPath, shellQuote } from './util.js';
 import { settings, tabs } from './state.js';
@@ -203,7 +203,14 @@ export function buildSftpPanel(tab) {
         tab.term.focus();
     };
     const openInEditor = (path) => typeCommand(`${settings.editorCommand} ${shellQuote(path)}`);
-    const openFile = (path) => (settings.fileOpen === 'editor' ? openInEditor(path) : download(path, false));
+    const editLocally = (path) => run(async () => {
+        panel.onEdit(await EditRemoteFile(tab.connId, path));
+    });
+    const openFile = (path) => {
+        if (settings.fileOpen === 'editor') openInEditor(path);
+        else if (settings.fileOpen === 'local') editLocally(path);
+        else download(path, false);
+    };
 
     const newFolderIn = (dir) => run(async () => {
         const name = await promptBox('New folder', `Create in ${dir}`);
@@ -227,7 +234,8 @@ export function buildSftpPanel(tab) {
     const copyPath = (path) => ClipboardSetText(path);
 
     const fileMenu = (path) => [
-        { label: 'Open in editor', hint: settings.editorCommand, action: () => openInEditor(path) },
+        { label: 'Edit locally', hint: settings.localEditor || 'default app', action: () => editLocally(path) },
+        { label: 'Open in terminal editor', hint: settings.editorCommand, action: () => openInEditor(path) },
         { label: 'Download…', action: () => download(path, false) },
         '-',
         { label: 'Rename…', action: () => rename(path) },
@@ -375,6 +383,61 @@ export function buildSftpPanel(tab) {
         }
     };
 
+    // ---- files edited locally ----
+    // One row per file: it says when the last save was uploaded; ✕ stops.
+    const editRows = new Map(); // edit ID -> { row, text }
+    panel.onEdit = async (ed) => {
+        let r = editRows.get(ed.id);
+        if (!r && ed.state === 'closed' && !ed.error) return;
+        if (!r) {
+            r = { text: el('span', { class: 'transfer-text' }) };
+            const stop = el('button', { class: 'icon', title: 'Stop uploading saves', onclick: () => {
+                if (r.closed) {
+                    r.row.remove();
+                    editRows.delete(ed.id);
+                } else {
+                    StopEdit(ed.id);
+                }
+            } }, '✕');
+            r.row = el('div', { class: 'transfer edit' },
+                el('div', { class: 'transfer-line' },
+                    el('span', { class: 'transfer-kind' }, '✎'),
+                    el('span', { class: 'transfer-name', title: ed.path }, ed.name),
+                    stop,
+                ),
+                r.text,
+            );
+            editRows.set(ed.id, r);
+            transfersEl.append(r.row);
+        }
+        r.row.dataset.state = ed.state;
+        const time = ed.saved ? new Date(ed.saved).toLocaleTimeString() : '';
+        r.text.textContent = {
+            open: ed.error || (time ? `Saved to the server at ${time}. Watching for saves.` : 'Open in your editor. Each save is uploaded.'),
+            uploading: 'Uploading…',
+            saved: `Saved to the server at ${time}. Watching for saves.`,
+            conflict: 'Changed on the server too.',
+            error: `Upload failed: ${ed.error}`,
+            closed: ed.error || 'Stopped.',
+        }[ed.state] ?? ed.state;
+        if (ed.state === 'saved' && visible()) run(refresh);
+        if (ed.state === 'closed') {
+            r.closed = true;
+            if (!ed.error) {
+                r.row.remove();
+                editRows.delete(ed.id);
+            }
+        }
+        if (ed.state === 'conflict') {
+            const ok = await confirmBox(
+                `${ed.name} changed on the server`,
+                `Someone or something changed ${ed.path} on the server after you opened it. Overwrite the server's version with yours?`,
+                { okLabel: 'Overwrite', risky: true },
+            );
+            ResolveEdit(ed.id, ok);
+        }
+    };
+
     // Folder for files dropped at `target`: the folder row under the pointer, else the selected folder.
     panel.dropDir = (target) => target?.closest('.tree-row.dir')?.dataset.path ?? targetDir();
     panel.uploadPaths = (dir, paths) => run(async () => {
@@ -405,6 +468,13 @@ export function buildSftpPanel(tab) {
     };
     return panel;
 }
+
+// Local editing news goes to the files panel of the tab that owns the connection.
+EventsOn('edit:update', (ed) => {
+    for (const tab of tabs) {
+        if (tab.connId === ed.connId) tab.sftp.onEdit(ed);
+    }
+});
 
 // Transfer progress goes to the files panel of the tab that owns the connection.
 EventsOn('transfer:update', (tr) => {

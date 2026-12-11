@@ -26,9 +26,13 @@ type Settings struct {
 	// FollowTerminal makes the files panel track the shell's folder (OSC 7).
 	FollowTerminal bool `json:"followTerminal"`
 	// FileOpen is what double-clicking a file in the files panel does:
-	// "download" or "editor" (run EditorCommand on it in the tab's shell).
+	// "download", "editor" (run EditorCommand on it in the tab's shell) or
+	// "local" (edit it in LocalEditor, uploading each save).
 	FileOpen      string `json:"fileOpen"`
 	EditorCommand string `json:"editorCommand"`
+	// LocalEditor is the command for editing remote files on this computer,
+	// such as "code" or "subl"; "" uses the system's default app.
+	LocalEditor string `json:"localEditor"`
 	// CtrlVPaste makes plain Ctrl+V paste instead of sending ^V to the shell.
 	CtrlVPaste bool `json:"ctrlVPaste"`
 	// ConfirmMultilinePaste asks before pasting several lines into a shell that
@@ -88,9 +92,12 @@ func (s Settings) normalize() Settings {
 	default:
 		s.CursorStyle = d.CursorStyle
 	}
-	if s.FileOpen != "editor" {
+	switch s.FileOpen {
+	case "editor", "local":
+	default:
 		s.FileOpen = "download"
 	}
+	s.LocalEditor = strings.TrimSpace(s.LocalEditor)
 	s.EditorCommand = strings.TrimSpace(s.EditorCommand)
 	if s.EditorCommand == "" {
 		s.EditorCommand = d.EditorCommand

@@ -44,6 +44,7 @@ and runs the terminals with xterm.js. The two sides talk in two ways:
 | `knownhosts.go` | Listing and removing known hosts, trusting a changed host key |
 | `keys.go` | Reading private keys: OpenSSH/PEM and PuTTY `.ppk` |
 | `backup.go` | Backup export and restore (`ExportBackup`, `OpenBackup`, `RestoreBackup`) |
+| `remoteedit.go` | Editing remote files locally: download to a temporary folder, open the editor, upload each save, detect server-side changes |
 | `snippets.go` | Saved commands (`snippets.json`): `ListSnippets`, `SaveSnippet`, `DeleteSnippet` |
 | `update.go` | Update check against GitHub releases; self-update (download, SHA-256 check, replace binary, restart) |
 
@@ -116,6 +117,20 @@ transfer's context; the copy loop stops and deletes the half-written file.
 
 Uploads use `ReadFromWithConcurrency` with concurrent SFTP writes. Downloads refuse
 server-supplied names that would land outside the chosen folder.
+
+### Editing files locally
+
+`EditRemoteFile(connID, path)` downloads the file into a new `os.MkdirTemp` folder (mode
+0700), starts the editor and returns a `RemoteEdit`. A goroutine per file polls the local copy
+every 700 ms. It uploads a change once the file has stopped changing for one poll, so a file
+that is still being written is not sent. Uploads overwrite the remote file in place, which keeps
+its owner and permissions.
+
+Before each upload the remote file is checked with `Stat`. If its size or modification time
+differs from what Gophershell last read or wrote, the state becomes `conflict` and nothing is
+sent until `ResolveEdit(id, overwrite)`. Progress goes to the frontend on `edit:update`. The
+watcher stops on `StopEdit`, when its connection closes, or at shutdown, and deletes the
+temporary folder.
 
 ### Follow terminal folder
 

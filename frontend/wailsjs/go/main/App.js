@@ -54,6 +54,10 @@ export function Duplicate(arg1) {
   return window['go']['main']['App']['Duplicate'](arg1);
 }
 
+export function EditRemoteFile(arg1, arg2) {
+  return window['go']['main']['App']['EditRemoteFile'](arg1, arg2);
+}
+
 export function ExportBackup() {
   return window['go']['main']['App']['ExportBackup']();
 }
@@ -134,6 +138,10 @@ export function Resize(arg1, arg2, arg3) {
   return window['go']['main']['App']['Resize'](arg1, arg2, arg3);
 }
 
+export function ResolveEdit(arg1, arg2) {
+  return window['go']['main']['App']['ResolveEdit'](arg1, arg2);
+}
+
 export function RestartApp() {
   return window['go']['main']['App']['RestartApp']();
 }
@@ -204,6 +212,10 @@ export function StartShell(arg1, arg2, arg3) {
 
 export function StartUpload(arg1, arg2, arg3) {
   return window['go']['main']['App']['StartUpload'](arg1, arg2, arg3);
+}
+
+export function StopEdit(arg1) {
+  return window['go']['main']['App']['StopEdit'](arg1);
 }
 
 export function TakeNotices(arg1) {

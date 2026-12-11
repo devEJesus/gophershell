@@ -44,6 +44,7 @@
     { id: 'n2', name: 'Restart nginx', command: 'sudo systemctl restart nginx', run: true },
     { id: 'n3', name: 'Follow app log', command: 'tail -f ~/app/logs/app.log', run: false },
     { id: 'n4', name: 'Who is logged in', command: 'w', run: true },
+    { id: 'n5', name: 'Deploy a branch', command: 'git checkout {{?branch:main}} # on {{host}} as {{user}}', run: true },
   ];
   const settings = {
     theme: 'gopher-dark', cursorStyle: 'block', cursorBlink: false, renderer: 'dom',
@@ -99,6 +100,12 @@
     ConfigFolder: async () => '/home/me/.config/gophershell',
     CheckUpdate: async () => opts.update ?? { available: false },
     ListSnippets: async () => snippets.map((s) => ({ ...s })),
+    EditRemoteFile: async (connId, path) => {
+      calls.push(['EditRemoteFile', connId, path]);
+      return { id: 'e1', connId, path, name: path.split('/').pop(), state: 'open', error: '', saved: 0 };
+    },
+    ResolveEdit: async (id, overwrite) => { calls.push(['ResolveEdit', id, overwrite]); },
+    StopEdit: async (id) => { calls.push(['StopEdit', id]); },
     // Real installed fonts on this machine and on CI, plus a proportional one and one that does not exist.
     ListFonts: async () => ['DejaVu Sans', 'DejaVu Sans Mono', 'Liberation Mono', 'Not A Real Font Mono'],
     ListKnownHosts: async () => knownHosts.map((h) => ({ ...h })),

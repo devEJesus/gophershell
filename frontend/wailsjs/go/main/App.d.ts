@@ -28,6 +28,8 @@ export function Disconnect(arg1:string):Promise<void>;
 
 export function Duplicate(arg1:string):Promise<string>;
 
+export function EditRemoteFile(arg1:string,arg2:string):Promise<main.RemoteEdit>;
+
 export function ExportBackup():Promise<string>;
 
 export function ForgetSecret(arg1:string):Promise<void>;
@@ -68,6 +70,8 @@ export function RenameFolder(arg1:string,arg2:string):Promise<string>;
 
 export function Resize(arg1:string,arg2:number,arg3:number):Promise<void>;
 
+export function ResolveEdit(arg1:string,arg2:boolean):Promise<void>;
+
 export function RestartApp():Promise<void>;
 
 export function RestoreBackup(arg1:main.Backup,arg2:boolean):Promise<main.RestoreResult>;
@@ -103,6 +107,8 @@ export function StartLog(arg1:string,arg2:string):Promise<string>;
 export function StartShell(arg1:string,arg2:number,arg3:number):Promise<void>;
 
 export function StartUpload(arg1:string,arg2:string,arg3:boolean):Promise<string>;
+
+export function StopEdit(arg1:string):Promise<void>;
 
 export function TakeNotices(arg1:string):Promise<Array<string>>;
 

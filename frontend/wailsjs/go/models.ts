@@ -13,6 +13,7 @@ export namespace main {
 	    followTerminal: boolean;
 	    fileOpen: string;
 	    editorCommand: string;
+	    localEditor: string;
 	    ctrlVPaste: boolean;
 	    confirmMultilinePaste: boolean;
 	    checkUpdates: boolean;
@@ -38,6 +39,7 @@ export namespace main {
 	        this.followTerminal = source["followTerminal"];
 	        this.fileOpen = source["fileOpen"];
 	        this.editorCommand = source["editorCommand"];
+	        this.localEditor = source["localEditor"];
 	        this.ctrlVPaste = source["ctrlVPaste"];
 	        this.confirmMultilinePaste = source["confirmMultilinePaste"];
 	        this.checkUpdates = source["checkUpdates"];
@@ -314,6 +316,30 @@ export namespace main {
 	        this.file = source["file"];
 	        this.line = source["line"];
 	        this.removable = source["removable"];
+	    }
+	}
+	export class RemoteEdit {
+	    id: string;
+	    connId: string;
+	    path: string;
+	    name: string;
+	    state: string;
+	    error: string;
+	    saved: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new RemoteEdit(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.connId = source["connId"];
+	        this.path = source["path"];
+	        this.name = source["name"];
+	        this.state = source["state"];
+	        this.error = source["error"];
+	        this.saved = source["saved"];
 	    }
 	}
 	export class RestoreResult {

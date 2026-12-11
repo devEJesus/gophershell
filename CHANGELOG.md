@@ -5,6 +5,16 @@ downloads are on the [Releases page](https://github.com/devEJesus/gophershell/re
 
 ## Unreleased
 
+## 0.10.0 — 2026-12-11
+
+### Added
+- Edit remote files locally: *Edit locally* in a file's right-click menu (or as the
+  double-click action) opens the file in your editor and uploads every save. If the file
+  changed on the server meanwhile, Gophershell asks before overwriting it. The editor is
+  the system default or a command set under Settings, Files.
+- Snippet variables: `{{host}}`, `{{user}}`, `{{port}}` and `{{name}}` from each tab's session,
+  and `{{?question}}` / `{{?question:default}}` asked once before sending, with a preview.
+
 ## 0.9.0 — 2026-12-11
 
 ### Added

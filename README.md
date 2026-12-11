@@ -26,7 +26,8 @@ Built with Go, [Wails](https://wails.io) and [xterm.js](https://xtermjs.org).
 **Terminal**
 - Tabs; duplicate a tab to get a second shell on the same connection without logging in again
 - Split view: two shells side by side, with a draggable divider
-- Snippets: saved commands you send to the current tab or to every open tab at once
+- Snippets: saved commands you send to the current tab or to every open tab at once, with
+  variables filled in from each session (`{{host}}`, `{{user}}`) or asked for (`{{?branch}}`)
 - Local shell tabs next to your SSH tabs: PowerShell on Windows, your login shell on Linux
 - Find in scrollback, clickable links, correct emoji and CJK widths
 - Reconnect a closed tab with Enter; rename tabs by double-clicking them
@@ -40,7 +41,8 @@ Built with Go, [Wails](https://wails.io) and [xterm.js](https://xtermjs.org).
 **Files panel**
 - Directory tree that loads folders as you open them
 - Upload and download files or whole folders in the background, with progress, speed and cancel
-- Double-click a file to download it or open it in your terminal editor (`vim` by default, configurable)
+- Edit remote files in a local editor (VS Code, Sublime, Notepad++ or the system default): every save is uploaded
+- Double-click a file to download it, edit it locally or open it in your terminal editor (`vim` by default, configurable)
 - Rename, delete, copy path and `cd` here from the right-click menu
 - Optionally follows the terminal's current folder as you `cd` (bash and zsh)
 
@@ -152,11 +154,22 @@ portable `MobaXterm.ini` or another config file.
 double-click a folder to make it the top folder, and use the toolbar to refresh, upload files,
 upload a folder or create a folder. Hover a row for download and delete. Uploads go
 into the selected folder. Drag the panel's left edge to resize it. Right-click a file or folder
-for more: open in editor, rename, copy path, `cd` here in the terminal, upload here.
+for more: edit locally, open in the terminal editor, rename, copy path, `cd` here in the terminal,
+upload here.
 
-**Open files in an editor.** In Settings, set *Double-clicking a file* to *Opens it in the
-terminal editor*. Gophershell then types `vim '<file>'` (or your editor command) into the
-session's terminal, so you edit the file directly on the server.
+**Edit files locally.** Right-click a file in the files panel and choose *Edit locally*.
+Gophershell downloads it to a private temporary folder and opens it in your editor: the system's
+default app for the file type, or the command set under Settings, Files, *Local editor* (for
+example `code`, `subl` or `"C:\Program Files\Notepad++\notepad++.exe"`). Each time you save,
+the file is uploaded again; the files panel shows when. If the file changed on the server since
+you opened it, Gophershell asks before overwriting it. Saves are uploaded until you press ✕
+next to the file or close the tab; then the local copy is deleted. Files over 32 MB are
+downloaded instead. File types the system would run rather than open (`.bat`, `.js` on Windows,
+`.desktop` on Linux) need a local editor set.
+
+**Edit files in the terminal.** Set *Double-clicking a file* to *Opens it in the terminal editor*.
+Gophershell then types `vim '<file>'` (or your terminal editor) into the session's terminal, so
+you edit the file directly on the server.
 
 **Split view.** Press Ctrl+Shift+E or the ◫ button on a tab to open a second shell on the same
 connection next to it. Click a side to type there; drag the line between them to resize. Each side
@@ -167,6 +180,12 @@ side gives the whole view to the other.
 filter, then Enter or a click types the command into the active tab. Tick *Send to all open tabs*
 to run it on every connected server at once. A snippet can span several lines and either run
 (press Enter) or stay on the prompt for you to edit. Snippets are stored in `snippets.json`.
+
+Snippets can contain variables. `{{host}}`, `{{user}}`, `{{port}}` and `{{name}}` become the
+session's host, user, port and name, separately for each tab, so `ssh-copy-id {{user}}@{{host}}`
+works everywhere. `{{?branch}}` asks for a value before sending, once for all tabs, and
+`{{?branch:main}}` fills in `main` as a suggestion. Other text in double braces, such as
+`docker ps --format '{{.Names}}'`, is sent unchanged.
 
 **Follow the terminal folder.** Tick *Follow terminal folder* at the bottom of the
 files panel. For bash and zsh, Gophershell sends a one-line setup at the first prompt of

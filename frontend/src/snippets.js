@@ -112,13 +112,76 @@ async function editSnippet(snippet) {
     }
 }
 
+// Variables in a snippet: {{host}}, {{user}}, {{port}} and {{name}} come from
+// each tab's session; {{?question}} or {{?question:default}} is asked once
+// before sending. Anything else in braces is sent as it is.
+const VARIABLE = /\{\{\s*(\?)?\s*([^{}:]*?)\s*(?::([^{}]*))?\}\}/g;
+
+// questions lists the snippet's {{?…}} questions once each, with their defaults.
+export function snippetQuestions(command) {
+    const found = new Map();
+    for (const [, ask, name, def] of command.matchAll(VARIABLE)) {
+        if (ask && name && !found.has(name)) found.set(name, def ?? '');
+    }
+    return [...found];
+}
+
+export function fillSnippet(command, session, answers) {
+    const values = session.local
+        ? { host: 'localhost', user: '', port: '', name: session.name }
+        : { host: session.host, user: session.user, port: String(session.port), name: session.name };
+    return command.replace(VARIABLE, (whole, ask, name) => {
+        if (ask) return answers[name] ?? whole;
+        return Object.hasOwn(values, name) ? values[name] : whole;
+    });
+}
+
+// askQuestions shows one field per question; it returns the answers, or null
+// when cancelled.
+async function askQuestions(snippet, questions) {
+    const box = $('#snippet-vars');
+    const preview = () => {
+        const answers = Object.fromEntries([...box.querySelectorAll('input')].map((i) => [i.name, i.value]));
+        $('#snippet-vars-preview').textContent = fillSnippet(snippet.command, activeTab?.session ?? {}, answers);
+    };
+    const { action, data } = await showDialog($('#snippet-vars-dialog'), {
+        setup: () => {
+            $('#snippet-vars-title').textContent = snippet.name;
+            box.replaceChildren(...questions.map(([name, def]) => el('label', {},
+                name,
+                el('input', { name, value: def, spellcheck: 'false', autocomplete: 'off', oninput: preview }),
+            )));
+            preview();
+            requestAnimationFrame(() => {
+                const first = box.querySelector('input');
+                first?.focus();
+                first?.select();
+            });
+        },
+        collect: () => Object.fromEntries([...box.querySelectorAll('input')].map((i) => [i.name, i.value])),
+    });
+    return action === 'ok' ? data : null;
+}
+
 // Types a snippet as if from the keyboard: each line ends with Enter, and the
 // last one too when the snippet runs.
-export function sendSnippet(snippet, toAll) {
+export async function sendSnippet(snippet, toAll) {
     const targets = toAll ? [...tabs].filter((t) => t.state === 'connected') : [activeTab].filter((t) => t?.state === 'connected');
     if (!targets.length) return alertBox('No open terminal', 'Connect a session or open a local shell first.');
-    const text = snippet.command.split('\n').join('\r') + (snippet.run ? '\r' : '');
-    for (const t of targets) Write(t.connId, text).catch(() => {});
+    const questions = snippetQuestions(snippet.command);
+    let answers = {};
+    if (questions.length) {
+        answers = await askQuestions(snippet, questions);
+        if (!answers) {
+            activeTab?.term.focus();
+            return;
+        }
+    }
+    for (const t of targets) {
+        if (t.state !== 'connected') continue;
+        const command = fillSnippet(snippet.command, t.session, answers);
+        Write(t.connId, command.split('\n').join('\r') + (snippet.run ? '\r' : '')).catch(() => {});
+    }
     activeTab?.term.focus();
 }
 

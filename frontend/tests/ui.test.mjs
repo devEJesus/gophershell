@@ -57,6 +57,54 @@ test('a snippet goes to every open tab', async () => {
   await page.close();
 });
 
+test('snippet variables come from each session, questions are asked once', async () => {
+  const page = await app.open({ noFiles: true });
+  await connect(page, 'web-01');
+  await waitForText(page, 'web-01:~$');
+  await connect(page, 'web-02');
+  await waitForText(page, 'web-02:~$');
+  await combo(page, 'KeyS');
+  await waitFor(page, () => document.querySelector('#snippets-dialog[open]'));
+  await page.keyboard.type('deploy');
+  await page.click('#snippet-all');
+  await page.keyboard.press('Enter');
+  await waitFor(page, () => document.querySelector('#snippet-vars-dialog[open]'));
+  assert.equal(await page.$eval('#snippet-vars input', (i) => i.value), 'main', 'the default is filled in');
+  await page.keyboard.type('release-2');
+  assert.match(await page.$eval('#snippet-vars-preview', (p) => p.textContent), /git checkout release-2 # on web-02/);
+  await page.keyboard.press('Enter');
+  await sleep(200);
+  const writes = await page.evaluate(() => window.__calls.filter((c) => c[0] === 'Write' && c[2].includes('checkout')).map((c) => c[2]));
+  assert.deepEqual(writes.sort(), [
+    'git checkout release-2 # on web-01.acme.example as deploy\r',
+    'git checkout release-2 # on web-02.acme.example as deploy\r',
+  ]);
+  await page.close();
+});
+
+test('a file edited locally shows its saves and asks on a conflict', async () => {
+  const page = await app.open();
+  await connect(page, 'web-01');
+  await waitFor(page, () => [...document.querySelectorAll('.sftp-list .tree-name')].some((n) => n.textContent === 'deploy.sh'));
+  await clickText(page, '.sftp-list .tree-row', 'deploy.sh', { button: 'right' });
+  await clickText(page, '.menu div', 'Edit locally');
+  await waitFor(page, () => document.querySelector('.transfer.edit .transfer-name')?.textContent === 'deploy.sh');
+  const call = await page.evaluate(() => window.__calls.find((c) => c[0] === 'EditRemoteFile'));
+  assert.match(call[2], /deploy\.sh$/);
+  const connId = call[1];
+  await page.evaluate((connId) => window.__emit('edit:update', { id: 'e1', connId, path: '/home/deploy/deploy.sh', name: 'deploy.sh', state: 'saved', error: '', saved: Date.now() }), connId);
+  await waitFor(page, () => document.querySelector('.transfer.edit .transfer-text')?.textContent.startsWith('Saved to the server'));
+  await page.evaluate((connId) => window.__emit('edit:update', { id: 'e1', connId, path: '/home/deploy/deploy.sh', name: 'deploy.sh', state: 'conflict', error: '', saved: 0 }), connId);
+  await waitFor(page, () => document.querySelector('#confirm-dialog[open]'));
+  assert.equal(await page.evaluate(() => document.activeElement?.id), 'confirm-cancel');
+  await page.click('#confirm-ok');
+  await waitFor(page, () => window.__calls.some((c) => c[0] === 'ResolveEdit' && c[2] === true));
+  await page.click('.transfer.edit button');
+  await waitFor(page, () => window.__calls.some((c) => c[0] === 'StopEdit'));
+  assert.deepEqual(page.errors, []);
+  await page.close();
+});
+
 test('pasting several lines asks first', async () => {
   const page = await app.open({ noFiles: true });
   await connect(page, 'web-01');

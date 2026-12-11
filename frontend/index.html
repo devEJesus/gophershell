@@ -212,10 +212,13 @@
                             <select name="fileOpen">
                                 <option value="download">Downloads it</option>
                                 <option value="editor">Opens it in the terminal editor</option>
+                                <option value="local">Opens it in a local editor</option>
                             </select>
                         </label>
-                        <label class="grow">Editor command <input name="editorCommand" spellcheck="false" placeholder="vim"></label>
+                        <label class="grow">Terminal editor <input name="editorCommand" spellcheck="false" placeholder="vim"></label>
                     </div>
+                    <label>Local editor <input name="localEditor" spellcheck="false" placeholder="System default app — or code, subl, gedit, notepad++"></label>
+                    <p class="hint">Right-click a file and choose <b>Edit locally</b> to open it on this computer. Every save is uploaded until you close the tab or press ✕ next to the file. If the file changed on the server meanwhile, Gophershell asks before overwriting it.</p>
                 </section>
 
                 <section data-section="hosts" class="hidden">
@@ -346,10 +349,23 @@
         <h2 id="snippet-edit-title">New snippet</h2>
         <label>Name <input name="name" placeholder="optional, defaults to the first line" spellcheck="false"></label>
         <label>Command <textarea name="command" rows="5" spellcheck="false" required></textarea></label>
+        <p class="muted hint">Variables: <code>{{host}}</code>, <code>{{user}}</code>, <code>{{port}}</code> and <code>{{name}}</code> come from each tab's session. <code>{{?branch}}</code> asks for a value before sending; <code>{{?branch:main}}</code> suggests one.</p>
         <label class="check"><input name="run" type="checkbox"> Press Enter after the command (run it)</label>
         <menu>
             <button type="button" data-cancel>Cancel</button>
             <button value="save" class="primary">Save</button>
+        </menu>
+    </form>
+</dialog>
+
+<dialog id="snippet-vars-dialog">
+    <form method="dialog">
+        <h2 id="snippet-vars-title">Snippet</h2>
+        <div id="snippet-vars"></div>
+        <p id="snippet-vars-preview" class="snippet-preview"></p>
+        <menu>
+            <button type="button" data-cancel>Cancel</button>
+            <button value="ok" class="primary">Send</button>
         </menu>
     </form>
 </dialog>

@@ -14,6 +14,7 @@ export const settings = {
     followTerminal: false,
     fileOpen: 'download',
     editorCommand: 'vim',
+    localEditor: '',
     ctrlVPaste: false,
     confirmMultilinePaste: true,
     checkUpdates: true,
