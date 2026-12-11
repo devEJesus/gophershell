@@ -24,6 +24,7 @@ Built with Go, [Wails](https://wails.io) and [xterm.js](https://xtermjs.org).
 - Find in scrollback, clickable links, correct emoji and CJK widths
 - Reconnect a closed tab with Enter; rename tabs by double-clicking them
 - Keepalive: a dead connection closes the tab instead of hanging it
+- Asks before pasting several lines that the shell would run as commands; optional Ctrl+V paste
 
 **Files panel**
 - Directory tree that loads folders as you open them
@@ -54,7 +55,10 @@ Download the latest build from the [Releases page](https://github.com/devEJesus/
   Needs the WebView2 runtime, which is included in Windows 10 and 11.
   The executable is not code-signed yet, so Windows SmartScreen may show *"Windows protected
   your PC"* on first start. Click **More info → Run anyway**.
-- **Linux**: `gophershell-<version>-linux-amd64.tar.gz`. Extract and run `./gophershell`.
+- **Linux**: `gophershell-<version>-linux-amd64.tar.gz`. Extract it and run `./install.sh` in the
+  extracted folder. This puts `gophershell` in `~/.local/bin` and adds it to your app launcher
+  with its icon (`./install.sh --uninstall` removes it again). You can also run `./gophershell`
+  directly without installing.
   Needs GTK 3 and WebKitGTK 4.1 (`webkit2gtk-4.1` on Arch, `libwebkit2gtk-4.1-0` on Debian/Ubuntu).
 
 To build it yourself, see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
@@ -95,6 +99,7 @@ show it as an error.
 | Keys | Action |
 |---|---|
 | Ctrl+Shift+C / Ctrl+Shift+V | Copy / paste |
+| Ctrl+V | Paste, when *Ctrl+V pastes* is on in Settings (off by default: sends ^V to the shell) |
 | Ctrl+Shift+F | Find in scrollback (Enter / Shift+Enter: next / previous, Esc: close) |
 | Ctrl+Shift+D | Duplicate tab on the same connection |
 | Ctrl+Shift+T | New local shell tab (also the `>_` button in the sidebar) |
@@ -107,9 +112,18 @@ show it as an error.
 The ⚙ button in the sidebar opens the settings, in four sections:
 
 - **Appearance**: theme (click a card to preview it; Cancel restores the old one), font and size
-- **Terminal**: cursor shape and blink, scrollback length, copy on select, renderer
+- **Terminal**: cursor shape and blink, scrollback length, copy on select, Ctrl+V paste,
+  multi-line paste check, renderer
 - **Files**: open the files panel on connect, follow the terminal folder, what double-clicking a file does, editor command
-- **About**: version, where your data is stored (with a button to open the folder), project link
+- **About**: version, where your data is stored (with a button to open the folder), update check, project link
+
+**Paste check.** When you paste several lines and the shell would run them right away, Gophershell
+shows the lines and asks first. Shells with bracketed paste (bash 5.1+, zsh, fish) and editors
+like vim do not run pasted lines, so there it pastes without asking.
+
+**Update check.** At startup Gophershell asks GitHub for the latest release. When a newer one
+exists, a small popup appears in the bottom-right corner with a button to open the release page. It sends
+nothing about you or your sessions. Turn it off under Settings, About.
 
 Changes apply to open tabs immediately.
 

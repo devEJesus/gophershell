@@ -477,3 +477,22 @@ dialog menu .left { margin-right: auto; }
 .menu-item:hover .menu-hint { color: inherit; opacity: .8; }
 .menu-arrow { color: var(--muted); }
 .menu-sep { height: 1px; margin: 4px 6px; background: var(--border); }
+
+/* Update notice, bottom right */
+.toast {
+    position: fixed;
+    right: 16px;
+    bottom: 16px;
+    z-index: 900;
+    width: 280px;
+    padding: 12px 14px;
+    background: var(--bg-2);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--accent);
+    border-radius: 6px;
+    box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
+    animation: toast-in 0.2s ease-out;
+}
+.toast p { margin: 4px 0 10px; }
+.toast-close { position: absolute; top: 6px; right: 8px; font-size: 16px; line-height: 1; }
+@keyframes toast-in { from { opacity: 0; transform: translateY(8px); } }
