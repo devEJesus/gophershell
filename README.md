@@ -4,7 +4,7 @@ A small, fast SSH client for Linux and Windows, in the spirit of MobaXterm:
 saved sessions, tabbed terminals and a files panel next to every terminal.
 Built with Go, [Wails](https://wails.io) and [xterm.js](https://xtermjs.org).
 
-![Gophershell demo: connect, the file tree follows cd, open a file in vim, upload with progress, switch themes](docs/demo.gif)
+![Gophershell demo: connect, split the tab, send a snippet to both shells, connect through a jump host with port forwards](docs/demo.gif)
 
 <sub>Demo with sample servers and data.</sub>
 
@@ -14,7 +14,9 @@ Built with Go, [Wails](https://wails.io) and [xterm.js](https://xtermjs.org).
 - Saved sessions in nested folders, with search; drag sessions between folders
 - Right-click menus on sessions, folders and files
 - Quick connect: type `user@host`, `host:port` or an `~/.ssh/config` alias and press Enter
-- Import from OpenSSH config, MobaXterm (`MobaXterm.ini`) and PuTTY (Windows registry)
+- Jump hosts (ProxyJump), also chained, and local or remote port forwards per session
+- Import from OpenSSH config (including ProxyJump and port forwards), MobaXterm (`MobaXterm.ini`) and PuTTY (Windows registry)
+- Backup and restore of sessions, folders, snippets and settings in one file
 - Password, private key, ssh-agent or automatic login (agent, default keys, then password)
 - Optional saved passwords in the OS keyring, never in plain files
 
@@ -46,8 +48,10 @@ Built with Go, [Wails](https://wails.io) and [xterm.js](https://xtermjs.org).
 
 | | |
 |---|---|
-| ![Sessions, terminal and files panel](docs/screenshots/main.png) | ![Settings and themes](docs/screenshots/settings.png) |
-| ![Import dialog](docs/screenshots/import.png) | ![Find in scrollback](docs/screenshots/search.png) |
+| ![Sessions, terminal, files panel and the update popup](docs/screenshots/main.png) | ![Split view: two shells side by side](docs/screenshots/split.png) |
+| ![Snippets palette](docs/screenshots/snippets.png) | ![Session with a jump host and port forwards](docs/screenshots/session.png) |
+| ![Settings and themes](docs/screenshots/settings.png) | ![Import dialog](docs/screenshots/import.png) |
+| ![Find in scrollback](docs/screenshots/search.png) | |
 
 ## Install
 
@@ -75,6 +79,20 @@ folder keeps its sessions and moves them up.
 **Connect.** Type an address in the search box at the top of the sidebar and press
 Enter, or click **+** to create a saved session. Double-click a saved session to
 connect. A quick-connect tab shows a ☆ button to save it as a session.
+
+**Jump hosts and port forwards.** Open *Jump host and port forwards* in the session dialog.
+Enter a jump host as `user@host:port`; separate several with commas to hop through them in
+order. A jump host that is also a saved session logs in like that session (its key, agent or
+saved password); any other uses automatic login (ssh-agent, then default keys) and is never
+prompted for. Port forwards open when the session connects and close with its last tab:
+*Local* makes a port on this computer reach a host through the server (`ssh -L`), *Remote*
+makes a port on the server reach a host from this computer (`ssh -R`). They listen on
+localhost only. The terminal shows each forward, or why one could not open.
+
+**Backup.** Settings, About has **Export backup…** and **Restore backup…**. A backup is one
+JSON file with your sessions, folders, snippets and settings. Passwords stay in the keyring and
+are not included. Restoring adds only sessions and snippets you do not have yet, and replaces
+your settings only if you tick that option.
 
 **Import.** Gophershell offers to import sessions on first start when it finds any. Use the
 ⇣ button in the sidebar to import again, or **From file…** in the dialog for a
@@ -155,8 +173,8 @@ Windows.
 | Sessions, settings, snippets, known hosts | `~/.config/gophershell/` | `%AppData%\gophershell\` |
 | Saved passwords | Secret Service (GNOME Keyring, KWallet) | Windows Credential Manager |
 
-`sessions.json` and `settings.json` are plain JSON and safe to back up or copy between
-machines. Saved passwords are stored under the service name `gophershell`, keyed by session ID.
+`sessions.json`, `snippets.json` and `settings.json` are plain JSON and safe to copy between
+machines; **Export backup…** in Settings puts them in one file. Saved passwords are stored under the service name `gophershell`, keyed by session ID.
 
 **Upgrading from goterm (v0.1).** Gophershell was called goterm before v0.2.0. On first
 start it copies your sessions, settings and known hosts from the old `goterm` folder, and
@@ -168,7 +186,8 @@ moves saved passwords to the new keyring name the first time each session connec
   work yet; use the upload buttons.
 - PuTTY `.ppk` keys are not supported. Convert them in PuTTYgen
   (Conversions → Export OpenSSH key).
-- No jump hosts (ProxyJump), port forwarding, X11, RDP or VNC yet.
+- No dynamic (SOCKS) forwarding, ProxyCommand, X11, RDP or VNC yet. Jump hosts are never
+  prompted for a password: save one for them or use a key or ssh-agent.
 - Gophershell runs inside a system webview, so it uses more memory than a native terminal
   (roughly 150–300 MB).
 
