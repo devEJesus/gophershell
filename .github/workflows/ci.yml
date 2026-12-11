@@ -39,6 +39,12 @@ jobs:
           npm ci
           npm run build
 
+      # The frontend against a mock backend in headless Chrome (preinstalled on the runner).
+      - name: UI tests
+        if: runner.os == 'Linux'
+        working-directory: frontend
+        run: npm run test:ui
+
       - name: Vet
         run: go vet ./...
 

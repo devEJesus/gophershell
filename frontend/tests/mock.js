@@ -1,0 +1,144 @@
+// A fake Wails backend with sample servers, injected before the app loads.
+// UI tests and the README screenshots run the real frontend against it in a
+// headless browser. window.__mock (set before this runs) changes its answers:
+//   noFiles: don't open the files panel on connect
+//   update: what CheckUpdate returns
+//   importScan: what ScanImports returns (shows the import dialog at startup)
+// window.__calls records backend calls that tests check.
+(() => {
+  const opts = window.__mock ?? {};
+  const calls = (window.__calls = []);
+  const listeners = new Map();
+  const emit = (name, ...data) => { for (const cb of listeners.get(name) ?? []) cb(...data); };
+  const b64 = (text) => btoa(unescape(encodeURIComponent(text)));
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  window.__emit = emit;
+
+  window.runtime = new Proxy({
+    EventsOnMultiple(name, cb) { if (!listeners.has(name)) listeners.set(name, []); listeners.get(name).push(cb); return () => {}; },
+    EventsOff(...names) { for (const n of names) listeners.delete(n); },
+    EventsEmit(name, ...data) { emit(name, ...data); },
+    ClipboardGetText: async () => window.__clipboard ?? '',
+    ClipboardSetText: async (t) => { window.__clipboard = t; return true; },
+    CanResolveFilePaths: () => false,
+  }, { get: (t, k) => t[k] ?? (() => {}) });
+
+  const base = { port: 22, forwards: [], jumpHost: '' };
+  const sessions = [
+    { ...base, id: 's1', name: 'homelab', host: '192.168.1.20', user: 'pi', authType: 'auto', folder: '' },
+    { ...base, id: 's2', name: 'web-01', host: 'web-01.acme.example', user: 'deploy', authType: 'agent', folder: 'Acme / Production' },
+    { ...base, id: 's3', name: 'web-02', host: 'web-02.acme.example', user: 'deploy', authType: 'agent', folder: 'Acme / Production' },
+    { ...base, id: 's4', name: 'db-primary', host: '10.0.2.15', user: 'deploy', authType: 'agent', folder: 'Acme / Production',
+      jumpHost: 'deploy@bastion.acme.example:22',
+      forwards: [{ type: 'local', listenPort: 5432, host: 'localhost', port: 5432 }, { type: 'remote', listenPort: 9000, host: 'localhost', port: 3000 }] },
+    { ...base, id: 's5', name: 'staging', host: 'staging.acme.example', user: 'deploy', authType: 'agent', folder: 'Acme / Staging' },
+    { ...base, id: 's6', name: 'build-box', host: 'build.home.example', port: 2222, user: 'me', authType: 'key', keyPath: '~/.ssh/id_ed25519', folder: 'Personal' },
+    { ...base, id: 's7', name: 'vpn-gateway', host: 'vpn.acme.example', user: 'admin', authType: 'password', folder: 'Acme / Production' },
+    { ...base, id: 's8', name: 'rebuilt', host: 'rebuilt.acme.example', user: 'deploy', authType: 'agent', folder: 'Personal' },
+  ];
+  const snippets = [
+    { id: 'n1', name: 'Disk usage', command: 'df -h /', run: true },
+    { id: 'n2', name: 'Restart nginx', command: 'sudo systemctl restart nginx', run: true },
+    { id: 'n3', name: 'Follow app log', command: 'tail -f ~/app/logs/app.log', run: false },
+    { id: 'n4', name: 'Who is logged in', command: 'w', run: true },
+  ];
+  const settings = {
+    theme: 'gopher-dark', cursorStyle: 'block', cursorBlink: false, renderer: 'dom',
+    fontFamily: '"JetBrains Mono", "DejaVu Sans Mono", monospace', fontSize: 14, scrollback: 3000,
+    filesOnConnect: !opts.noFiles, copyOnSelect: false, followTerminal: false, fileOpen: 'download', editorCommand: 'vim',
+    ctrlVPaste: false, confirmMultilinePaste: true, checkUpdates: true,
+  };
+  const knownHosts = [
+    { hosts: '(hashed)', keyType: 'ssh-ed25519', fingerprint: 'SHA256:q3bX0m8nLqv2F1pM0x7c2YzR2V9eWb1n4Jt8kQe3h5s', file: '/home/me/.ssh/known_hosts', line: 1, removable: false },
+    { hosts: 'web-01.acme.example', keyType: 'ssh-ed25519', fingerprint: 'SHA256:Xo1Vb8r2fQnK3m9TzL0p4sW7eYc6uJ5hG2dA8kN1qRw', file: '/home/me/.config/gophershell/known_hosts', line: 1, removable: true },
+    { hosts: '[build.home.example]:2222', keyType: 'ecdsa-sha2-nistp256', fingerprint: 'SHA256:7fHc2Lk9pQ1wZ8xV3bN6mT0rY4uE5sD2aG9jK1lP0oI', file: '/home/me/.config/gophershell/known_hosts', line: 2, removable: true },
+  ];
+
+  const conns = new Map();
+  const jumpSecrets = new Map();
+  let trustedRebuilt = false;
+  let next = 1;
+  const G = '\x1b[1;32m', B = '\x1b[1;34m', D = '\x1b[0m';
+  const prompt = (c) => `${G}${c.s.user}@${c.s.name}${D}:${B}~${D}$ `;
+  const disk = { 'web-01': ['40G', '9.4G', '29G', '25%'], 'web-02': ['40G', '17G', '21G', '45%'], 'db-primary': ['200G', '121G', '69G', '64%'] };
+  const commands = {
+    'ls -la': () => `total 32\r\ndrwxr-xr-x 6 deploy deploy 4096 Dec 10 14:02 ${B}.${D}\r\n-rw-r--r-- 1 deploy deploy  807 Dec  1 09:12 .profile\r\ndrwxr-xr-x 3 deploy deploy 4096 Dec 10 13:40 ${B}app${D}\r\ndrwxr-xr-x 2 deploy deploy 4096 Dec  9 18:21 ${B}backups${D}\r\n-rwxr-xr-x 1 deploy deploy 2318 Dec  8 11:05 ${G}deploy.sh${D}\r\ndrwxr-xr-x 2 deploy deploy 4096 Dec  9 18:21 ${B}logs${D}\r\n`,
+    'df -h /': (c) => { const d = disk[c.s.name] ?? ['32G', '11G', '20G', '35%']; return `Filesystem      Size  Used Avail Use% Mounted on\r\n/dev/sda1        ${d[0].padEnd(4)}  ${d[1].padEnd(4)}  ${d[2].padEnd(4)} ${d[3].padStart(3)} /\r\n`; },
+    'uptime': () => ' 14:32:07 up 41 days,  3:12,  1 user,  load average: 0.08, 0.11, 0.09\r\n',
+    'git log --oneline -3': () => `\x1b[33m4f2a1c9${D} Cache product images\r\n\x1b[33m91be03d${D} Fix checkout total rounding\r\n\x1b[33m0c7d5e2${D} Upgrade to Go 1.27\r\n`,
+  };
+  const banner = () => 'Welcome to Ubuntu 24.04.1 LTS (GNU/Linux 6.8.0-49-generic x86_64)\r\n\r\n  System load:  0.08               Processes:             131\r\n  Usage of /:   23.4% of 77.35GB   Users logged in:       0\r\n  Memory usage: 18%                IPv4 address for eth0: 203.0.113.10\r\n\r\nLast login: Thu Dec 10 09:41:22 2026 from 198.51.100.7\r\n';
+  const out = (id, text) => emit(`term:data:${id}`, b64(text));
+  const files = {
+    '/home/deploy': [['app', 0, true], ['backups', 0, true], ['logs', 0, true], ['.profile', 807], ['deploy.sh', 2318]],
+    '/home/deploy/app': [['releases', 0, true], ['shared', 0, true], ['current', 0, true], ['.env', 512], ['config.yml', 1843]],
+    '/home/deploy/app/releases': [['2026-12-09', 0, true], ['2026-12-10', 0, true]],
+    '/home/deploy/logs': [['access.log', 48234112], ['app.log', 1288421], ['error.log', 20480]],
+  };
+
+  // The second factor of vpn-gateway, asked like a keyboard-interactive server does.
+  const askCode = (s) => new Promise((resolve, reject) => {
+    window.__answerAuth = (id, answers, ok) => (ok && answers[0] === '123456' ? resolve() : reject('login cancelled'));
+    emit('auth:prompt', { id: 'a1', host: `${s.user}@${s.host}:${s.port}`, user: s.user, instruction: 'Enter the code from your authenticator app.', questions: ['Verification code: '], echos: [false] });
+  });
+
+  const App = {
+    ListSessions: async () => sessions.map((s) => ({ ...s })),
+    ListFolders: async () => ['Acme / Production', 'Acme / Staging', 'Personal'],
+    GetSettings: async () => ({ ...settings }),
+    DefaultSettings: async () => ({ ...settings }),
+    SaveSettings: async (s) => Object.assign(settings, s),
+    SaveSession: async (s) => { calls.push(['SaveSession', s]); return s; },
+    ScanImports: async () => opts.importScan ?? { candidates: [], sources: [] },
+    Version: async () => 'v0.8.0',
+    ConfigFolder: async () => '/home/me/.config/gophershell',
+    CheckUpdate: async () => opts.update ?? { available: false },
+    ListSnippets: async () => snippets.map((s) => ({ ...s })),
+    ListKnownHosts: async () => knownHosts.map((h) => ({ ...h })),
+    RemoveKnownHost: async (line, fp) => { calls.push(['RemoveKnownHost', line, fp]); knownHosts.splice(knownHosts.findIndex((h) => h.removable && h.line === line), 1); },
+    TrustChangedHostKey: async (host) => { calls.push(['TrustChangedHostKey', host]); trustedRebuilt = true; },
+    SetJumpSecret: async (hop, secret) => { calls.push(['SetJumpSecret', hop, secret]); jumpSecrets.set(hop, secret); },
+    AnswerAuthPrompt: async (id, answers, ok) => { calls.push(['AnswerAuthPrompt', id, answers, ok]); window.__answerAuth?.(id, answers, ok); },
+    TakeNotices: async (id) => conns.get(id)?.notices ?? [],
+    Connect: async (s, secret) => {
+      calls.push(['Connect', s.name, secret]);
+      await sleep(150);
+      if (s.jumpHost && !jumpSecrets.has(s.jumpHost)) throw `jump host password required: ${s.jumpHost}`;
+      if (s.name === 'rebuilt' && !trustedRebuilt) throw `HOST KEY CHANGED for ${s.host}:22 (was SHA256:oldOldOldOldOldOldOldOldOldOldOldOldOldOldOl, now SHA256:newNewNewNewNewNewNewNewNewNewNewNewNewNewNe). Possible man-in-the-middle attack; connection refused`;
+      if (s.authType === 'password' && !secret) throw 'password required';
+      if (s.name === 'vpn-gateway') await askCode(s);
+      const id = `c${next++}`;
+      const notices = (s.forwards ?? []).map((f) => (f.type === 'local'
+        ? `Forwarding localhost:${f.listenPort} to ${f.host}:${f.port} through the server`
+        : f.type === 'remote'
+          ? `Forwarding port ${f.listenPort} on the server to ${f.host}:${f.port} on this computer`
+          : `Started a SOCKS proxy on localhost:${f.listenPort} through the server`));
+      conns.set(id, { s, line: '', notices });
+      return id;
+    },
+    Duplicate: async (id) => { const nid = `c${next++}`; conns.set(nid, { s: conns.get(id).s, line: '', dup: true }); return nid; },
+    StartShell: async (id) => { const c = conns.get(id); setTimeout(() => out(id, (c.dup ? '' : banner()) + prompt(c)), 60); },
+    StartLocalShell: async (id) => { conns.set(id, { s: { user: 'me', name: 'laptop' }, line: '' }); setTimeout(() => out(id, prompt(conns.get(id))), 60); },
+    // A tiny shell: echoes typing and answers the commands above.
+    Write: async (id, data) => {
+      const c = conns.get(id);
+      calls.push(['Write', id, data]);
+      for (const ch of data) {
+        if (ch === '\r') {
+          const cmd = c.line.trim();
+          c.line = '';
+          const run = commands[cmd];
+          out(id, '\r\n' + (run ? run(c) : cmd ? `${cmd.split(' ')[0]}: done\r\n` : '') + prompt(c));
+        } else if (ch === '\x7f') {
+          if (c.line) { c.line = c.line.slice(0, -1); out(id, '\b \b'); }
+        } else if (ch >= ' ') {
+          c.line += ch;
+          out(id, ch);
+        }
+      }
+    },
+    SftpHome: async () => '/home/deploy',
+    SftpList: async (id, dir) => (files[dir] ?? []).map(([name, size, isDir]) => ({ name, size, isDir: Boolean(isDir), mode: isDir ? 'drwxr-xr-x' : '-rw-r--r--', modTime: 1765400000 })),
+  };
+  window.go = { main: { App: new Proxy(App, { get: (t, k) => t[k] ?? (async () => null) }) } };
+})();
