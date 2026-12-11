@@ -22,6 +22,11 @@ type Session struct {
 	Folder   string `json:"folder"` // sidebar group; "" = top level
 	// SavePassword keeps the password or key passphrase in the OS keyring.
 	SavePassword bool `json:"savePassword"`
+	// JumpHost is an OpenSSH ProxyJump list: "[user@]host[:port]", several hops
+	// separated by commas, connected in order. Empty means a direct connection.
+	JumpHost string `json:"jumpHost"`
+	// Forwards are port forwards opened with the connection.
+	Forwards []Forward `json:"forwards"`
 }
 
 type sessionStore struct {
@@ -90,6 +95,15 @@ func (a *App) SaveSession(s Session) (Session, error) {
 	if s.Name == "" {
 		s.Name = s.User + "@" + s.Host
 	}
+	s.JumpHost = strings.TrimSpace(s.JumpHost)
+	if _, err := parseJumpHosts(s.JumpHost, s.User); err != nil {
+		return s, err
+	}
+	forwards, err := cleanForwards(s.Forwards)
+	if err != nil {
+		return s, err
+	}
+	s.Forwards = forwards
 	switch s.AuthType {
 	case "password", "agent", "auto":
 	case "key":

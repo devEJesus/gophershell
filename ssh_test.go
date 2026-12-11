@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"errors"
+	"io"
 	"net"
 	"os"
 	"path/filepath"
@@ -23,6 +24,16 @@ const (
 	testUser     = "tester"
 	testPassword = "secret"
 )
+
+// testClientKey is a key every test server accepts for testUser, for tests
+// that log in without a password (such as jump hosts).
+var testClientKey = func() ed25519.PrivateKey {
+	_, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		panic(err)
+	}
+	return priv
+}()
 
 // testServer is an in-process SSH server: the shell echoes input and exits on
 // "exit", and the sftp subsystem serves an in-memory filesystem.
@@ -51,6 +62,13 @@ func startTestServer(t *testing.T, ignoreKeepalive bool) *testServer {
 				return nil, nil
 			}
 			return nil, errors.New("access denied")
+		},
+		PublicKeyCallback: func(c ssh.ConnMetadata, key ssh.PublicKey) (*ssh.Permissions, error) {
+			want, _ := ssh.NewPublicKey(testClientKey.Public())
+			if c.User() == testUser && bytes.Equal(key.Marshal(), want.Marshal()) {
+				return nil, nil
+			}
+			return nil, errors.New("unknown key")
 		},
 	}
 	cfg.AddHostKey(signer)
@@ -90,10 +108,18 @@ func (srv *testServer) serveConn(nc net.Conn, cfg *ssh.ServerConfig) {
 			if srv.ignoreKeepalive {
 				continue
 			}
+			if req.Type == "tcpip-forward" {
+				srv.remoteForward(sc, req)
+				continue
+			}
 			req.Reply(false, nil)
 		}
 	}()
 	for nch := range chans {
+		if nch.ChannelType() == "direct-tcpip" {
+			go directTCPIP(nch)
+			continue
+		}
 		if nch.ChannelType() != "session" {
 			nch.Reject(ssh.UnknownChannelType, "only sessions")
 			continue
@@ -104,6 +130,90 @@ func (srv *testServer) serveConn(nc net.Conn, cfg *ssh.ServerConfig) {
 		}
 		go handleSession(ch, chReqs)
 	}
+}
+
+// directTCPIP serves ssh -L and jump host connections: dial the requested
+// address and join it to the channel.
+func directTCPIP(nch ssh.NewChannel) {
+	var req struct {
+		Host     string
+		Port     uint32
+		OrigHost string
+		OrigPort uint32
+	}
+	if err := ssh.Unmarshal(nch.ExtraData(), &req); err != nil {
+		nch.Reject(ssh.ConnectionFailed, "bad request")
+		return
+	}
+	out, err := net.Dial("tcp", net.JoinHostPort(req.Host, strconv.Itoa(int(req.Port))))
+	if err != nil {
+		nch.Reject(ssh.ConnectionFailed, err.Error())
+		return
+	}
+	ch, chReqs, err := nch.Accept()
+	if err != nil {
+		out.Close()
+		return
+	}
+	go ssh.DiscardRequests(chReqs)
+	go func() {
+		io.Copy(ch, out)
+		ch.CloseWrite()
+	}()
+	io.Copy(out, ch)
+	out.Close()
+}
+
+// remoteForward serves ssh -R: listen on the requested port and open a
+// forwarded-tcpip channel back to the client for each connection.
+func (srv *testServer) remoteForward(sc *ssh.ServerConn, req *ssh.Request) {
+	var fwd struct {
+		Addr string
+		Port uint32
+	}
+	if err := ssh.Unmarshal(req.Payload, &fwd); err != nil {
+		req.Reply(false, nil)
+		return
+	}
+	ln, err := net.Listen("tcp", net.JoinHostPort(fwd.Addr, strconv.Itoa(int(fwd.Port))))
+	if err != nil {
+		req.Reply(false, nil)
+		return
+	}
+	port := uint32(ln.Addr().(*net.TCPAddr).Port)
+	req.Reply(true, ssh.Marshal(struct{ Port uint32 }{port}))
+	go func() {
+		sc.Wait()
+		ln.Close()
+	}()
+	go func() {
+		for {
+			in, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go func() {
+				payload := ssh.Marshal(struct {
+					Addr     string
+					Port     uint32
+					OrigAddr string
+					OrigPort uint32
+				}{fwd.Addr, port, "127.0.0.1", 1})
+				ch, reqs, err := sc.OpenChannel("forwarded-tcpip", payload)
+				if err != nil {
+					in.Close()
+					return
+				}
+				go ssh.DiscardRequests(reqs)
+				go func() {
+					io.Copy(ch, in)
+					ch.CloseWrite()
+				}()
+				io.Copy(in, ch)
+				in.Close()
+			}()
+		}
+	}()
 }
 
 func handleSession(ch ssh.Channel, reqs <-chan *ssh.Request) {

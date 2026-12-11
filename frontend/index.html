@@ -61,6 +61,18 @@
         </label>
         <label class="key-only">Key file <input name="keyPath" placeholder="~/.ssh/id_ed25519"></label>
         <label class="check secret-only"><input name="savePassword" type="checkbox"> Remember password / passphrase in the system keyring</label>
+        <details id="session-advanced">
+            <summary>Jump host and port forwards</summary>
+            <label>Jump host <input name="jumpHost" list="jump-list" spellcheck="false" placeholder="user@bastion:22 — several separated by commas"></label>
+            <datalist id="jump-list"></datalist>
+            <p class="muted hint">A jump host that is also a saved session logs in like that session. Others use automatic login (ssh-agent, default keys).</p>
+            <div class="forwards-head">
+                <span>Port forwards</span>
+                <button type="button" id="add-forward">+ Add</button>
+            </div>
+            <div id="forward-list"></div>
+            <p class="muted hint">Local: a port on this computer reaches the target through the server (ssh -L). Remote: a port on the server reaches the target from this computer (ssh -R). Ports open on localhost only.</p>
+        </details>
         <menu>
             <button type="button" data-cancel>Cancel</button>
             <button value="save" class="primary">Save</button>
@@ -154,12 +166,19 @@
                     <h3 id="settings-version">Gophershell</h3>
                     <p class="muted">A small SSH client for Linux and Windows, built with Go, Wails and xterm.js.</p>
                     <h3>Your data</h3>
-                    <p class="muted">Sessions, settings and known hosts are stored in:</p>
+                    <p class="muted">Sessions, snippets, settings and known hosts are stored in:</p>
                     <div class="row">
                         <code id="settings-config-folder" class="grow"></code>
                         <button type="button" id="settings-open-folder">Open folder</button>
                     </div>
                     <p class="muted">Saved passwords are kept in the system keyring, never in these files.</p>
+                    <h3>Backup</h3>
+                    <p class="muted">Save sessions, folders, snippets and settings to one file, and restore them here or on another computer. Passwords are not included.</p>
+                    <div class="row">
+                        <button type="button" id="backup-export">Export backup…</button>
+                        <button type="button" id="backup-restore">Restore backup…</button>
+                    </div>
+                    <p id="backup-status" class="muted"></p>
                     <h3>Updates</h3>
                     <label class="check"><input name="checkUpdates" type="checkbox"> Check for a new version at startup</label>
                     <h3>Project</h3>
@@ -212,6 +231,19 @@
         <menu>
             <button type="button" data-cancel>Cancel</button>
             <button value="save" class="primary">Save</button>
+        </menu>
+    </form>
+</dialog>
+
+<dialog id="restore-dialog">
+    <form method="dialog">
+        <h2>Restore backup?</h2>
+        <p id="restore-summary"></p>
+        <label class="check"><input id="restore-settings" type="checkbox"> Also replace my settings with the backup's</label>
+        <p class="muted">Sessions and snippets you already have are kept; only new ones are added. Saved passwords must be entered again.</p>
+        <menu>
+            <button type="button" data-cancel>Cancel</button>
+            <button value="ok" class="primary">Restore</button>
         </menu>
     </form>
 </dialog>

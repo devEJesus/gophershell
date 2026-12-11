@@ -26,6 +26,8 @@ export function Disconnect(arg1:string):Promise<void>;
 
 export function Duplicate(arg1:string):Promise<string>;
 
+export function ExportBackup():Promise<string>;
+
 export function ForgetSecret(arg1:string):Promise<void>;
 
 export function GetSettings():Promise<main.Settings>;
@@ -42,6 +44,8 @@ export function ListSessions():Promise<Array<main.Session>>;
 
 export function ListSnippets():Promise<Array<main.Snippet>>;
 
+export function OpenBackup():Promise<main.Backup>;
+
 export function OpenConfigFolder():Promise<void>;
 
 export function OpenURL(arg1:string):Promise<void>;
@@ -55,6 +59,8 @@ export function RenameFolder(arg1:string,arg2:string):Promise<string>;
 export function Resize(arg1:string,arg2:number,arg3:number):Promise<void>;
 
 export function RestartApp():Promise<void>;
+
+export function RestoreBackup(arg1:main.Backup,arg2:boolean):Promise<main.RestoreResult>;
 
 export function SaveSession(arg1:main.Session):Promise<main.Session>;
 
@@ -83,6 +89,8 @@ export function StartLocalShell(arg1:string,arg2:number,arg3:number):Promise<voi
 export function StartShell(arg1:string,arg2:number,arg3:number):Promise<void>;
 
 export function StartUpload(arg1:string,arg2:string,arg3:boolean):Promise<string>;
+
+export function TakeNotices(arg1:string):Promise<Array<string>>;
 
 export function UploadChunk(arg1:string,arg2:string,arg3:number,arg4:string):Promise<void>;
 

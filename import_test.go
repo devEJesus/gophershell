@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -22,6 +23,18 @@ Host bastion-*.example.com
 Host plain
     Port 2222
     ProxyJump bastion
+
+Host bastion
+    HostName 10.0.0.1
+    User jump
+
+Host db
+    ProxyJump admin@gw.example.com:2200,bastion
+    LocalForward 5432 db.internal:5432
+    LocalForward 127.0.0.1:8080 localhost:80
+    RemoteForward 9000 localhost:3000
+    LocalForward /tmp/sock /run/sock
+    DynamicForward 1080
 `))
 	if err != nil {
 		t.Fatal(err)
@@ -29,7 +42,7 @@ Host plain
 
 	vps := candidateFor(cfg, "vps", "me", false)
 	want := Session{Name: "vps", Host: "49.13.235.178", Port: 22, User: "devejesus", AuthType: "key", KeyPath: "~/.ssh/id_ed25519"}
-	if vps.Session != want {
+	if !reflect.DeepEqual(vps.Session, want) {
 		t.Errorf("vps = %+v, want %+v", vps.Session, want)
 	}
 
@@ -37,8 +50,24 @@ Host plain
 	if plain.Session.Host != "plain" || plain.Session.Port != 2222 || plain.Session.User != "me" || plain.Session.AuthType != "password" {
 		t.Errorf("plain = %+v", plain.Session)
 	}
-	if plain.Note != "ignored: ProxyJump" {
-		t.Errorf("plain note = %q", plain.Note)
+	if plain.Session.JumpHost != "jump@10.0.0.1:22" || plain.Note != "" {
+		t.Errorf("plain jump = %q, note = %q", plain.Session.JumpHost, plain.Note)
+	}
+
+	db := candidateFor(cfg, "db", "me", false)
+	if db.Session.JumpHost != "admin@gw.example.com:2200,jump@10.0.0.1:22" {
+		t.Errorf("db jump = %q", db.Session.JumpHost)
+	}
+	wantForwards := []Forward{
+		{Type: "local", ListenPort: 5432, Host: "db.internal", Port: 5432},
+		{Type: "local", ListenPort: 8080, Host: "localhost", Port: 80},
+		{Type: "remote", ListenPort: 9000, Host: "localhost", Port: 3000},
+	}
+	if !reflect.DeepEqual(db.Session.Forwards, wantForwards) {
+		t.Errorf("db forwards = %+v", db.Session.Forwards)
+	}
+	if db.Note != "ignored: LocalForward /tmp/sock /run/sock, DynamicForward" {
+		t.Errorf("db note = %q", db.Note)
 	}
 
 	withAgent := candidateFor(cfg, "plain", "me", true)
@@ -78,13 +107,13 @@ func TestParseMobaXterm(t *testing.T) {
 	}
 
 	want := Session{Name: "vps", Host: "49.13.235.178", Port: 22, User: "devejesus", AuthType: "key", KeyPath: "/home/me/.ssh/id_ed25519"}
-	if cands[0].Session != want || cands[0].Source != "MobaXterm" {
+	if !reflect.DeepEqual(cands[0].Session, want) || cands[0].Source != "MobaXterm" {
 		t.Errorf("vps = %+v", cands[0])
 	}
 
 	db := cands[1]
 	want = Session{Name: "db", Folder: "Clients / Acme", Host: "db.acme.local", Port: 2222, User: "me", AuthType: "password"}
-	if db.Session != want {
+	if !reflect.DeepEqual(db.Session, want) {
 		t.Errorf("db = %+v", db.Session)
 	}
 	if !strings.Contains(db.Note, "no user") || !strings.Contains(db.Note, "acme.ppk") {
@@ -97,7 +126,7 @@ func TestPuttyCandidate(t *testing.T) {
 
 	c, ok := puttyCandidate("My%20Server", puttyValues{HostName: "admin@10.0.0.5", Protocol: "ssh", PortNumber: 2222, PublicKeyFile: `C:\keys\id_ed25519`}, env)
 	want := Session{Name: "My Server", Host: "10.0.0.5", Port: 2222, User: "admin", AuthType: "key", KeyPath: `C:\keys\id_ed25519`}
-	if !ok || c.Session != want || c.Source != "PuTTY" {
+	if !ok || !reflect.DeepEqual(c.Session, want) || c.Source != "PuTTY" {
 		t.Errorf("got %+v ok=%v", c, ok)
 	}
 

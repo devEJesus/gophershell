@@ -1,0 +1,217 @@
+package main
+
+import (
+	"bufio"
+	"bytes"
+	"encoding/base64"
+	"encoding/pem"
+	"net"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"golang.org/x/crypto/ssh"
+	"golang.org/x/crypto/ssh/knownhosts"
+)
+
+func TestParseJumpHosts(t *testing.T) {
+	hops, err := parseJumpHosts("admin@gw:2200, bastion,[::1]:2222", "me")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []Session{
+		{User: "admin", Host: "gw", Port: 2200},
+		{User: "me", Host: "bastion", Port: 22},
+		{User: "me", Host: "::1", Port: 2222},
+	}
+	if !reflect.DeepEqual(hops, want) {
+		t.Errorf("hops = %+v", hops)
+	}
+	for _, bad := range []string{"a,,b", "gw:99999", "user@", "two words"} {
+		if _, err := parseJumpHosts(bad, "me"); err == nil {
+			t.Errorf("%q: no error", bad)
+		}
+	}
+	if hops, err := parseJumpHosts("  ", "me"); err != nil || hops != nil {
+		t.Errorf("empty: %v, %v", hops, err)
+	}
+}
+
+func TestCleanForwards(t *testing.T) {
+	got, err := cleanForwards([]Forward{{Type: "x", ListenPort: 8080, Port: 80}})
+	if err != nil || !reflect.DeepEqual(got, []Forward{{Type: "local", ListenPort: 8080, Host: "localhost", Port: 80}}) {
+		t.Errorf("got %+v, %v", got, err)
+	}
+	if _, err := cleanForwards([]Forward{{ListenPort: 0, Port: 80}}); err == nil {
+		t.Error("port 0 accepted")
+	}
+}
+
+// startEchoServer answers each line with "echo: <line>".
+func startEchoServer(t *testing.T) int {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { ln.Close() })
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go func() {
+				defer c.Close()
+				sc := bufio.NewScanner(c)
+				for sc.Scan() {
+					c.Write([]byte("echo: " + sc.Text() + "\n"))
+				}
+			}()
+		}
+	}()
+	return ln.Addr().(*net.TCPAddr).Port
+}
+
+// freePort returns a port that was free a moment ago.
+func freePort(t *testing.T) int {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	return ln.Addr().(*net.TCPAddr).Port
+}
+
+func roundTrip(t *testing.T, port int, line string) string {
+	t.Helper()
+	var c net.Conn
+	var err error
+	for i := 0; i < 50; i++ { // a remote forward's listener may need a moment
+		if c, err = net.Dial("tcp", "127.0.0.1:"+strconv.Itoa(port)); err == nil {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	c.SetDeadline(time.Now().Add(5 * time.Second))
+	c.Write([]byte(line + "\n"))
+	reply, err := bufio.NewReader(c).ReadString('\n')
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.TrimSpace(reply)
+}
+
+func TestPortForwards(t *testing.T) {
+	srv := startTestServer(t, false)
+	a, _ := newTestApp(t)
+	trustHost(t, a, srv, srv.signer.PublicKey())
+	echo := startEchoServer(t)
+	localPort, remotePort := freePort(t), freePort(t)
+
+	busy, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer busy.Close()
+	busyPort := busy.Addr().(*net.TCPAddr).Port
+
+	s := srv.session()
+	s.Forwards = []Forward{
+		{Type: "local", ListenPort: localPort, Host: "127.0.0.1", Port: echo},
+		{Type: "remote", ListenPort: remotePort, Host: "127.0.0.1", Port: echo},
+		{Type: "local", ListenPort: busyPort, Host: "127.0.0.1", Port: echo},
+	}
+	id, err := a.Connect(s, testPassword)
+	if err != nil {
+		t.Fatal(err)
+	}
+	notices := a.TakeNotices(id)
+	if len(notices) != 3 || !strings.HasPrefix(notices[0], "Forwarding") || !strings.HasPrefix(notices[1], "Forwarding") || !strings.HasPrefix(notices[2], "! Could not forward") {
+		t.Fatalf("notices = %q", notices)
+	}
+	if a.TakeNotices(id) != nil {
+		t.Error("notices returned twice")
+	}
+
+	if got := roundTrip(t, localPort, "local"); got != "echo: local" {
+		t.Errorf("local forward: %q", got)
+	}
+	if got := roundTrip(t, remotePort, "remote"); got != "echo: remote" {
+		t.Errorf("remote forward: %q", got)
+	}
+
+	// Closing the last tab on the connection closes its forwards.
+	a.Disconnect(id)
+	time.Sleep(50 * time.Millisecond)
+	if c, err := net.Dial("tcp", "127.0.0.1:"+strconv.Itoa(localPort)); err == nil {
+		c.Close()
+		t.Error("local forward still listening after disconnect")
+	}
+}
+
+func TestJumpHost(t *testing.T) {
+	t.Setenv("HOME", t.TempDir()) // no default keys for automatic login
+	t.Setenv("USERPROFILE", os.Getenv("HOME"))
+	t.Setenv("SSH_AUTH_SOCK", "")
+	jump := startTestServer(t, false)
+	target := startTestServer(t, false)
+	a, events := newTestApp(t)
+	lines := knownhosts.Line([]string{knownhosts.Normalize(jump.addr)}, jump.signer.PublicKey()) + "\n" +
+		knownhosts.Line([]string{knownhosts.Normalize(target.addr)}, target.signer.PublicKey()) + "\n"
+	if err := os.WriteFile(a.knownHostsPath, []byte(lines), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s := target.session()
+	s.JumpHost = testUser + "@" + jump.addr
+
+	// An unsaved hop uses automatic login, which has nothing to offer here. The
+	// error must name the jump host and not look like the target needs a password.
+	_, err := a.Connect(s, testPassword)
+	if err == nil || !strings.Contains(err.Error(), "jump host") || strings.Contains(err.Error(), "password required") {
+		t.Fatalf("jump without login details: err = %v", err)
+	}
+
+	// A saved session with the hop's address lends its login: here a key file.
+	block, err := ssh.MarshalPrivateKey(testClientKey, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	keyPath := filepath.Join(t.TempDir(), "id_ed25519")
+	if err := os.WriteFile(keyPath, pem.EncodeToMemory(block), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	hop := jump.session()
+	hop.AuthType, hop.KeyPath = "key", keyPath
+	if _, err := a.SaveSession(hop); err != nil {
+		t.Fatal(err)
+	}
+
+	id, err := a.Connect(s, testPassword)
+	if err != nil {
+		t.Fatalf("connect through jump host: %v", err)
+	}
+	if err := a.StartShell(id, 80, 24); err != nil {
+		t.Fatal(err)
+	}
+	a.Write(id, "through the jump\r")
+	var output []byte
+	waitEvent(t, events, func(e event) bool {
+		if e.name != "term:data:"+id {
+			return false
+		}
+		chunk, _ := base64.StdEncoding.DecodeString(e.data[0].(string))
+		output = append(output, chunk...)
+		return bytes.Contains(output, []byte("through the jump"))
+	})
+	a.Disconnect(id)
+}

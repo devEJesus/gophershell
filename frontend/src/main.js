@@ -9,7 +9,7 @@ import { SearchAddon } from '@xterm/addon-search';
 import { WebLinksAddon } from '@xterm/addon-web-links';
 import {
     ListSessions, SaveSession, DeleteSession,
-    ScanImports, ImportFile, ImportSessions, ListFolders, CreateFolder, RenameFolder, DeleteFolder, SftpRename, Duplicate, RememberSecret, ParseQuickConnect, Version, StartLocalShell, ConfigFolder, OpenConfigFolder, OpenURL, GetSettings, SaveSettings, DefaultSettings, CheckUpdate, InstallUpdate, RestartApp, ListSnippets, SaveSnippet, DeleteSnippet,
+    ScanImports, ImportFile, ImportSessions, ListFolders, CreateFolder, RenameFolder, DeleteFolder, SftpRename, Duplicate, RememberSecret, ParseQuickConnect, Version, StartLocalShell, ConfigFolder, OpenConfigFolder, OpenURL, GetSettings, SaveSettings, DefaultSettings, CheckUpdate, InstallUpdate, TakeNotices, ExportBackup, OpenBackup, RestoreBackup, RestartApp, ListSnippets, SaveSnippet, DeleteSnippet,
     Connect, StartShell, Write, Resize, Disconnect, ConfirmHostKey,
     SftpHome, SftpList, SftpMkdir, SftpRemove, StartDownload, StartUpload, UploadPaths, CancelTransfer, UploadChunk, SftpMkdirAll,
 } from '../wailsjs/go/main/App';
@@ -461,6 +461,43 @@ $('#session-search').addEventListener('keydown', async (e) => {
 
 // Edits `session`, or creates a new one when it has no id (optionally prefilled).
 // Returns the saved session, or null.
+// One editable port forward row in the session dialog.
+function forwardRow(f = { type: 'local', listenPort: '', host: 'localhost', port: '' }) {
+    const row = el('div', { class: 'forward-row' },
+        el('select', { class: 'fwd-type', title: 'Direction' },
+            el('option', { value: 'local' }, 'Local'),
+            el('option', { value: 'remote' }, 'Remote'),
+        ),
+        el('input', { class: 'fwd-port fwd-listen', type: 'number', min: '1', max: '65535', placeholder: 'port', title: 'Port to listen on' }),
+        el('span', {}, '→'),
+        el('input', { class: 'fwd-host', placeholder: 'target host', spellcheck: 'false', title: 'Target host' }),
+        el('input', { class: 'fwd-port fwd-target', type: 'number', min: '1', max: '65535', placeholder: 'port', title: 'Target port' }),
+        el('button', { type: 'button', class: 'icon', title: 'Remove', onclick: () => row.remove() }, '✕'),
+    );
+    row.querySelector('.fwd-type').value = f.type;
+    row.querySelector('.fwd-listen').value = f.listenPort || '';
+    row.querySelector('.fwd-host').value = f.host;
+    row.querySelector('.fwd-target').value = f.port || '';
+    return row;
+}
+
+$('#add-forward').addEventListener('click', () => {
+    const row = forwardRow();
+    $('#forward-list').append(row);
+    row.querySelector('.fwd-listen').focus();
+});
+
+// Rows left completely empty are dropped; half-filled ones go to SaveSession,
+// which reports what is wrong.
+function collectForwards() {
+    return [...document.querySelectorAll('#forward-list .forward-row')].map((row) => ({
+        type: row.querySelector('.fwd-type').value,
+        listenPort: Number(row.querySelector('.fwd-listen').value) || 0,
+        host: row.querySelector('.fwd-host').value.trim(),
+        port: Number(row.querySelector('.fwd-target').value) || 0,
+    })).filter((f) => f.listenPort || f.port);
+}
+
 async function editSession(session) {
     const dlg = $('#session-dialog');
     const form = dlg.querySelector('form');
@@ -469,15 +506,29 @@ async function editSession(session) {
             form.reset();
             $('#session-dialog-title').textContent = session?.id ? 'Edit session' : 'New session';
             if (session) {
-                for (const key of ['name', 'folder', 'host', 'user', 'port', 'authType', 'keyPath']) {
+                for (const key of ['name', 'folder', 'host', 'user', 'port', 'authType', 'keyPath', 'jumpHost']) {
                     form.elements[key].value = session[key] ?? '';
                 }
                 form.elements.savePassword.checked = Boolean(session.savePassword);
             }
+            const forwards = session?.forwards ?? [];
+            $('#forward-list').replaceChildren(...forwards.map((f) => forwardRow(f)));
+            $('#session-advanced').open = Boolean(session?.jumpHost || forwards.length);
+            $('#jump-list').replaceChildren(...allSessions
+                .filter((s) => s.id !== session?.id)
+                .map((s) => el('option', { value: `${s.user}@${s.host}:${s.port}` }, s.name)));
             syncKeyField();
         },
         collect: () => ({
-            ...Object.fromEntries(new FormData(form)),
+            name: form.elements.name.value,
+            folder: form.elements.folder.value,
+            host: form.elements.host.value,
+            user: form.elements.user.value,
+            port: form.elements.port.value,
+            authType: form.elements.authType.value,
+            keyPath: form.elements.keyPath.value,
+            jumpHost: form.elements.jumpHost.value,
+            forwards: collectForwards(),
             savePassword: form.elements.savePassword.checked && form.elements.authType.value !== 'agent',
         }),
     });
@@ -700,6 +751,50 @@ function showSettingsSection(name) {
 }
 
 $('#settings-open-folder').addEventListener('click', () => OpenConfigFolder());
+
+$('#backup-export').addEventListener('click', async () => {
+    const status = $('#backup-status');
+    try {
+        const path = await ExportBackup();
+        if (path) status.textContent = `Saved to ${path}`;
+    } catch (err) {
+        status.textContent = `Could not save the backup: ${errText(err)}`;
+    }
+});
+
+// Restoring needs its own dialog, and dialogs open one at a time, so the
+// settings dialog closes first (unsaved changes there are dropped, like Cancel).
+$('#backup-restore').addEventListener('click', async () => {
+    let backup;
+    try {
+        backup = await OpenBackup();
+    } catch (err) {
+        $('#backup-status').textContent = errText(err);
+        return;
+    }
+    if (!backup?.format) return;
+    $('#settings-dialog').close('cancel');
+    const count = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+    const { action } = await showDialog($('#restore-dialog'), {
+        setup: () => {
+            const made = backup.created ? ` from ${new Date(backup.created).toLocaleString()}` : '';
+            $('#restore-summary').textContent = `Backup${made}: ${count(backup.sessions?.length ?? 0, 'session')}, ` +
+                `${count(backup.snippets?.length ?? 0, 'snippet')}, ${count(backup.folders?.length ?? 0, 'folder')}.`;
+            $('#restore-settings').checked = false;
+        },
+    });
+    if (action !== 'ok') return;
+    try {
+        const withSettings = $('#restore-settings').checked;
+        const res = await RestoreBackup(backup, withSettings);
+        if (withSettings) await loadSettings().then(applySettings);
+        await refreshSessions();
+        const skipped = res.skipped ? ` ${count(res.skipped, 'session')} you already had ${res.skipped === 1 ? 'was' : 'were'} skipped.` : '';
+        await alertBox('Backup restored', `Added ${count(res.sessions, 'session')}, ${count(res.snippets, 'snippet')} and ${count(res.folders, 'folder')}.${skipped}`);
+    } catch (err) {
+        await alertBox('Could not restore the backup', errText(err));
+    }
+});
 $('#settings-github').addEventListener('click', (e) => {
     e.preventDefault();
     OpenURL('https://github.com/devEJesus/gophershell');
@@ -724,6 +819,7 @@ async function openSettings() {
             showSettingsSection('appearance');
             $('#settings-version').textContent = `Gophershell ${await Version()}`;
             $('#settings-config-folder').textContent = await ConfigFolder();
+            $('#backup-status').textContent = '';
         },
         collect: () => ({
             theme: form.elements.theme.value,
@@ -1274,7 +1370,8 @@ async function connectTab(tab, duplicateOf = null) {
     const s = tab.session;
     if (s.local) return startLocalTab(tab);
     setState(tab, 'connecting');
-    tab.term.writeln(`\x1b[90m${duplicateOf ? 'Opening a new shell on' : 'Connecting to'} ${s.user}@${s.host}:${s.port}...\x1b[0m`);
+    const via = s.jumpHost && !duplicateOf ? ` via ${s.jumpHost}` : '';
+    tab.term.writeln(`\x1b[90m${duplicateOf ? 'Opening a new shell on' : 'Connecting to'} ${s.user}@${s.host}:${s.port}${via}...\x1b[0m`);
 
     let id;
     try {
@@ -1292,6 +1389,11 @@ async function connectTab(tab, duplicateOf = null) {
         return;
     }
 
+    if (!duplicateOf) {
+        for (const line of (await TakeNotices(id).catch(() => null)) ?? []) {
+            tab.term.writeln(line.startsWith('!') ? `\x1b[33m${line.slice(2)}\x1b[0m` : `\x1b[90m${line}\x1b[0m`);
+        }
+    }
     tab.connId = id;
     tab.cwd = null;
     tab.followInjected = false;

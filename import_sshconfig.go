@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"net"
 	"os"
 	"path/filepath"
 	goruntime "runtime"
@@ -88,7 +89,20 @@ func candidateFor(cfg *ssh_config.Config, alias, defaultUser string, hasAgent bo
 	}
 
 	var unsupported []string
-	for _, key := range []string{"ProxyJump", "ProxyCommand", "LocalForward", "RemoteForward", "DynamicForward"} {
+	if jump := get("ProxyJump"); jump != "" && !strings.EqualFold(jump, "none") {
+		s.JumpHost = resolveJumpAliases(cfg, jump, defaultUser)
+	}
+	for _, kind := range []string{"LocalForward", "RemoteForward"} {
+		values, _ := cfg.GetAll(alias, kind)
+		for _, v := range values {
+			if f, ok := parseConfigForward(kind, v); ok {
+				s.Forwards = append(s.Forwards, f)
+			} else {
+				unsupported = append(unsupported, kind+" "+strings.TrimSpace(v))
+			}
+		}
+	}
+	for _, key := range []string{"ProxyCommand", "DynamicForward"} {
 		if get(key) != "" {
 			unsupported = append(unsupported, key)
 		}
@@ -98,4 +112,68 @@ func candidateFor(cfg *ssh_config.Config, alias, defaultUser string, hasAgent bo
 		c.Note = "ignored: " + strings.Join(unsupported, ", ")
 	}
 	return c
+}
+
+// resolveJumpAliases turns ProxyJump hops that name Host aliases into
+// user@host:port using the alias's own HostName, User and Port.
+func resolveJumpAliases(cfg *ssh_config.Config, jump, defaultUser string) string {
+	var hops []string
+	for _, hop := range strings.Split(jump, ",") {
+		hop = strings.TrimSpace(hop)
+		user := ""
+		name := hop
+		if i := strings.LastIndex(hop, "@"); i >= 0 {
+			user, name = hop[:i], hop[i+1:]
+		}
+		if strings.Contains(name, ":") {
+			hops = append(hops, hop) // already host:port
+			continue
+		}
+		host, _ := cfg.Get(name, "HostName")
+		port, _ := cfg.Get(name, "Port")
+		if user == "" {
+			user, _ = cfg.Get(name, "User")
+		}
+		if user == "" {
+			user = defaultUser
+		}
+		if host == "" {
+			host = name
+		}
+		if port == "" {
+			port = "22"
+		}
+		hops = append(hops, user+"@"+net.JoinHostPort(strings.ReplaceAll(host, "%h", name), port))
+	}
+	return strings.Join(hops, ",")
+}
+
+// parseConfigForward reads "[bind:]port host:hostport" from LocalForward or
+// RemoteForward. Unix socket forwards are not supported.
+func parseConfigForward(kind, value string) (Forward, bool) {
+	fields := strings.Fields(value)
+	if len(fields) != 2 {
+		return Forward{}, false
+	}
+	listen := fields[0]
+	if i := strings.LastIndex(listen, ":"); i >= 0 {
+		listen = listen[i+1:]
+	}
+	listenPort, err := strconv.Atoi(listen)
+	if err != nil {
+		return Forward{}, false
+	}
+	host, port, err := net.SplitHostPort(fields[1])
+	if err != nil {
+		return Forward{}, false
+	}
+	targetPort, err := strconv.Atoi(port)
+	if err != nil {
+		return Forward{}, false
+	}
+	f := Forward{Type: "local", ListenPort: listenPort, Host: host, Port: targetPort}
+	if kind == "RemoteForward" {
+		f.Type = "remote"
+	}
+	return f, true
 }

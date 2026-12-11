@@ -39,8 +39,9 @@ type sharedClient struct {
 	*ssh.Client
 	done chan struct{} // closed when the last reference is released
 
-	mu   sync.Mutex
-	refs int
+	mu        sync.Mutex
+	refs      int
+	listeners []net.Listener // port forwards, closed with the client
 }
 
 func newSharedClient(client *ssh.Client) *sharedClient {
@@ -64,6 +65,9 @@ func (sc *sharedClient) release() {
 	sc.refs--
 	if sc.refs == 0 {
 		close(sc.done)
+		for _, ln := range sc.listeners {
+			ln.Close()
+		}
 		sc.Client.Close()
 	}
 }
@@ -71,6 +75,9 @@ func (sc *sharedClient) release() {
 // conn is one terminal tab: a shell session (and lazily an SFTP client) on a sharedClient.
 type conn struct {
 	client *sharedClient
+	// notices are lines for the terminal about the connection (port forwards),
+	// collected once with TakeNotices.
+	notices []string
 
 	mu      sync.Mutex
 	session *ssh.Session
@@ -145,24 +152,120 @@ func (a *App) Connect(s Session, secret string) (string, error) {
 		return "", err
 	}
 
+	via, err := a.dialJumpHosts(s, hostKeyCallback)
+	if err != nil {
+		return "", err
+	}
+	client, err := dialVia(via, s, auth, hostKeyCallback)
+	if err != nil {
+		if via != nil {
+			via.Close()
+		}
+		return "", err
+	}
+
+	shared := newSharedClient(client)
+	go keepalive(shared, keepaliveInterval, keepaliveTimeout)
+	c := newConn(shared)
+	c.notices = shared.startForwards(s.Forwards)
+	return a.addConn(c), nil
+}
+
+// TakeNotices returns the connection's messages for the terminal (once).
+func (a *App) TakeNotices(id string) []string {
+	c, err := a.getConn(id)
+	if err != nil {
+		return nil
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	n := c.notices
+	c.notices = nil
+	return n
+}
+
+// dialVia opens an SSH connection to s, directly or tunnelled through via.
+// A tunnelled client closes via when it ends, so a chain of jump hosts
+// closes from the far end back.
+func dialVia(via *ssh.Client, s Session, auth []ssh.AuthMethod, hostKeyCallback ssh.HostKeyCallback) (*ssh.Client, error) {
 	port := s.Port
 	if port == 0 {
 		port = 22
 	}
+	addr := net.JoinHostPort(s.Host, strconv.Itoa(port))
 	cfg := &ssh.ClientConfig{
 		User:            s.User,
 		Auth:            auth,
 		HostKeyCallback: hostKeyCallback,
 		Timeout:         15 * time.Second,
 	}
-	client, err := ssh.Dial("tcp", net.JoinHostPort(s.Host, strconv.Itoa(port)), cfg)
-	if err != nil {
-		return "", err
+	if via == nil {
+		return ssh.Dial("tcp", addr, cfg)
 	}
+	nc, err := via.Dial("tcp", addr)
+	if err != nil {
+		return nil, fmt.Errorf("reach %s through the jump host: %w", addr, err)
+	}
+	cc, chans, reqs, err := ssh.NewClientConn(nc, addr, cfg)
+	if err != nil {
+		nc.Close()
+		return nil, err
+	}
+	client := ssh.NewClient(cc, chans, reqs)
+	go func() {
+		_ = client.Wait()
+		via.Close()
+	}()
+	return client, nil
+}
 
-	shared := newSharedClient(client)
-	go keepalive(shared, keepaliveInterval, keepaliveTimeout)
-	return a.addConn(newConn(shared)), nil
+// dialJumpHosts connects through s.JumpHost hop by hop and returns the last
+// hop's client, or nil for a direct connection. A hop that matches a saved
+// session (same user, host and port) logs in like that session, including its
+// saved password; any other hop uses automatic login (agent, default keys).
+// Jump hosts are never prompted for, so their errors are reworded to keep the
+// frontend from asking for the target's password instead.
+func (a *App) dialJumpHosts(s Session, hostKeyCallback ssh.HostKeyCallback) (*ssh.Client, error) {
+	hops, err := parseJumpHosts(s.JumpHost, s.User)
+	if err != nil || len(hops) == 0 {
+		return nil, err
+	}
+	saved, _ := a.ListSessions()
+	var via *ssh.Client
+	for _, hop := range hops {
+		hop.AuthType = "auto"
+		for _, known := range saved {
+			if sessionKey(known) == sessionKey(hop) {
+				hop.ID, hop.AuthType, hop.KeyPath, hop.SavePassword = known.ID, known.AuthType, known.KeyPath, known.SavePassword
+				break
+			}
+		}
+		name := fmt.Sprintf("%s@%s:%d", hop.User, hop.Host, hop.Port)
+		auth, cleanup, err := authMethods(hop, savedSecret(hop))
+		var client *ssh.Client
+		if err == nil {
+			client, err = dialVia(via, hop, auth, hostKeyCallback)
+			cleanup()
+		}
+		if err != nil {
+			if via != nil {
+				via.Close()
+			}
+			return nil, jumpHostError(name, err)
+		}
+		via = client
+	}
+	return via, nil
+}
+
+func jumpHostError(name string, err error) error {
+	switch {
+	case errors.Is(err, errPasswordRequired), errors.Is(err, errPassphraseRequired):
+		return fmt.Errorf("jump host %s needs a password or passphrase. Save it as a session with a remembered password, or use a key or ssh-agent", name)
+	case strings.Contains(err.Error(), "unable to authenticate"):
+		return fmt.Errorf("jump host %s refused the login. Save it as a session with working login details", name)
+	}
+	return fmt.Errorf("jump host %s: %w", name, err)
 }
 
 func (a *App) addConn(c *conn) string {

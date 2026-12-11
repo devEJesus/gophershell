@@ -1,5 +1,175 @@
 export namespace main {
 	
+	export class Settings {
+	    theme: string;
+	    cursorStyle: string;
+	    cursorBlink: boolean;
+	    renderer: string;
+	    fontFamily: string;
+	    fontSize: number;
+	    scrollback: number;
+	    filesOnConnect: boolean;
+	    copyOnSelect: boolean;
+	    followTerminal: boolean;
+	    fileOpen: string;
+	    editorCommand: string;
+	    ctrlVPaste: boolean;
+	    confirmMultilinePaste: boolean;
+	    checkUpdates: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new Settings(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.theme = source["theme"];
+	        this.cursorStyle = source["cursorStyle"];
+	        this.cursorBlink = source["cursorBlink"];
+	        this.renderer = source["renderer"];
+	        this.fontFamily = source["fontFamily"];
+	        this.fontSize = source["fontSize"];
+	        this.scrollback = source["scrollback"];
+	        this.filesOnConnect = source["filesOnConnect"];
+	        this.copyOnSelect = source["copyOnSelect"];
+	        this.followTerminal = source["followTerminal"];
+	        this.fileOpen = source["fileOpen"];
+	        this.editorCommand = source["editorCommand"];
+	        this.ctrlVPaste = source["ctrlVPaste"];
+	        this.confirmMultilinePaste = source["confirmMultilinePaste"];
+	        this.checkUpdates = source["checkUpdates"];
+	    }
+	}
+	export class Snippet {
+	    id: string;
+	    name: string;
+	    command: string;
+	    run: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new Snippet(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.name = source["name"];
+	        this.command = source["command"];
+	        this.run = source["run"];
+	    }
+	}
+	export class Forward {
+	    type: string;
+	    listenPort: number;
+	    host: string;
+	    port: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new Forward(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.type = source["type"];
+	        this.listenPort = source["listenPort"];
+	        this.host = source["host"];
+	        this.port = source["port"];
+	    }
+	}
+	export class Session {
+	    id: string;
+	    name: string;
+	    host: string;
+	    port: number;
+	    user: string;
+	    authType: string;
+	    keyPath: string;
+	    folder: string;
+	    savePassword: boolean;
+	    jumpHost: string;
+	    forwards: Forward[];
+	
+	    static createFrom(source: any = {}) {
+	        return new Session(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.name = source["name"];
+	        this.host = source["host"];
+	        this.port = source["port"];
+	        this.user = source["user"];
+	        this.authType = source["authType"];
+	        this.keyPath = source["keyPath"];
+	        this.folder = source["folder"];
+	        this.savePassword = source["savePassword"];
+	        this.jumpHost = source["jumpHost"];
+	        this.forwards = this.convertValues(source["forwards"], Forward);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class Backup {
+	    format: string;
+	    version: number;
+	    created: string;
+	    app: string;
+	    sessions: Session[];
+	    folders: string[];
+	    snippets: Snippet[];
+	    settings?: Settings;
+	
+	    static createFrom(source: any = {}) {
+	        return new Backup(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.format = source["format"];
+	        this.version = source["version"];
+	        this.created = source["created"];
+	        this.app = source["app"];
+	        this.sessions = this.convertValues(source["sessions"], Session);
+	        this.folders = source["folders"];
+	        this.snippets = this.convertValues(source["snippets"], Snippet);
+	        this.settings = this.convertValues(source["settings"], Settings);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	export class FileEntry {
 	    name: string;
 	    size: number;
@@ -20,34 +190,7 @@ export namespace main {
 	        this.isDir = source["isDir"];
 	    }
 	}
-	export class Session {
-	    id: string;
-	    name: string;
-	    host: string;
-	    port: number;
-	    user: string;
-	    authType: string;
-	    keyPath: string;
-	    folder: string;
-	    savePassword: boolean;
 	
-	    static createFrom(source: any = {}) {
-	        return new Session(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.id = source["id"];
-	        this.name = source["name"];
-	        this.host = source["host"];
-	        this.port = source["port"];
-	        this.user = source["user"];
-	        this.authType = source["authType"];
-	        this.keyPath = source["keyPath"];
-	        this.folder = source["folder"];
-	        this.savePassword = source["savePassword"];
-	    }
-	}
 	export class ImportCandidate {
 	    session: Session;
 	    source: string;
@@ -139,65 +282,27 @@ export namespace main {
 		}
 	}
 	
-	
-	export class Settings {
-	    theme: string;
-	    cursorStyle: string;
-	    cursorBlink: boolean;
-	    renderer: string;
-	    fontFamily: string;
-	    fontSize: number;
-	    scrollback: number;
-	    filesOnConnect: boolean;
-	    copyOnSelect: boolean;
-	    followTerminal: boolean;
-	    fileOpen: string;
-	    editorCommand: string;
-	    ctrlVPaste: boolean;
-	    confirmMultilinePaste: boolean;
-	    checkUpdates: boolean;
+	export class RestoreResult {
+	    sessions: number;
+	    skipped: number;
+	    snippets: number;
+	    folders: number;
 	
 	    static createFrom(source: any = {}) {
-	        return new Settings(source);
+	        return new RestoreResult(source);
 	    }
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.theme = source["theme"];
-	        this.cursorStyle = source["cursorStyle"];
-	        this.cursorBlink = source["cursorBlink"];
-	        this.renderer = source["renderer"];
-	        this.fontFamily = source["fontFamily"];
-	        this.fontSize = source["fontSize"];
-	        this.scrollback = source["scrollback"];
-	        this.filesOnConnect = source["filesOnConnect"];
-	        this.copyOnSelect = source["copyOnSelect"];
-	        this.followTerminal = source["followTerminal"];
-	        this.fileOpen = source["fileOpen"];
-	        this.editorCommand = source["editorCommand"];
-	        this.ctrlVPaste = source["ctrlVPaste"];
-	        this.confirmMultilinePaste = source["confirmMultilinePaste"];
-	        this.checkUpdates = source["checkUpdates"];
+	        this.sessions = source["sessions"];
+	        this.skipped = source["skipped"];
+	        this.snippets = source["snippets"];
+	        this.folders = source["folders"];
 	    }
 	}
-	export class Snippet {
-	    id: string;
-	    name: string;
-	    command: string;
-	    run: boolean;
 	
-	    static createFrom(source: any = {}) {
-	        return new Snippet(source);
-	    }
 	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.id = source["id"];
-	        this.name = source["name"];
-	        this.command = source["command"];
-	        this.run = source["run"];
-	    }
-	}
+	
 	export class UpdateInfo {
 	    available: boolean;
 	    latest: string;

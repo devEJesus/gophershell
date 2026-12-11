@@ -50,6 +50,10 @@ export function Duplicate(arg1) {
   return window['go']['main']['App']['Duplicate'](arg1);
 }
 
+export function ExportBackup() {
+  return window['go']['main']['App']['ExportBackup']();
+}
+
 export function ForgetSecret(arg1) {
   return window['go']['main']['App']['ForgetSecret'](arg1);
 }
@@ -82,6 +86,10 @@ export function ListSnippets() {
   return window['go']['main']['App']['ListSnippets']();
 }
 
+export function OpenBackup() {
+  return window['go']['main']['App']['OpenBackup']();
+}
+
 export function OpenConfigFolder() {
   return window['go']['main']['App']['OpenConfigFolder']();
 }
@@ -108,6 +116,10 @@ export function Resize(arg1, arg2, arg3) {
 
 export function RestartApp() {
   return window['go']['main']['App']['RestartApp']();
+}
+
+export function RestoreBackup(arg1, arg2) {
+  return window['go']['main']['App']['RestoreBackup'](arg1, arg2);
 }
 
 export function SaveSession(arg1) {
@@ -164,6 +176,10 @@ export function StartShell(arg1, arg2, arg3) {
 
 export function StartUpload(arg1, arg2, arg3) {
   return window['go']['main']['App']['StartUpload'](arg1, arg2, arg3);
+}
+
+export function TakeNotices(arg1) {
+  return window['go']['main']['App']['TakeNotices'](arg1);
 }
 
 export function UploadChunk(arg1, arg2, arg3, arg4) {
