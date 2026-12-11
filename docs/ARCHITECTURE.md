@@ -37,7 +37,9 @@ and runs the terminals with xterm.js. The two sides talk in two ways:
 | `sftp.go` | Listing, creating and deleting remote files |
 | `transfers.go` | Background uploads and downloads with progress |
 | `import*.go` | Importing sessions from OpenSSH, MobaXterm and PuTTY |
-| `forward.go` | Port forwards (local and remote) and parsing jump host lists |
+| `forward.go` | Port forwards (local, remote, SOCKS) and parsing jump host lists |
+| `socks.go` | The SOCKS5 server behind dynamic forwards |
+| `keys.go` | Reading private keys: OpenSSH/PEM and PuTTY `.ppk` |
 | `backup.go` | Backup export and restore (`ExportBackup`, `OpenBackup`, `RestoreBackup`) |
 | `snippets.go` | Saved commands (`snippets.json`): `ListSnippets`, `SaveSnippet`, `DeleteSnippet` |
 | `update.go` | Update check against GitHub releases; self-update (download, SHA-256 check, replace binary, restart) |
@@ -72,7 +74,7 @@ entry, if it has one. If a secret is still needed, it returns `password required
 | `authType` | Methods |
 |---|---|
 | `password` | password, keyboard-interactive |
-| `key` | the key file (passphrase from the secret) |
+| `key` | the key file, OpenSSH/PEM or PuTTY `.ppk` (passphrase from the secret) |
 | `agent` | ssh-agent (`SSH_AUTH_SOCK`, or `\\.\pipe\openssh-ssh-agent` on Windows) |
 | `auto` | agent, unencrypted `~/.ssh/id_ed25519`, `id_ecdsa`, `id_rsa`, then password |
 

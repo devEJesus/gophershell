@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/pem"
+	"io"
 	"net"
 	"os"
 	"path/filepath"
@@ -174,12 +175,27 @@ func TestJumpHost(t *testing.T) {
 	s := target.session()
 	s.JumpHost = testUser + "@" + jump.addr
 
-	// An unsaved hop uses automatic login, which has nothing to offer here. The
-	// error must name the jump host and not look like the target needs a password.
+	// An unsaved hop uses automatic login, which has nothing to offer here, so
+	// the frontend is asked for the jump host's password, by name.
+	hopName := testUser + "@" + jump.addr
 	_, err := a.Connect(s, testPassword)
-	if err == nil || !strings.Contains(err.Error(), "jump host") || strings.Contains(err.Error(), "password required") {
+	if err == nil || err.Error() != "jump host password required: "+hopName {
 		t.Fatalf("jump without login details: err = %v", err)
 	}
+	a.SetJumpSecret(hopName, "wrong")
+	if _, err := a.Connect(s, testPassword); err == nil || err.Error() != "jump host password wrong: "+hopName {
+		t.Fatalf("wrong jump password: err = %v", err)
+	}
+	if _, typed := a.jumpSecret(hopName); typed {
+		t.Error("a wrong jump password was kept")
+	}
+	a.SetJumpSecret(hopName, testPassword)
+	id, err := a.Connect(s, testPassword)
+	if err != nil {
+		t.Fatalf("connect with a typed jump password: %v", err)
+	}
+	a.Disconnect(id)
+	a.forgetJumpSecret(hopName)
 
 	// A saved session with the hop's address lends its login: here a key file.
 	block, err := ssh.MarshalPrivateKey(testClientKey, "")
@@ -196,7 +212,7 @@ func TestJumpHost(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	id, err := a.Connect(s, testPassword)
+	id, err = a.Connect(s, testPassword)
 	if err != nil {
 		t.Fatalf("connect through jump host: %v", err)
 	}
@@ -214,4 +230,72 @@ func TestJumpHost(t *testing.T) {
 		return bytes.Contains(output, []byte("through the jump"))
 	})
 	a.Disconnect(id)
+}
+
+// socksConnect does a SOCKS5 CONNECT to host:port by domain name and returns
+// the reply code (0 = success) with the open connection.
+func socksConnect(t *testing.T, proxyPort int, host string, port int) (byte, net.Conn) {
+	t.Helper()
+	var c net.Conn
+	var err error
+	for i := 0; i < 50; i++ {
+		if c, err = net.Dial("tcp", "127.0.0.1:"+strconv.Itoa(proxyPort)); err == nil {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.SetDeadline(time.Now().Add(5 * time.Second))
+	c.Write([]byte{5, 1, 0})
+	reply := make([]byte, 2)
+	if _, err := io.ReadFull(c, reply); err != nil || reply[1] != 0 {
+		t.Fatalf("greeting reply %v, %v", reply, err)
+	}
+	req := append([]byte{5, 1, 0, 3, byte(len(host))}, host...)
+	req = append(req, byte(port>>8), byte(port))
+	c.Write(req)
+	resp := make([]byte, 10)
+	if _, err := io.ReadFull(c, resp); err != nil {
+		t.Fatal(err)
+	}
+	return resp[1], c
+}
+
+func TestSOCKSForward(t *testing.T) {
+	srv := startTestServer(t, false)
+	a, _ := newTestApp(t)
+	trustHost(t, a, srv, srv.signer.PublicKey())
+	echo := startEchoServer(t)
+	proxy := freePort(t)
+
+	s := srv.session()
+	s.Forwards = []Forward{{Type: "dynamic", ListenPort: proxy}}
+	id, err := a.Connect(s, testPassword)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.Disconnect(id)
+	if n := a.TakeNotices(id); len(n) != 1 || !strings.HasPrefix(n[0], "Started a SOCKS proxy") {
+		t.Fatalf("notices = %q", n)
+	}
+
+	code, c := socksConnect(t, proxy, "localhost", echo)
+	if code != 0 {
+		t.Fatalf("CONNECT reply = %d", code)
+	}
+	c.Write([]byte("socks\n"))
+	line, err := bufio.NewReader(c).ReadString('\n')
+	c.Close()
+	if err != nil || strings.TrimSpace(line) != "echo: socks" {
+		t.Fatalf("through SOCKS: %q, %v", line, err)
+	}
+
+	// A closed port on the far side is reported as refused.
+	code, c = socksConnect(t, proxy, "127.0.0.1", freePort(t))
+	c.Close()
+	if code != 5 {
+		t.Errorf("CONNECT to a closed port: reply = %d, want 5", code)
+	}
 }

@@ -138,6 +138,10 @@ export function ScanImports() {
   return window['go']['main']['App']['ScanImports']();
 }
 
+export function SetJumpSecret(arg1, arg2) {
+  return window['go']['main']['App']['SetJumpSecret'](arg1, arg2);
+}
+
 export function SftpHome(arg1) {
   return window['go']['main']['App']['SftpHome'](arg1);
 }

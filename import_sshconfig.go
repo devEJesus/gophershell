@@ -102,7 +102,20 @@ func candidateFor(cfg *ssh_config.Config, alias, defaultUser string, hasAgent bo
 			}
 		}
 	}
-	for _, key := range []string{"ProxyCommand", "DynamicForward"} {
+	dynamic, _ := cfg.GetAll(alias, "DynamicForward")
+	for _, v := range dynamic {
+		v = strings.TrimSpace(v)
+		port := v
+		if i := strings.LastIndex(port, ":"); i >= 0 {
+			port = port[i+1:]
+		}
+		if n, err := strconv.Atoi(port); err == nil {
+			s.Forwards = append(s.Forwards, Forward{Type: "dynamic", ListenPort: n})
+		} else {
+			unsupported = append(unsupported, "DynamicForward "+v)
+		}
+	}
+	for _, key := range []string{"ProxyCommand"} {
 		if get(key) != "" {
 			unsupported = append(unsupported, key)
 		}

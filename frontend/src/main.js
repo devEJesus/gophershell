@@ -9,7 +9,7 @@ import { SearchAddon } from '@xterm/addon-search';
 import { WebLinksAddon } from '@xterm/addon-web-links';
 import {
     ListSessions, SaveSession, DeleteSession,
-    ScanImports, ImportFile, ImportSessions, ListFolders, CreateFolder, RenameFolder, DeleteFolder, SftpRename, Duplicate, RememberSecret, ParseQuickConnect, Version, StartLocalShell, ConfigFolder, OpenConfigFolder, OpenURL, GetSettings, SaveSettings, DefaultSettings, CheckUpdate, InstallUpdate, TakeNotices, ExportBackup, OpenBackup, RestoreBackup, RestartApp, ListSnippets, SaveSnippet, DeleteSnippet,
+    ScanImports, ImportFile, ImportSessions, ListFolders, CreateFolder, RenameFolder, DeleteFolder, SftpRename, Duplicate, RememberSecret, ParseQuickConnect, Version, StartLocalShell, ConfigFolder, OpenConfigFolder, OpenURL, GetSettings, SaveSettings, DefaultSettings, CheckUpdate, InstallUpdate, TakeNotices, SetJumpSecret, ExportBackup, OpenBackup, RestoreBackup, RestartApp, ListSnippets, SaveSnippet, DeleteSnippet,
     Connect, StartShell, Write, Resize, Disconnect, ConfirmHostKey,
     SftpHome, SftpList, SftpMkdir, SftpRemove, StartDownload, StartUpload, UploadPaths, CancelTransfer, UploadChunk, SftpMkdirAll,
 } from '../wailsjs/go/main/App';
@@ -467,6 +467,7 @@ function forwardRow(f = { type: 'local', listenPort: '', host: 'localhost', port
         el('select', { class: 'fwd-type', title: 'Direction' },
             el('option', { value: 'local' }, 'Local'),
             el('option', { value: 'remote' }, 'Remote'),
+            el('option', { value: 'dynamic' }, 'SOCKS'),
         ),
         el('input', { class: 'fwd-port fwd-listen', type: 'number', min: '1', max: '65535', placeholder: 'port', title: 'Port to listen on' }),
         el('span', {}, '→'),
@@ -474,10 +475,15 @@ function forwardRow(f = { type: 'local', listenPort: '', host: 'localhost', port
         el('input', { class: 'fwd-port fwd-target', type: 'number', min: '1', max: '65535', placeholder: 'port', title: 'Target port' }),
         el('button', { type: 'button', class: 'icon', title: 'Remove', onclick: () => row.remove() }, '✕'),
     );
-    row.querySelector('.fwd-type').value = f.type;
+    const type = row.querySelector('.fwd-type');
+    type.value = f.type;
     row.querySelector('.fwd-listen').value = f.listenPort || '';
-    row.querySelector('.fwd-host').value = f.host;
+    row.querySelector('.fwd-host').value = f.host || 'localhost';
     row.querySelector('.fwd-target').value = f.port || '';
+    // A SOCKS proxy has no fixed target: each client says where to connect.
+    const syncType = () => row.classList.toggle('socks', type.value === 'dynamic');
+    type.addEventListener('change', syncType);
+    syncType();
     return row;
 }
 
@@ -495,7 +501,7 @@ function collectForwards() {
         listenPort: Number(row.querySelector('.fwd-listen').value) || 0,
         host: row.querySelector('.fwd-host').value.trim(),
         port: Number(row.querySelector('.fwd-target').value) || 0,
-    })).filter((f) => f.listenPort || f.port);
+    })).filter((f) => f.listenPort || (f.type !== 'dynamic' && f.port));
 }
 
 async function editSession(session) {
@@ -1284,6 +1290,7 @@ async function connectWithPrompts(tab) {
     const s = tab.session;
     let secret = tab.secret ?? '';
     let prompted = null;
+    let jumpPrompts = 0;
     for (let attempt = 0; ; attempt++) {
         try {
             const id = await Connect(s, secret);
@@ -1292,11 +1299,25 @@ async function connectWithPrompts(tab) {
             return id;
         } catch (err) {
             const msg = errText(err);
+            // A jump host asks for its own password, kept in memory by the backend.
+            const jump = msg.match(/^jump host (password|passphrase) (required|wrong): (\S+)$/);
+            if (jump) {
+                if (++jumpPrompts > 3) throw err;
+                attempt--;
+                const [, kind, state, hop] = jump;
+                if (state === 'wrong') tab.term.writeln(`\x1b[33mWrong ${kind} for jump host ${hop}.\x1b[0m`);
+                const typed = await promptSecret(kind === 'passphrase' ? 'Jump host key passphrase' : 'Jump host password', hop, undefined);
+                if (!typed) return null;
+                await SetJumpSecret(hop, typed.value);
+                continue;
+            }
             const usesPassword = s.authType === 'password' || s.authType === 'auto';
             const wrongPassword = usesPassword && msg.includes('unable to authenticate');
-            const needSecret = msg.includes('password required') || msg.includes('passphrase required') || wrongPassword;
+            const wrongPassphrase = msg.includes('wrong passphrase');
+            const needSecret = msg.includes('password required') || msg.includes('passphrase required') || wrongPassword || wrongPassphrase;
             if (!needSecret || attempt >= 3) throw err;
             if (wrongPassword && secret) tab.term.writeln('\x1b[33mWrong password.\x1b[0m');
+            if (wrongPassphrase) tab.term.writeln('\x1b[33mWrong passphrase.\x1b[0m');
             tab.secret = null;
             const isKey = s.authType === 'key';
             // Unsaved (quick-connect) sessions have nowhere to store a secret: no checkbox.

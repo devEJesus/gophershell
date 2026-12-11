@@ -37,6 +37,10 @@ type App struct {
 
 	transfersMu sync.Mutex
 	transfers   map[string]*transfer
+
+	// jumpSecrets are passwords typed for jump hosts, by "user@host:port".
+	jumpMu      sync.Mutex
+	jumpSecrets map[string]string
 }
 
 func NewApp() *App {

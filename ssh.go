@@ -223,8 +223,8 @@ func dialVia(via *ssh.Client, s Session, auth []ssh.AuthMethod, hostKeyCallback 
 // hop's client, or nil for a direct connection. A hop that matches a saved
 // session (same user, host and port) logs in like that session, including its
 // saved password; any other hop uses automatic login (agent, default keys).
-// Jump hosts are never prompted for, so their errors are reworded to keep the
-// frontend from asking for the target's password instead.
+// A hop that needs a password or passphrase fails with a jumpSecretError; the
+// frontend asks for it, hands it over with SetJumpSecret and connects again.
 func (a *App) dialJumpHosts(s Session, hostKeyCallback ssh.HostKeyCallback) (*ssh.Client, error) {
 	hops, err := parseJumpHosts(s.JumpHost, s.User)
 	if err != nil || len(hops) == 0 {
@@ -241,7 +241,11 @@ func (a *App) dialJumpHosts(s Session, hostKeyCallback ssh.HostKeyCallback) (*ss
 			}
 		}
 		name := fmt.Sprintf("%s@%s:%d", hop.User, hop.Host, hop.Port)
-		auth, cleanup, err := authMethods(hop, savedSecret(hop))
+		secret, typed := a.jumpSecret(name)
+		if !typed {
+			secret = savedSecret(hop)
+		}
+		auth, cleanup, err := authMethods(hop, secret)
 		var client *ssh.Client
 		if err == nil {
 			client, err = dialVia(via, hop, auth, hostKeyCallback)
@@ -251,21 +255,65 @@ func (a *App) dialJumpHosts(s Session, hostKeyCallback ssh.HostKeyCallback) (*ss
 			if via != nil {
 				via.Close()
 			}
-			return nil, jumpHostError(name, err)
+			return nil, a.jumpHostError(hop, name, secret, err)
 		}
 		via = client
 	}
 	return via, nil
 }
 
-func jumpHostError(name string, err error) error {
+// jumpSecretError reads "jump host password required: user@host:22" (or
+// passphrase, or wrong instead of required). The frontend matches this text,
+// so it never mistakes a jump host's prompt for the target's.
+func jumpSecretError(kind, state, name string) error {
+	return fmt.Errorf("jump host %s %s: %s", kind, state, name)
+}
+
+func (a *App) jumpHostError(hop Session, name, secret string, err error) error {
+	kind := "password"
+	if hop.AuthType == "key" {
+		kind = "passphrase"
+	}
+	state := "required"
+	if secret != "" {
+		state = "wrong"
+	}
 	switch {
 	case errors.Is(err, errPasswordRequired), errors.Is(err, errPassphraseRequired):
-		return fmt.Errorf("jump host %s needs a password or passphrase. Save it as a session with a remembered password, or use a key or ssh-agent", name)
-	case strings.Contains(err.Error(), "unable to authenticate"):
-		return fmt.Errorf("jump host %s refused the login. Save it as a session with working login details", name)
+		return jumpSecretError(kind, "required", name)
+	case errors.Is(err, errWrongPassphrase):
+		a.forgetJumpSecret(name)
+		return jumpSecretError(kind, "wrong", name)
+	case hop.AuthType != "key" && hop.AuthType != "agent" && strings.Contains(err.Error(), "unable to authenticate"):
+		a.forgetJumpSecret(name)
+		return jumpSecretError("password", state, name)
 	}
 	return fmt.Errorf("jump host %s: %w", name, err)
+}
+
+// SetJumpSecret keeps a password or passphrase typed for a jump host
+// ("user@host:port") in memory until Gophershell quits, so reconnecting and
+// other sessions through the same host do not ask again.
+func (a *App) SetJumpSecret(name, secret string) {
+	a.jumpMu.Lock()
+	defer a.jumpMu.Unlock()
+	if a.jumpSecrets == nil {
+		a.jumpSecrets = map[string]string{}
+	}
+	a.jumpSecrets[name] = secret
+}
+
+func (a *App) jumpSecret(name string) (string, bool) {
+	a.jumpMu.Lock()
+	defer a.jumpMu.Unlock()
+	s, ok := a.jumpSecrets[name]
+	return s, ok
+}
+
+func (a *App) forgetJumpSecret(name string) {
+	a.jumpMu.Lock()
+	defer a.jumpMu.Unlock()
+	delete(a.jumpSecrets, name)
 }
 
 func (a *App) addConn(c *conn) string {
@@ -485,13 +533,9 @@ func authMethods(s Session, secret string) ([]ssh.AuthMethod, func(), error) {
 		if err != nil {
 			return nil, noop, fmt.Errorf("read key: %w", err)
 		}
-		signer, err := ssh.ParsePrivateKey(pemBytes)
-		var missing *ssh.PassphraseMissingError
-		if errors.As(err, &missing) {
-			if secret == "" {
-				return nil, noop, errPassphraseRequired
-			}
-			signer, err = ssh.ParsePrivateKeyWithPassphrase(pemBytes, []byte(secret))
+		signer, err := parsePrivateKey(pemBytes, secret)
+		if errors.Is(err, errPassphraseRequired) || errors.Is(err, errWrongPassphrase) {
+			return nil, noop, err
 		}
 		if err != nil {
 			return nil, noop, fmt.Errorf("load key %s: %w", path, err)

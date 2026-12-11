@@ -70,6 +70,8 @@ export function SaveSnippet(arg1:main.Snippet):Promise<main.Snippet>;
 
 export function ScanImports():Promise<main.ImportScan>;
 
+export function SetJumpSecret(arg1:string,arg2:string):Promise<void>;
+
 export function SftpHome(arg1:string):Promise<string>;
 
 export function SftpList(arg1:string,arg2:string):Promise<Array<main.FileEntry>>;

@@ -137,11 +137,6 @@ func sessionKey(s Session) string {
 	return strings.ToLower(fmt.Sprintf("%s@%s:%d", s.User, s.Host, s.Port))
 }
 
-// ppkNote explains why a PuTTY-format key was not carried over: x/crypto/ssh reads OpenSSH keys only.
-func ppkNote(keyPath string) string {
-	return fmt.Sprintf("PuTTY key %s not supported; export it as OpenSSH in PuTTYgen (Conversions > Export OpenSSH key), then edit the session", keyPath)
-}
-
 // ImportSessions saves the given sessions as new entries and returns how many were saved.
 func (a *App) ImportSessions(list []Session) (int, error) {
 	for i, s := range list {

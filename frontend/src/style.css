@@ -462,6 +462,7 @@ dialog menu .left { margin-right: auto; }
 .forward-row .fwd-port { width: 72px; flex: none; }
 .forward-row .fwd-host { flex: 1; min-width: 0; }
 .forward-row span { color: var(--muted); }
+.forward-row.socks span, .forward-row.socks .fwd-host, .forward-row.socks .fwd-target { visibility: hidden; }
 
 /* Snippets */
 #snippets-dialog { width: 520px; }

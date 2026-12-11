@@ -14,7 +14,8 @@ import (
 // always on the loopback interface, so other machines cannot use the tunnel.
 type Forward struct {
 	// Type is "local" (-L: a port on this computer reaches Host:Port through
-	// the server) or "remote" (-R: a port on the server reaches Host:Port here).
+	// the server), "remote" (-R: a port on the server reaches Host:Port here) or
+	// "dynamic" (-D: a SOCKS proxy on this computer; Host and Port are unused).
 	Type       string `json:"type"`
 	ListenPort int    `json:"listenPort"`
 	Host       string `json:"host"`
@@ -33,8 +34,18 @@ func cleanForwards(list []Forward) ([]Forward, error) {
 		if f.Host == "" {
 			f.Host = "localhost"
 		}
-		if f.Type != "remote" {
+		switch f.Type {
+		case "remote", "dynamic":
+		default:
 			f.Type = "local"
+		}
+		if f.Type == "dynamic" {
+			f.Host, f.Port = "", 0
+			if f.ListenPort < 1 || f.ListenPort > 65535 {
+				return nil, fmt.Errorf("SOCKS proxy port %d: must be between 1 and 65535", f.ListenPort)
+			}
+			out = append(out, f)
+			continue
 		}
 		if f.ListenPort < 1 || f.ListenPort > 65535 || f.Port < 1 || f.Port > 65535 {
 			return nil, fmt.Errorf("port forward %d to %s:%d: ports must be between 1 and 65535", f.ListenPort, f.Host, f.Port)
@@ -56,6 +67,19 @@ func (sc *sharedClient) startForwards(list []Forward) []string {
 			dial func() (net.Conn, error)
 			text string
 		)
+		local := net.JoinHostPort("127.0.0.1", strconv.Itoa(f.ListenPort))
+		if f.Type == "dynamic" {
+			ln, err = net.Listen("tcp", local)
+			text = fmt.Sprintf("SOCKS proxy on localhost:%d through the server", f.ListenPort)
+			if err != nil {
+				notices = append(notices, fmt.Sprintf("! Could not start the %s: %v", text, err))
+				continue
+			}
+			sc.addListener(ln)
+			go serveSOCKS(ln, sc.Dial)
+			notices = append(notices, "Started a "+text)
+			continue
+		}
 		if f.Type == "remote" {
 			ln, err = sc.Listen("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(f.ListenPort)))
 			dial = func() (net.Conn, error) { return net.Dial("tcp", f.target()) }

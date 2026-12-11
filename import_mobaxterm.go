@@ -110,11 +110,7 @@ func mobaCandidate(name, value, folder string, env importEnv) (ImportCandidate, 
 	if len(fields) > 14 {
 		key := strings.TrimSpace(fields[14])
 		key = strings.ReplaceAll(key, "_ProfileDir_", env.home)
-		switch {
-		case key == "":
-		case strings.EqualFold(filepath.Ext(key), ".ppk"):
-			c.Note = joinNotes(c.Note, ppkNote(key))
-		default:
+		if key != "" {
 			s.AuthType = "key"
 			s.KeyPath = key
 		}

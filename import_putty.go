@@ -2,7 +2,6 @@ package main
 
 import (
 	"net/url"
-	"path/filepath"
 	"strings"
 )
 
@@ -48,12 +47,8 @@ func puttyCandidate(keyName string, v puttyValues, env importEnv) (ImportCandida
 		c.Note = "no user in PuTTY; using " + env.defaultUser
 	}
 	if key := strings.TrimSpace(v.PublicKeyFile); key != "" {
-		if strings.EqualFold(filepath.Ext(key), ".ppk") {
-			c.Note = joinNotes(c.Note, ppkNote(key))
-		} else {
-			s.AuthType = "key"
-			s.KeyPath = key
-		}
+		s.AuthType = "key"
+		s.KeyPath = key
 	}
 	c.Session = s
 	return c, true

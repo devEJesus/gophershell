@@ -65,13 +65,13 @@
             <summary>Jump host and port forwards</summary>
             <label>Jump host <input name="jumpHost" list="jump-list" spellcheck="false" placeholder="user@bastion:22 — several separated by commas"></label>
             <datalist id="jump-list"></datalist>
-            <p class="muted hint">A jump host that is also a saved session logs in like that session. Others use automatic login (ssh-agent, default keys).</p>
+            <p class="muted hint">A jump host that is also a saved session logs in like that session. Others use ssh-agent and default keys, then ask for a password.</p>
             <div class="forwards-head">
                 <span>Port forwards</span>
                 <button type="button" id="add-forward">+ Add</button>
             </div>
             <div id="forward-list"></div>
-            <p class="muted hint">Local: a port on this computer reaches the target through the server (ssh -L). Remote: a port on the server reaches the target from this computer (ssh -R). Ports open on localhost only.</p>
+            <p class="muted hint">Local: a port on this computer reaches the target through the server (ssh -L). Remote: a port on the server reaches the target from this computer (ssh -R). SOCKS: a proxy for browsers and other apps that goes through the server (ssh -D). Ports open on localhost only.</p>
         </details>
         <menu>
             <button type="button" data-cancel>Cancel</button>

@@ -14,10 +14,10 @@ Built with Go, [Wails](https://wails.io) and [xterm.js](https://xtermjs.org).
 - Saved sessions in nested folders, with search; drag sessions between folders
 - Right-click menus on sessions, folders and files
 - Quick connect: type `user@host`, `host:port` or an `~/.ssh/config` alias and press Enter
-- Jump hosts (ProxyJump), also chained, and local or remote port forwards per session
+- Jump hosts (ProxyJump), also chained, and local, remote or SOCKS port forwards per session
 - Import from OpenSSH config (including ProxyJump and port forwards), MobaXterm (`MobaXterm.ini`) and PuTTY (Windows registry)
 - Backup and restore of sessions, folders, snippets and settings in one file
-- Password, private key, ssh-agent or automatic login (agent, default keys, then password)
+- Password, private key (OpenSSH or PuTTY `.ppk`), ssh-agent or automatic login (agent, default keys, then password)
 - Optional saved passwords in the OS keyring, never in plain files
 
 **Terminal**
@@ -83,11 +83,12 @@ connect. A quick-connect tab shows a ☆ button to save it as a session.
 **Jump hosts and port forwards.** Open *Jump host and port forwards* in the session dialog.
 Enter a jump host as `user@host:port`; separate several with commas to hop through them in
 order. A jump host that is also a saved session logs in like that session (its key, agent or
-saved password); any other uses automatic login (ssh-agent, then default keys) and is never
-prompted for. Port forwards open when the session connects and close with its last tab:
+saved password); any other uses automatic login (ssh-agent, then default keys). When a jump host
+needs a password or key passphrase, Gophershell asks for it and remembers it until you quit. Port forwards open when the session connects and close with its last tab:
 *Local* makes a port on this computer reach a host through the server (`ssh -L`), *Remote*
-makes a port on the server reach a host from this computer (`ssh -R`). They listen on
-localhost only. The terminal shows each forward, or why one could not open.
+makes a port on the server reach a host from this computer (`ssh -R`), and *SOCKS* starts a
+SOCKS5 proxy that sends a browser's or any app's connections through the server (`ssh -D`).
+They listen on localhost only. The terminal shows each forward, or why one could not open.
 
 **Backup.** Settings, About has **Export backup…** and **Restore backup…**. A backup is one
 JSON file with your sessions, folders, snippets and settings. Passwords stay in the keyring and
@@ -184,10 +185,7 @@ moves saved passwords to the new keyring name the first time each session connec
 
 - Drag and drop works through Wails on Windows. On Linux (WebKitGTK, Wayland) it does not
   work yet; use the upload buttons.
-- PuTTY `.ppk` keys are not supported. Convert them in PuTTYgen
-  (Conversions → Export OpenSSH key).
-- No dynamic (SOCKS) forwarding, ProxyCommand, X11, RDP or VNC yet. Jump hosts are never
-  prompted for a password: save one for them or use a key or ssh-agent.
+- No ProxyCommand, X11, RDP or VNC yet.
 - Gophershell runs inside a system webview, so it uses more memory than a native terminal
   (roughly 150–300 MB).
 
@@ -195,6 +193,7 @@ moves saved passwords to the new keyring name the first time each session connec
 
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): how Gophershell is built
 - [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md): building, testing and releasing
+- [CHANGELOG.md](CHANGELOG.md): what changed in each version
 
 ## License
 

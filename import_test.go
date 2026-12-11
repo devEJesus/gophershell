@@ -62,11 +62,12 @@ Host db
 		{Type: "local", ListenPort: 5432, Host: "db.internal", Port: 5432},
 		{Type: "local", ListenPort: 8080, Host: "localhost", Port: 80},
 		{Type: "remote", ListenPort: 9000, Host: "localhost", Port: 3000},
+		{Type: "dynamic", ListenPort: 1080},
 	}
 	if !reflect.DeepEqual(db.Session.Forwards, wantForwards) {
 		t.Errorf("db forwards = %+v", db.Session.Forwards)
 	}
-	if db.Note != "ignored: LocalForward /tmp/sock /run/sock, DynamicForward" {
+	if db.Note != "ignored: LocalForward /tmp/sock /run/sock" {
 		t.Errorf("db note = %q", db.Note)
 	}
 
@@ -112,11 +113,11 @@ func TestParseMobaXterm(t *testing.T) {
 	}
 
 	db := cands[1]
-	want = Session{Name: "db", Folder: "Clients / Acme", Host: "db.acme.local", Port: 2222, User: "me", AuthType: "password"}
+	want = Session{Name: "db", Folder: "Clients / Acme", Host: "db.acme.local", Port: 2222, User: "me", AuthType: "key", KeyPath: `C:\keys\acme.ppk`}
 	if !reflect.DeepEqual(db.Session, want) {
 		t.Errorf("db = %+v", db.Session)
 	}
-	if !strings.Contains(db.Note, "no user") || !strings.Contains(db.Note, "acme.ppk") {
+	if !strings.Contains(db.Note, "no user") {
 		t.Errorf("db note = %q", db.Note)
 	}
 }
@@ -131,7 +132,7 @@ func TestPuttyCandidate(t *testing.T) {
 	}
 
 	c, ok = puttyCandidate("plain", puttyValues{HostName: "host", Protocol: "ssh", PublicKeyFile: `C:\keys\k.ppk`}, env)
-	if !ok || c.Session.User != "me" || c.Session.Port != 22 || c.Session.AuthType != "password" || !strings.Contains(c.Note, "k.ppk") {
+	if !ok || c.Session.User != "me" || c.Session.Port != 22 || c.Session.AuthType != "key" || c.Session.KeyPath != `C:\keys\k.ppk` {
 		t.Errorf("plain = %+v ok=%v", c, ok)
 	}
 
