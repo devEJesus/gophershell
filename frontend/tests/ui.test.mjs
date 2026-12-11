@@ -149,3 +149,88 @@ test('the update popup offers an in-place update', async () => {
   assert.equal(await page.$eval('#update-toast-main', (b) => b.textContent), 'Update now');
   await page.close();
 });
+
+test('Ctrl+= and Ctrl+- zoom the font and save it', async () => {
+  const page = await app.open({ noFiles: true });
+  await connect(page, 'web-01');
+  await waitForText(page, 'web-01:~$');
+  await page.keyboard.down('Control');
+  await page.keyboard.press('Equal');
+  await page.keyboard.press('Equal');
+  await page.keyboard.press('Minus');
+  await page.keyboard.up('Control');
+  await waitFor(page, () => window.__calls.filter((c) => c[0] === 'SaveSettings').length === 3);
+  const sizes = await page.evaluate(() => window.__calls.filter((c) => c[0] === 'SaveSettings').map((c) => c[1].fontSize));
+  assert.deepEqual(sizes, [15, 16, 15]);
+  assert.equal(await page.$eval('.pane:not(.hidden) .zoom-hint', (n) => n.textContent), '15 px');
+  const typed = await page.evaluate(() => window.__calls.filter((c) => c[0] === 'Write').map((c) => c[2]).join(''));
+  assert.ok(!typed.includes('\x1f'), 'Ctrl+- reached the shell');
+  await page.close();
+});
+
+test('typing goes to all tabs only while that is on', async () => {
+  const page = await app.open({ noFiles: true });
+  await connect(page, 'web-01');
+  await waitForText(page, 'web-01:~$');
+  await connect(page, 'web-02');
+  await waitForText(page, 'web-02:~$');
+  assert.equal(await page.$eval('#broadcast', (b) => b.classList.contains('hidden')), false);
+  await combo(page, 'KeyB');
+  assert.equal(await page.evaluate(() => document.body.classList.contains('broadcasting')), true);
+  await page.keyboard.type('uptime');
+  await page.keyboard.press('Enter');
+  await combo(page, 'KeyB');
+  await page.keyboard.type('ls');
+  await sleep(200);
+  const writes = await page.evaluate(() => window.__calls.filter((c) => c[0] === 'Write').map((c) => [c[1], c[2]]));
+  const to = (id) => writes.filter((w) => w[0] === id).map((w) => w[1]).join('');
+  assert.equal(to('c1'), 'uptime\r', 'web-01 got the broadcast but not the later typing');
+  assert.equal(to('c2'), 'uptime\rls');
+  await page.close();
+});
+
+test('a lost connection reconnects by itself', async () => {
+  const page = await app.open({ noFiles: true });
+  await connect(page, 'web-01');
+  await waitForText(page, 'web-01:~$');
+  await page.evaluate(() => window.__drop('c1'));
+  await waitForText(page, 'Reconnecting in 2 s');
+  await waitFor(page, () => window.__calls.filter((c) => c[0] === 'Connect').length === 2, null, 4000);
+  await waitFor(page, () => document.querySelector('.tab .tab-status.connected'));
+  await page.close();
+});
+
+test('Esc stops reconnecting', async () => {
+  const page = await app.open({ noFiles: true });
+  await connect(page, 'web-01');
+  await waitForText(page, 'web-01:~$');
+  await page.evaluate(() => window.__drop('c1'));
+  await waitForText(page, 'Reconnecting in 2 s');
+  await page.keyboard.press('Escape');
+  await waitForText(page, 'Stopped reconnecting');
+  await sleep(2500);
+  assert.equal(await page.evaluate(() => window.__calls.filter((c) => c[0] === 'Connect').length), 1);
+  await page.close();
+});
+
+test('session logs start with the connection', async () => {
+  const page = await app.open({ noFiles: true, logSessions: true });
+  await connect(page, 'web-01');
+  await waitForText(page, 'Logging to /home/me/.config/gophershell/logs/web-01_');
+  await waitForText(page, 'web-01:~$');
+  const call = await page.evaluate(() => window.__calls.find((c) => c[0] === 'StartLog'));
+  assert.deepEqual(call, ['StartLog', 'c1', 'web-01']);
+  await page.close();
+});
+
+test('a shell that exits does not reconnect', async () => {
+  const page = await app.open({ noFiles: true });
+  await connect(page, 'web-01');
+  await waitForText(page, 'web-01:~$');
+  await page.evaluate(() => window.__emit('term:closed:c1', 'exit'));
+  await waitForText(page, 'Connection closed.');
+  await sleep(300);
+  const text = (await page.evaluate(() => document.querySelector('.pane:not(.hidden) .xterm-rows').innerText));
+  assert.ok(!text.includes('Reconnecting'), text);
+  await page.close();
+});

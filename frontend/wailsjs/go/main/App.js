@@ -102,6 +102,10 @@ export function OpenConfigFolder() {
   return window['go']['main']['App']['OpenConfigFolder']();
 }
 
+export function OpenLogFolder() {
+  return window['go']['main']['App']['OpenLogFolder']();
+}
+
 export function OpenURL(arg1) {
   return window['go']['main']['App']['OpenURL'](arg1);
 }
@@ -184,6 +188,10 @@ export function StartDownload(arg1, arg2, arg3) {
 
 export function StartLocalShell(arg1, arg2, arg3) {
   return window['go']['main']['App']['StartLocalShell'](arg1, arg2, arg3);
+}
+
+export function StartLog(arg1, arg2) {
+  return window['go']['main']['App']['StartLog'](arg1, arg2);
 }
 
 export function StartShell(arg1, arg2, arg3) {

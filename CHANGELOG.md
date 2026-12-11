@@ -13,6 +13,12 @@ downloads are on the [Releases page](https://github.com/devEJesus/gophershell/re
   Cancel has the focus. Before, the only fix was editing `known_hosts` by hand.
 - Settings, Known hosts lists the trusted keys from `~/.ssh/known_hosts` (read only) and
   Gophershell's own file, where entries can be removed.
+- Font zoom with Ctrl+= / Ctrl+- / Ctrl+0 and Ctrl + mouse wheel, saved in the settings.
+- Typing in all tabs at once (Ctrl+Shift+B or the tab bar button), with an orange frame
+  around every terminal while it is on.
+- Automatic reconnect when a connection breaks, after 2, 5, 10, 20 and 30 seconds; Esc stops
+  it. A shell that exits normally is not reconnected.
+- Session logs: each tab's output, without terminal codes, saved to a text file.
 - UI tests: the frontend runs in headless Chrome against a mock backend in CI, and
   `npm run screenshots` regenerates the README screenshots.
 

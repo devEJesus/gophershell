@@ -36,6 +36,12 @@ type Settings struct {
 	ConfirmMultilinePaste bool `json:"confirmMultilinePaste"`
 	// CheckUpdates looks for a newer GitHub release at startup.
 	CheckUpdates bool `json:"checkUpdates"`
+	// AutoReconnect reconnects a tab whose connection broke (not one whose shell exited).
+	AutoReconnect bool `json:"autoReconnect"`
+	// LogSessions writes each tab's output, without terminal escape codes, to a
+	// file in LogFolder ("" means the "logs" folder next to settings.json).
+	LogSessions bool   `json:"logSessions"`
+	LogFolder   string `json:"logFolder"`
 }
 
 const defaultFontFamily = `"JetBrainsMono Nerd Font", "JetBrains Mono", "Cascadia Mono", Consolas, "DejaVu Sans Mono", monospace`
@@ -59,6 +65,7 @@ func defaultSettings() Settings {
 
 		ConfirmMultilinePaste: true,
 		CheckUpdates:          true,
+		AutoReconnect:         true,
 	}
 }
 
@@ -88,6 +95,7 @@ func (s Settings) normalize() Settings {
 	if s.EditorCommand == "" {
 		s.EditorCommand = d.EditorCommand
 	}
+	s.LogFolder = strings.TrimSpace(s.LogFolder)
 	s.FontSize = clamp(s.FontSize, 8, 32, d.FontSize)
 	s.Scrollback = clamp(s.Scrollback, 100, 100000, d.Scrollback)
 	return s

@@ -27,7 +27,11 @@ Built with Go, [Wails](https://wails.io) and [xterm.js](https://xtermjs.org).
 - Local shell tabs next to your SSH tabs: PowerShell on Windows, your login shell on Linux
 - Find in scrollback, clickable links, correct emoji and CJK widths
 - Reconnect a closed tab with Enter; rename tabs by double-clicking them
-- Keepalive: a dead connection closes the tab instead of hanging it
+- Keepalive: a dead connection closes the tab instead of hanging it, and the tab reconnects
+  by itself
+- Zoom the font with Ctrl+= / Ctrl+- / Ctrl+0 or Ctrl + mouse wheel
+- Type into all tabs at once, for running the same command on several servers
+- Optional session logs: each tab's output saved to a text file
 - Asks before pasting several lines that the shell would run as commands; optional Ctrl+V paste
 
 **Files panel**
@@ -94,6 +98,20 @@ makes a port on the server reach a host from this computer (`ssh -R`), and *SOCK
 SOCKS5 proxy that sends a browser's or any app's connections through the server (`ssh -D`).
 They listen on localhost only. The terminal shows each forward, or why one could not open.
 
+**Reconnect.** When a connection breaks (network down, server rebooting), the tab tries again
+after 2, 5, 10, 20 and 30 seconds, without asking for the password again. Press Esc to stop, or
+Enter to try right away. A shell you exit yourself is not reconnected. Turn it off under
+Settings, Terminal.
+
+**Typing in all tabs.** Press Ctrl+Shift+B or click **⇶ All tabs** in the tab bar. Everything you
+type or paste then goes to every connected tab, and each terminal gets an orange frame as a
+reminder. Press Ctrl+Shift+B again to stop.
+
+**Session logs.** Turn on *Save each tab's output to a log file* under Settings, Terminal. Each
+connection gets a text file named after the tab and the time, in the `logs` folder next to your
+settings or a folder you choose. Colours and other terminal codes are removed, so the logs read
+as plain text.
+
 **Two-factor logins.** When a server asks questions during login, such as a one-time code
 from an authenticator app, Gophershell shows them in a dialog. A plain password question is
 answered with the session's password, so you only type the code.
@@ -148,6 +166,9 @@ show it as an error.
 | Ctrl+Shift+D | Duplicate tab on the same connection |
 | Ctrl+Shift+E | Split: a second shell side by side (again to unsplit) |
 | Ctrl+Shift+S | Snippets |
+| Ctrl+Shift+B | Type in all tabs at once (again to stop) |
+| Ctrl+= / Ctrl+- / Ctrl+0 | Bigger / smaller / default font (also Ctrl + mouse wheel) |
+| Esc (while a tab waits to reconnect) | Stop reconnecting |
 | Ctrl+Shift+T | New local shell tab (also the `>_` button in the sidebar) |
 | Enter (in a closed tab) | Reconnect |
 | Double-click a tab | Rename it |
@@ -158,8 +179,8 @@ show it as an error.
 The ⚙ button in the sidebar opens the settings, in four sections:
 
 - **Appearance**: theme (click a card to preview it; Cancel restores the old one), font and size
-- **Terminal**: cursor shape and blink, scrollback length, copy on select, Ctrl+V paste,
-  multi-line paste check, renderer
+- **Terminal**: cursor shape and blink, scrollback length, copy on select, automatic
+  reconnect, session logs, Ctrl+V paste, multi-line paste check, renderer
 - **Files**: open the files panel on connect, follow the terminal folder, what double-clicking a file does, editor command
 - **About**: version, where your data is stored (with a button to open the folder), update check, project link
 

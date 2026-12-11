@@ -193,13 +193,19 @@ main {
     min-width: 0;
     min-height: 0;
 }
-#tabs {
+#tabbar {
     display: flex;
     background: var(--bg-2);
     border-bottom: 1px solid var(--border);
-    overflow-x: auto;
     min-height: 33px;
 }
+#tabs { display: flex; flex: 1; min-width: 0; overflow-x: auto; }
+#broadcast { flex: none; padding: 0 12px; white-space: nowrap; }
+#broadcast.on { color: var(--warn); }
+/* Typing goes to every tab: say so on every terminal. */
+body.broadcasting .pane::before { content: ''; position: absolute; inset: 0; border: 2px solid var(--warn); pointer-events: none; z-index: 11; }
+.zoom-hint { position: absolute; right: 14px; bottom: 10px; z-index: 12; padding: 3px 8px; border-radius: 4px; background: var(--bg-3); color: var(--text); font-size: 12px; opacity: 0; transition: opacity .3s; pointer-events: none; }
+.zoom-hint.show { opacity: 1; transition: none; }
 .tab {
     display: flex;
     align-items: center;
@@ -536,3 +542,4 @@ dialog menu .left { margin-right: auto; }
 .toast-actions { display: flex; gap: 8px; }
 .toast-close { position: absolute; top: 6px; right: 8px; font-size: 16px; line-height: 1; }
 @keyframes toast-in { from { opacity: 0; transform: translateY(8px); } }
+#open-log-folder { align-self: flex-end; height: 32px; margin-bottom: 10px; }

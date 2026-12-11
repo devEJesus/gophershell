@@ -116,6 +116,7 @@ func (a *App) getConn(id string) (*conn, error) {
 }
 
 func (a *App) closeConn(id string) {
+	a.closeLog(id)
 	a.mu.Lock()
 	if l, ok := a.locals[id]; ok {
 		delete(a.locals, id)
@@ -428,8 +429,18 @@ func (a *App) StartShell(id string, cols, rows int) error {
 		wg.Wait()
 		close(readersDone)
 	}()
-	go a.forwardOutput(id, func() { _ = sess.Wait() }, out, readersDone)
+	go a.forwardOutput(id, func() string { return closeReason(sess.Wait()) }, out, readersDone)
 	return nil
+}
+
+// closeReason tells a shell that exited (no error, or an exit status) from a
+// connection that broke (keepalive gave up, the network or server went away).
+func closeReason(err error) string {
+	var exit *ssh.ExitError
+	if err == nil || errors.As(err, &exit) {
+		return "exit"
+	}
+	return "lost"
 }
 
 // outputBuffer collects shell output until forwardOutput sends it to the UI.
@@ -460,13 +471,18 @@ func (o *outputBuffer) take() []byte {
 
 // forwardOutput sends output as base64 on "term:data:<id>", so multi-byte UTF-8
 // split across reads survives. The first chunk goes out at once (fast echo),
-// then sends are spaced by flushInterval. When the shell ends it fires "term:closed:<id>".
-// wait runs after the output has ended (for SSH: the session's exit status).
-func (a *App) forwardOutput(id string, wait func(), out *outputBuffer, readersDone <-chan struct{}) {
+// then sends are spaced by flushInterval. Output also goes to the tab's log, if
+// it has one. When the shell ends it fires "term:closed:<id>" with the reason:
+// "exit" when the shell exited, "lost" when the connection broke. wait runs
+// after the output has ended and returns why (for SSH: the session's Wait).
+func (a *App) forwardOutput(id string, wait func() string, out *outputBuffer, readersDone <-chan struct{}) {
 	event := "term:data:" + id
 	flush := func() {
 		if b := out.take(); len(b) > 0 {
 			a.emit(event, base64.StdEncoding.EncodeToString(b))
+			if l := a.getLog(id); l != nil {
+				l.write(b)
+			}
 		}
 	}
 	for {
@@ -476,9 +492,9 @@ func (a *App) forwardOutput(id string, wait func(), out *outputBuffer, readersDo
 			time.Sleep(flushInterval)
 		case <-readersDone:
 			flush()
-			wait()
+			reason := wait()
 			a.closeConn(id)
-			a.emit("term:closed:" + id)
+			a.emit("term:closed:"+id, reason)
 			return
 		}
 	}

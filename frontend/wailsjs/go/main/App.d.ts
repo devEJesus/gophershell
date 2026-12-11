@@ -52,6 +52,8 @@ export function OpenBackup():Promise<main.Backup>;
 
 export function OpenConfigFolder():Promise<void>;
 
+export function OpenLogFolder():Promise<void>;
+
 export function OpenURL(arg1:string):Promise<void>;
 
 export function ParseQuickConnect(arg1:string):Promise<main.Session>;
@@ -93,6 +95,8 @@ export function SftpRename(arg1:string,arg2:string,arg3:string):Promise<void>;
 export function StartDownload(arg1:string,arg2:string,arg3:boolean):Promise<string>;
 
 export function StartLocalShell(arg1:string,arg2:number,arg3:number):Promise<void>;
+
+export function StartLog(arg1:string,arg2:string):Promise<string>;
 
 export function StartShell(arg1:string,arg2:number,arg3:number):Promise<void>;
 

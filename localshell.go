@@ -78,7 +78,7 @@ func (a *App) StartLocalShell(id string, cols, rows int) error {
 		_ = cmd.Wait()
 		l.close() // the only place besides Disconnect that closes the pty
 	}()
-	go a.forwardOutput(id, func() {}, out, readersDone)
+	go a.forwardOutput(id, func() string { return "exit" }, out, readersDone)
 	return nil
 }
 

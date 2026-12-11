@@ -16,6 +16,9 @@ export namespace main {
 	    ctrlVPaste: boolean;
 	    confirmMultilinePaste: boolean;
 	    checkUpdates: boolean;
+	    autoReconnect: boolean;
+	    logSessions: boolean;
+	    logFolder: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new Settings(source);
@@ -38,6 +41,9 @@ export namespace main {
 	        this.ctrlVPaste = source["ctrlVPaste"];
 	        this.confirmMultilinePaste = source["confirmMultilinePaste"];
 	        this.checkUpdates = source["checkUpdates"];
+	        this.autoReconnect = source["autoReconnect"];
+	        this.logSessions = source["logSessions"];
+	        this.logFolder = source["logFolder"];
 	    }
 	}
 	export class Snippet {

@@ -39,6 +39,7 @@ and runs the terminals with xterm.js. The two sides talk in two ways:
 | `import*.go` | Importing sessions from OpenSSH, MobaXterm and PuTTY |
 | `forward.go` | Port forwards (local, remote, SOCKS) and parsing jump host lists |
 | `socks.go` | The SOCKS5 server behind dynamic forwards |
+| `sessionlog.go` | Session logs: one text file per tab, terminal codes removed |
 | `knownhosts.go` | Listing and removing known hosts, trusting a changed host key |
 | `keys.go` | Reading private keys: OpenSSH/PEM and PuTTY `.ppk` |
 | `backup.go` | Backup export and restore (`ExportBackup`, `OpenBackup`, `RestoreBackup`) |
@@ -57,6 +58,8 @@ The frontend then subscribes to that ID's events and calls `StartShell(id, cols,
 - `keepalive` sends `keepalive@openssh.com` every 30 seconds and closes the connection if
   the server does not answer within 15 seconds. That ends the shell, which fires
   `term:closed:<id>`, so a dead network shows up as a closed tab instead of a frozen one.
+  The event carries `"exit"` when the shell exited and `"lost"` when the connection broke;
+  only `"lost"` makes the frontend reconnect on its own.
 
 ### Terminal output
 

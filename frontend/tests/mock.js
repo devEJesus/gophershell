@@ -4,6 +4,8 @@
 //   noFiles: don't open the files panel on connect
 //   update: what CheckUpdate returns
 //   importScan: what ScanImports returns (shows the import dialog at startup)
+//   logSessions: turn session logs on
+// window.__drop(id) ends a connection as if the network broke.
 // window.__calls records backend calls that tests check.
 (() => {
   const opts = window.__mock ?? {};
@@ -13,6 +15,7 @@
   const b64 = (text) => btoa(unescape(encodeURIComponent(text)));
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   window.__emit = emit;
+  window.__drop = (id) => emit(`term:closed:${id}`, 'lost');
 
   window.runtime = new Proxy({
     EventsOnMultiple(name, cb) { if (!listeners.has(name)) listeners.set(name, []); listeners.get(name).push(cb); return () => {}; },
@@ -47,6 +50,7 @@
     fontFamily: '"JetBrains Mono", "DejaVu Sans Mono", monospace', fontSize: 14, scrollback: 3000,
     filesOnConnect: !opts.noFiles, copyOnSelect: false, followTerminal: false, fileOpen: 'download', editorCommand: 'vim',
     ctrlVPaste: false, confirmMultilinePaste: true, checkUpdates: true,
+    autoReconnect: true, logSessions: Boolean(opts.logSessions), logFolder: '',
   };
   const knownHosts = [
     { hosts: '(hashed)', keyType: 'ssh-ed25519', fingerprint: 'SHA256:q3bX0m8nLqv2F1pM0x7c2YzR2V9eWb1n4Jt8kQe3h5s', file: '/home/me/.ssh/known_hosts', line: 1, removable: false },
@@ -87,7 +91,8 @@
     ListFolders: async () => ['Acme / Production', 'Acme / Staging', 'Personal'],
     GetSettings: async () => ({ ...settings }),
     DefaultSettings: async () => ({ ...settings }),
-    SaveSettings: async (s) => Object.assign(settings, s),
+    SaveSettings: async (s) => { calls.push(['SaveSettings', s]); return Object.assign(settings, s); },
+    StartLog: async (id, name) => { calls.push(['StartLog', id, name]); return `/home/me/.config/gophershell/logs/${name}_2026-12-11_14-32-07.log`; },
     SaveSession: async (s) => { calls.push(['SaveSession', s]); return s; },
     ScanImports: async () => opts.importScan ?? { candidates: [], sources: [] },
     Version: async () => 'v0.8.0',

@@ -41,6 +41,8 @@ type App struct {
 	transfersMu sync.Mutex
 	transfers   map[string]*transfer
 
+	logs map[string]*sessionLog // tab output logs, by connection ID; under mu
+
 	// jumpSecrets are passwords typed for jump hosts, by "user@host:port".
 	jumpMu      sync.Mutex
 	jumpSecrets map[string]string
@@ -99,7 +101,12 @@ func (a *App) ConfigFolder() string {
 
 // OpenConfigFolder shows the config folder in the system file manager.
 func (a *App) OpenConfigFolder() {
-	p := filepath.ToSlash(a.ConfigFolder())
+	a.openFolder(a.ConfigFolder())
+}
+
+// openFolder shows a local folder in the system file manager.
+func (a *App) openFolder(dir string) {
+	p := filepath.ToSlash(dir)
 	if !strings.HasPrefix(p, "/") {
 		p = "/" + p // Windows: C:/Users/... -> file:///C:/Users/...
 	}

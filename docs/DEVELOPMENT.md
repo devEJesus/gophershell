@@ -57,6 +57,7 @@ The tests need no network and no real server:
 | `forward_test.go` | Jump hosts (with typed passwords), local, remote and SOCKS forwards |
 | `keys_test.go` | OpenSSH and PuTTY `.ppk` keys, passphrases |
 | `knownhosts_test.go` | Trusting a changed host key, listing and removing known hosts |
+| `sessionlog_test.go` | Session logs and removing terminal codes from them |
 | `update_test.go`, `backup_test.go`, `snippets_test.go` | Self-update against a fake release, backups, snippets |
 
 ### UI tests
@@ -64,7 +65,7 @@ The tests need no network and no real server:
 `frontend/tests/` runs the built frontend in headless Chrome or Chromium against a fake
 backend (`mock.js`) with sample servers. It covers connecting, split view, snippets, the paste
 check, the session dialog, jump host and second-factor prompts, a changed host key, known
-hosts and the update popup.
+hosts, the update popup, font zoom, typing in all tabs, reconnecting and session logs.
 
 ```sh
 cd frontend

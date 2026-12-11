@@ -9,7 +9,7 @@ import { SearchAddon } from '@xterm/addon-search';
 import { WebLinksAddon } from '@xterm/addon-web-links';
 import {
     ListSessions, SaveSession, DeleteSession,
-    ScanImports, ImportFile, ImportSessions, ListFolders, CreateFolder, RenameFolder, DeleteFolder, SftpRename, Duplicate, RememberSecret, ParseQuickConnect, Version, StartLocalShell, ConfigFolder, OpenConfigFolder, OpenURL, GetSettings, SaveSettings, DefaultSettings, CheckUpdate, InstallUpdate, TakeNotices, SetJumpSecret, AnswerAuthPrompt, ListKnownHosts, RemoveKnownHost, TrustChangedHostKey, ExportBackup, OpenBackup, RestoreBackup, RestartApp, ListSnippets, SaveSnippet, DeleteSnippet,
+    ScanImports, ImportFile, ImportSessions, ListFolders, CreateFolder, RenameFolder, DeleteFolder, SftpRename, Duplicate, RememberSecret, ParseQuickConnect, Version, StartLocalShell, ConfigFolder, OpenConfigFolder, OpenURL, GetSettings, SaveSettings, DefaultSettings, CheckUpdate, InstallUpdate, StartLog, OpenLogFolder, TakeNotices, SetJumpSecret, AnswerAuthPrompt, ListKnownHosts, RemoveKnownHost, TrustChangedHostKey, ExportBackup, OpenBackup, RestoreBackup, RestartApp, ListSnippets, SaveSnippet, DeleteSnippet,
     Connect, StartShell, Write, Resize, Disconnect, ConfirmHostKey,
     SftpHome, SftpList, SftpMkdir, SftpRemove, StartDownload, StartUpload, UploadPaths, CancelTransfer, UploadChunk, SftpMkdirAll,
 } from '../wailsjs/go/main/App';
@@ -675,6 +675,9 @@ let settings = {
     ctrlVPaste: false,
     confirmMultilinePaste: true,
     checkUpdates: true,
+    autoReconnect: true,
+    logSessions: false,
+    logFolder: '',
 };
 
 async function loadSettings() {
@@ -710,8 +713,8 @@ function applySettings() {
     }
 }
 
-const VALUE_FIELDS = ['theme', 'cursorStyle', 'renderer', 'fontFamily', 'fontSize', 'scrollback', 'fileOpen', 'editorCommand'];
-const CHECK_FIELDS = ['cursorBlink', 'filesOnConnect', 'copyOnSelect', 'followTerminal', 'ctrlVPaste', 'confirmMultilinePaste', 'checkUpdates'];
+const VALUE_FIELDS = ['theme', 'cursorStyle', 'renderer', 'fontFamily', 'fontSize', 'scrollback', 'fileOpen', 'editorCommand', 'logFolder'];
+const CHECK_FIELDS = ['cursorBlink', 'filesOnConnect', 'copyOnSelect', 'followTerminal', 'ctrlVPaste', 'confirmMultilinePaste', 'checkUpdates', 'autoReconnect', 'logSessions'];
 
 function fillSettingsForm(form, values) {
     for (const key of VALUE_FIELDS) form.elements[key].value = values[key];
@@ -797,6 +800,7 @@ async function renderKnownHosts() {
 }
 
 $('#settings-open-folder').addEventListener('click', () => OpenConfigFolder());
+$('#open-log-folder').addEventListener('click', () => OpenLogFolder().catch((err) => alertBox('Could not open the log folder', errText(err))));
 
 $('#backup-export').addEventListener('click', async () => {
     const status = $('#backup-status');
@@ -883,6 +887,9 @@ async function openSettings() {
             ctrlVPaste: form.elements.ctrlVPaste.checked,
             confirmMultilinePaste: form.elements.confirmMultilinePaste.checked,
             checkUpdates: form.elements.checkUpdates.checked,
+            autoReconnect: form.elements.autoReconnect.checked,
+            logSessions: form.elements.logSessions.checked,
+            logFolder: form.elements.logFolder.value,
         }),
     });
     if (action !== 'save') {
@@ -920,6 +927,7 @@ async function pasteText(tab, text) {
         tab.term.focus();
         if (!ok) return;
     }
+    tab.lastInputAt = performance.now();
     tab.term.paste(text);
 }
 
@@ -978,8 +986,9 @@ function createTab(session) {
     tab.sftp = buildSftpPanel(tab);
     tab.search = new SearchAddon();
     tab.searchBar = buildSearchBar(tab);
+    tab.zoomHint = el('div', { class: 'zoom-hint' });
     tab.pane = el('div', { class: 'pane' },
-        el('div', { class: 'term-wrap' }, termEl, tab.searchBar.root),
+        el('div', { class: 'term-wrap' }, termEl, tab.searchBar.root, tab.zoomHint),
         tab.sftp.root,
     );
 
@@ -1012,15 +1021,35 @@ function createTab(session) {
     term.onData((data) => {
         if (tab.state === 'connected') {
             Write(tab.connId, data).catch(() => {});
+            broadcastInput(tab, data);
         } else if (tab.state === 'closed' && data === '\r') {
+            cancelReconnect(tab);
             connectTab(tab);
+        } else if (tab.state === 'closed' && data === '\x1b' && tab.reconnectTimer) {
+            cancelReconnect(tab);
+            term.writeln('\x1b[90mStopped reconnecting. Press Enter to reconnect.\x1b[0m');
         }
     });
+    // Ctrl + mouse wheel zooms, like in a browser.
+    termEl.addEventListener('wheel', (e) => {
+        if (!e.ctrlKey) return;
+        e.preventDefault();
+        zoomFont(e.deltaY < 0 ? 1 : -1);
+    }, { passive: false });
     term.onResize(({ cols, rows }) => {
         if (tab.state === 'connected') Resize(tab.connId, cols, rows).catch(() => {});
     });
     let pasteShortcutAt = 0; // when a paste shortcut last fired, see the paste listener below
     term.attachCustomKeyEventHandler((e) => {
+        if (e.type === 'keydown') tab.lastInputAt = performance.now();
+        // Ctrl+= / Ctrl+- / Ctrl+0 zoom the terminal font for every tab.
+        const zoom = e.type === 'keydown' && e.ctrlKey && !e.shiftKey && !e.altKey &&
+            { Equal: 1, NumpadAdd: 1, Minus: -1, NumpadSubtract: -1, Digit0: 0, Numpad0: 0 }[e.code];
+        if (zoom !== false && zoom !== undefined) {
+            e.preventDefault();
+            zoomFont(zoom);
+            return false;
+        }
         if (e.type === 'keydown' && e.ctrlKey && !e.shiftKey && !e.altKey && e.code === 'KeyV' && settings.ctrlVPaste) {
             e.preventDefault();
             pasteShortcutAt = performance.now();
@@ -1051,6 +1080,10 @@ function createTab(session) {
         }
         if (e.code === 'KeyS') {
             openSnippets();
+            return false;
+        }
+        if (e.code === 'KeyB') {
+            setBroadcast(!broadcast);
             return false;
         }
         if (e.code === 'KeyV') {
@@ -1208,6 +1241,8 @@ function activate(tab, { focus = true } = {}) {
     }
     layoutSplit(pair);
     $('#empty').classList.toggle('hidden', tabs.size > 0);
+    $('#broadcast').classList.toggle('hidden', tabs.size < 2);
+    if (tabs.size < 2 && broadcast) setBroadcast(false);
     if (tab) {
         requestAnimationFrame(() => {
             for (const t of tabs) if (paneShown(t)) t.fit.fit();
@@ -1311,11 +1346,93 @@ function detach(tab) {
     tab.connId = null;
 }
 
-function markClosed(tab, message) {
+// With `reconnect`, a broken connection is retried on its own (if the setting is on).
+function markClosed(tab, message, { reconnect = false } = {}) {
     if (tab.state === 'disposed') return;
     detach(tab);
     setState(tab, 'closed');
     tab.term.writeln(`\r\n\x1b[90m${message} Press Enter to reconnect.\x1b[0m`);
+    if (reconnect && settings.autoReconnect && !tab.session.local) scheduleReconnect(tab);
+    else tab.reconnectAttempt = 0;
+}
+
+// Retries after 2, 5, 10, 20 and 30 seconds, then gives up until Enter.
+const RECONNECT_DELAYS = [2, 5, 10, 20, 30];
+
+function scheduleReconnect(tab) {
+    const attempt = tab.reconnectAttempt ?? 0;
+    if (attempt >= RECONNECT_DELAYS.length) {
+        tab.reconnectAttempt = 0;
+        tab.term.writeln('\x1b[90mStopped trying to reconnect.\x1b[0m');
+        return;
+    }
+    const delay = RECONNECT_DELAYS[attempt];
+    tab.reconnectAttempt = attempt + 1;
+    tab.term.writeln(`\x1b[90mReconnecting in ${delay} s (attempt ${attempt + 1} of ${RECONNECT_DELAYS.length}). Press Esc to stop.\x1b[0m`);
+    tab.reconnectTimer = setTimeout(() => {
+        tab.reconnectTimer = null;
+        if (tab.state === 'closed') connectTab(tab);
+    }, delay * 1000);
+}
+
+function cancelReconnect(tab) {
+    clearTimeout(tab.reconnectTimer);
+    tab.reconnectTimer = null;
+    tab.reconnectAttempt = 0;
+}
+
+// ---------- Font zoom ----------
+
+// Changes the terminal font size for every tab and saves it; 0 resets it.
+async function zoomFont(step) {
+    const size = step === 0 ? (await DefaultSettings()).fontSize : Math.min(32, Math.max(8, settings.fontSize + step));
+    if (size !== settings.fontSize) {
+        try {
+            await saveSettings({ ...settings, fontSize: size });
+        } catch {}
+    }
+    const hint = activeTab?.zoomHint;
+    if (!hint) return;
+    hint.textContent = `${settings.fontSize} px`;
+    hint.classList.add('show');
+    clearTimeout(hint.timer);
+    hint.timer = setTimeout(() => hint.classList.remove('show'), 700);
+}
+
+// ---------- Typing into all tabs ----------
+
+// While on, what is typed or pasted in one tab also goes to every other
+// connected tab. Only the user's own input is copied: data the terminal sends
+// by itself (answers to the program's queries) stays in its tab.
+let broadcast = false;
+
+function setBroadcast(on) {
+    broadcast = on;
+    const btn = $('#broadcast');
+    btn.classList.toggle('on', on);
+    btn.textContent = on ? '⇶ All tabs: on' : '⇶ All tabs';
+    document.body.classList.toggle('broadcasting', on);
+    activeTab?.term.focus();
+}
+
+function broadcastInput(from, data) {
+    if (!broadcast || performance.now() - (from.lastInputAt ?? 0) > 100) return;
+    for (const t of tabs) {
+        if (t !== from && t.state === 'connected') Write(t.connId, data).catch(() => {});
+    }
+}
+
+$('#broadcast').addEventListener('click', () => setBroadcast(!broadcast));
+
+// Session logs start before the shell, so the log has its first output too.
+async function startTabLog(tab, id) {
+    if (!settings.logSessions) return;
+    try {
+        const path = await StartLog(id, tab.label.textContent);
+        tab.term.writeln(`\x1b[90mLogging to ${path}\x1b[0m`);
+    } catch (err) {
+        tab.term.writeln(`\x1b[33mCould not start the session log: ${errText(err)}\x1b[0m`);
+    }
 }
 
 async function openSession(session) {
@@ -1416,6 +1533,7 @@ async function startLocalTab(tab) {
     tab.followInjected = true; // no files panel to follow
     EventsOn(`term:data:${id}`, (b64) => writeOutput(tab, atob(b64)));
     EventsOn(`term:closed:${id}`, () => markClosed(tab, 'Shell exited.'));
+    await startTabLog(tab, id);
     try {
         tab.fit.fit();
         await StartLocalShell(id, tab.term.cols, tab.term.rows);
@@ -1442,11 +1560,12 @@ async function connectTab(tab, duplicateOf = null) {
         if (errText(err).includes('unable to authenticate')) {
             tab.term.writeln('\x1b[33mAuthentication failed: wrong password, or the key is not in the server\'s ~/.ssh/authorized_keys.\x1b[0m');
         }
-        markClosed(tab, 'Connection failed.');
+        markClosed(tab, 'Connection failed.', { reconnect: tab.reconnectAttempt > 0 && !errText(err).includes('HOST KEY CHANGED') });
         if (errText(err).includes('HOST KEY CHANGED') && await offerNewHostKey(errText(err))) connectTab(tab);
         return;
     }
     if (id === null) return markClosed(tab, 'Cancelled.');
+    tab.reconnectAttempt = 0;
     if (tab.state === 'disposed') {
         Disconnect(id);
         return;
@@ -1464,7 +1583,8 @@ async function connectTab(tab, duplicateOf = null) {
         writeOutput(tab, atob(b64));
         scheduleFollowSetup(tab);
     });
-    EventsOn(`term:closed:${id}`, () => markClosed(tab, 'Connection closed.'));
+    EventsOn(`term:closed:${id}`, (reason) => markClosed(tab, reason === 'lost' ? 'Connection lost.' : 'Connection closed.', { reconnect: reason === 'lost' }));
+    await startTabLog(tab, id);
 
     try {
         tab.fit.fit();
@@ -1550,6 +1670,7 @@ function flushFollowFilter(tab, out) {
 }
 
 function closeTab(tab) {
+    cancelReconnect(tab);
     if (tab.connId) Disconnect(tab.connId);
     detach(tab);
     tab.state = 'disposed';

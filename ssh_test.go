@@ -423,7 +423,10 @@ func TestShellRoundTrip(t *testing.T) {
 	if err := a.Write(id, "exit\r"); err != nil {
 		t.Fatal(err)
 	}
-	waitEvent(t, events, func(e event) bool { return e.name == "term:closed:"+id })
+	closed := waitEvent(t, events, func(e event) bool { return e.name == "term:closed:"+id })
+	if len(closed.data) != 1 || closed.data[0] != "exit" {
+		t.Errorf("close reason = %v, want exit", closed.data)
+	}
 	if _, err := a.getConn(id); err == nil {
 		t.Error("connection still registered after shell exit")
 	}
@@ -533,5 +536,24 @@ func TestKeyboardInteractiveSecondFactor(t *testing.T) {
 			}
 			a.Disconnect(r.id)
 		})
+	}
+}
+
+func TestBrokenConnectionReportsLost(t *testing.T) {
+	srv := startTestServer(t, false)
+	a, events := newTestApp(t)
+	trustHost(t, a, srv, srv.signer.PublicKey())
+	id, err := a.Connect(srv.session(), testPassword)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.StartShell(id, 80, 24); err != nil {
+		t.Fatal(err)
+	}
+	c, _ := a.getConn(id)
+	c.client.Client.Close() // what keepalive does when the server stops answering
+	closed := waitEvent(t, events, func(e event) bool { return e.name == "term:closed:"+id })
+	if len(closed.data) != 1 || closed.data[0] != "lost" {
+		t.Errorf("close reason = %v, want lost", closed.data)
 	}
 }

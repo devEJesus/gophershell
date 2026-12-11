@@ -27,7 +27,10 @@
         </div>
     </aside>
     <main>
-        <div id="tabs"></div>
+        <div id="tabbar">
+            <div id="tabs"></div>
+            <button id="broadcast" class="icon hidden" title="Type in all tabs at once (Ctrl+Shift+B)">⇶ All tabs</button>
+        </div>
         <div id="panes">
             <div id="empty">
                 <h1>Gophershell</h1>
@@ -135,6 +138,14 @@
                     <h3>Behaviour</h3>
                     <label>Scrollback lines <input name="scrollback" type="number" min="100" max="100000" step="100"></label>
                     <label class="check"><input name="copyOnSelect" type="checkbox"> Copy selected text automatically</label>
+                    <h3>Connection</h3>
+                    <label class="check"><input name="autoReconnect" type="checkbox"> Reconnect automatically when a connection drops</label>
+                    <h3>Session logs</h3>
+                    <label class="check"><input name="logSessions" type="checkbox"> Save each tab's output to a log file</label>
+                    <div class="row">
+                        <label class="grow">Log folder <input name="logFolder" spellcheck="false" placeholder="logs folder next to your settings"></label>
+                        <button type="button" id="open-log-folder">Open</button>
+                    </div>
                     <h3>Paste</h3>
                     <label class="check"><input name="ctrlVPaste" type="checkbox"> Ctrl+V pastes (instead of sending ^V to the shell)</label>
                     <label class="check"><input name="confirmMultilinePaste" type="checkbox"> Ask before pasting several lines that the shell would run</label>
