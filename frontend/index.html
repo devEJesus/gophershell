@@ -105,6 +105,7 @@
                 <button type="button" data-section="appearance" class="active">Appearance</button>
                 <button type="button" data-section="terminal">Terminal</button>
                 <button type="button" data-section="files">Files</button>
+                <button type="button" data-section="hosts">Known hosts</button>
                 <button type="button" data-section="about">About</button>
             </nav>
             <div class="settings-body">
@@ -162,6 +163,13 @@
                     </div>
                 </section>
 
+                <section data-section="hosts" class="hidden">
+                    <h3>Trusted host keys</h3>
+                    <p class="muted">Gophershell checks every server against these keys. Remove a key to be asked again on the next connection. Keys from ~/.ssh/known_hosts are shown but never changed.</p>
+                    <div id="known-hosts"></div>
+                    <p id="known-hosts-status" class="muted"></p>
+                </section>
+
                 <section data-section="about" class="hidden">
                     <h3 id="settings-version">Gophershell</h3>
                     <p class="muted">A small SSH client for Linux and Windows, built with Go, Wails and xterm.js.</p>
@@ -203,6 +211,19 @@
         <menu>
             <button type="button" data-cancel>Cancel</button>
             <button value="ok" class="primary">OK</button>
+        </menu>
+    </form>
+</dialog>
+
+<dialog id="auth-dialog">
+    <form method="dialog">
+        <h2>Login</h2>
+        <p id="auth-host" class="muted"></p>
+        <p id="auth-instruction"></p>
+        <div id="auth-questions"></div>
+        <menu>
+            <button type="button" data-cancel>Cancel</button>
+            <button value="ok" class="primary">Continue</button>
         </menu>
     </form>
 </dialog>

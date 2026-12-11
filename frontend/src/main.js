@@ -9,7 +9,7 @@ import { SearchAddon } from '@xterm/addon-search';
 import { WebLinksAddon } from '@xterm/addon-web-links';
 import {
     ListSessions, SaveSession, DeleteSession,
-    ScanImports, ImportFile, ImportSessions, ListFolders, CreateFolder, RenameFolder, DeleteFolder, SftpRename, Duplicate, RememberSecret, ParseQuickConnect, Version, StartLocalShell, ConfigFolder, OpenConfigFolder, OpenURL, GetSettings, SaveSettings, DefaultSettings, CheckUpdate, InstallUpdate, TakeNotices, SetJumpSecret, ExportBackup, OpenBackup, RestoreBackup, RestartApp, ListSnippets, SaveSnippet, DeleteSnippet,
+    ScanImports, ImportFile, ImportSessions, ListFolders, CreateFolder, RenameFolder, DeleteFolder, SftpRename, Duplicate, RememberSecret, ParseQuickConnect, Version, StartLocalShell, ConfigFolder, OpenConfigFolder, OpenURL, GetSettings, SaveSettings, DefaultSettings, CheckUpdate, InstallUpdate, TakeNotices, SetJumpSecret, AnswerAuthPrompt, ListKnownHosts, RemoveKnownHost, TrustChangedHostKey, ExportBackup, OpenBackup, RestoreBackup, RestartApp, ListSnippets, SaveSnippet, DeleteSnippet,
     Connect, StartShell, Write, Resize, Disconnect, ConfirmHostKey,
     SftpHome, SftpList, SftpMkdir, SftpRemove, StartDownload, StartUpload, UploadPaths, CancelTransfer, UploadChunk, SftpMkdirAll,
 } from '../wailsjs/go/main/App';
@@ -56,13 +56,15 @@ function showDialog(dlg, { setup, collect } = {}) {
     return result;
 }
 
-async function confirmBox(title, message, { okLabel = 'OK', cancel = true } = {}) {
+// `risky` focuses Cancel, so pressing Enter does not confirm by accident.
+async function confirmBox(title, message, { okLabel = 'OK', cancel = true, risky = false } = {}) {
     const { action } = await showDialog($('#confirm-dialog'), {
         setup: () => {
             $('#confirm-title').textContent = title;
             $('#confirm-message').textContent = message;
             $('#confirm-ok').textContent = okLabel;
             $('#confirm-cancel').classList.toggle('hidden', !cancel);
+            if (risky) requestAnimationFrame(() => $('#confirm-cancel').focus());
         },
     });
     return action === 'ok';
@@ -754,6 +756,44 @@ for (const btn of document.querySelectorAll('.settings-nav [data-section]')) {
 function showSettingsSection(name) {
     for (const b of document.querySelectorAll('.settings-nav [data-section]')) b.classList.toggle('active', b.dataset.section === name);
     for (const sec of document.querySelectorAll('.settings-body section')) sec.classList.toggle('hidden', sec.dataset.section !== name);
+    if (name === 'hosts') renderKnownHosts();
+}
+
+// Trusted host keys from ~/.ssh/known_hosts (read only) and Gophershell's own
+// file, where entries can be removed so the next connection asks again.
+async function renderKnownHosts() {
+    const listEl = $('#known-hosts');
+    let list;
+    try {
+        list = await ListKnownHosts();
+    } catch (err) {
+        listEl.replaceChildren(el('p', { class: 'muted' }, errText(err)));
+        return;
+    }
+    if (!list.length) {
+        listEl.replaceChildren(el('p', { class: 'muted' }, 'No trusted hosts yet. A host is added here the first time you accept its key.'));
+        return;
+    }
+    listEl.replaceChildren(...list.map((h) => el('div', { class: 'known-host' },
+        el('span', { class: 'known-host-text' },
+            el('span', { class: 'known-host-name' }, h.hosts),
+            el('span', { class: 'known-host-key' }, `${h.keyType} ${h.fingerprint}`),
+        ),
+        h.removable
+            ? el('button', {
+                type: 'button',
+                title: 'Forget this key; the next connection asks again',
+                onclick: async () => {
+                    try {
+                        await RemoveKnownHost(h.line, h.fingerprint);
+                    } catch (err) {
+                        $('#known-hosts-status').textContent = errText(err);
+                    }
+                    renderKnownHosts();
+                },
+            }, 'Remove')
+            : el('span', { class: 'muted known-host-source', title: h.file }, '~/.ssh, read only'),
+    )));
 }
 
 $('#settings-open-folder').addEventListener('click', () => OpenConfigFolder());
@@ -1402,7 +1442,9 @@ async function connectTab(tab, duplicateOf = null) {
         if (errText(err).includes('unable to authenticate')) {
             tab.term.writeln('\x1b[33mAuthentication failed: wrong password, or the key is not in the server\'s ~/.ssh/authorized_keys.\x1b[0m');
         }
-        return markClosed(tab, 'Connection failed.');
+        markClosed(tab, 'Connection failed.');
+        if (errText(err).includes('HOST KEY CHANGED') && await offerNewHostKey(errText(err))) connectTab(tab);
+        return;
     }
     if (id === null) return markClosed(tab, 'Cancelled.');
     if (tab.state === 'disposed') {
@@ -2274,6 +2316,58 @@ EventsOn('hostkey:confirm', async (req) => {
         { okLabel: 'Trust' },
     );
     ConfirmHostKey(req.id, ok);
+});
+
+// A refused changed host key can be replaced, after a clear warning: it is
+// expected after a server reinstall, and a sign of an attack otherwise.
+async function offerNewHostKey(msg) {
+    const m = msg.match(/HOST KEY CHANGED for (\S+) \(was (\S+), now (\S+)\)/);
+    if (!m) return false;
+    const [, host, was, now] = m;
+    const ok = await confirmBox(
+        'Host key changed',
+        `The key of ${host} is not the one Gophershell knows.\n\n` +
+        `Known key:\n${was}\n\nNew key:\n${now}\n\n` +
+        'This happens when the server was reinstalled or its keys were regenerated. It can also mean someone ' +
+        'is intercepting the connection. Only trust the new key if you know why it changed, ideally after ' +
+        'comparing the fingerprint with the server\'s administrator.',
+        { okLabel: 'Trust new key', risky: true },
+    );
+    if (!ok) return false;
+    try {
+        await TrustChangedHostKey(host);
+        return true;
+    } catch (err) {
+        await alertBox('Could not save the new key', errText(err));
+        return false;
+    }
+}
+
+// ---------- Login questions ----------
+
+// The server asks questions during login (keyboard-interactive): one-time codes,
+// second factors, or a password it asks for itself. One field per question;
+// hidden ones are password fields.
+EventsOn('auth:prompt', async (req) => {
+    const box = $('#auth-questions');
+    const { action, data } = await showDialog($('#auth-dialog'), {
+        setup: () => {
+            $('#auth-host').textContent = req.host;
+            $('#auth-instruction').textContent = req.instruction ?? '';
+            $('#auth-instruction').classList.toggle('hidden', !req.instruction);
+            box.replaceChildren(...req.questions.map((q, i) => el('label', {},
+                q.trim(),
+                el('input', { type: req.echos[i] ? 'text' : 'password', autocomplete: 'off', spellcheck: 'false' }),
+            )));
+            requestAnimationFrame(() => box.querySelector('input')?.focus());
+        },
+        collect: () => {
+            const answers = [...box.querySelectorAll('input')].map((input) => input.value);
+            box.replaceChildren(); // do not keep answers in the page
+            return answers;
+        },
+    });
+    AnswerAuthPrompt(req.id, action === 'ok' ? data : [], action === 'ok');
 });
 
 // Shows a popup in the bottom right when GitHub has a newer release. Errors are

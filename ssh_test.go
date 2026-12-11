@@ -48,6 +48,12 @@ type testServer struct {
 
 func startTestServer(t *testing.T, ignoreKeepalive bool) *testServer {
 	t.Helper()
+	return startTestServerWith(t, ignoreKeepalive, nil)
+}
+
+// startTestServerWith lets configure change the server's login settings.
+func startTestServerWith(t *testing.T, ignoreKeepalive bool, configure func(*ssh.ServerConfig)) *testServer {
+	t.Helper()
 	_, priv, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
 		t.Fatal(err)
@@ -72,6 +78,9 @@ func startTestServer(t *testing.T, ignoreKeepalive bool) *testServer {
 		},
 	}
 	cfg.AddHostKey(signer)
+	if configure != nil {
+		configure(cfg)
+	}
 
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -465,4 +474,64 @@ func TestAutoAuthFallsBackToPassword(t *testing.T) {
 		t.Fatalf("auto with password: %v", err)
 	}
 	a.Disconnect(id)
+}
+
+// twoFactorServer logs in with keyboard-interactive only: the password, then a
+// one-time code in a second round, like PAM with Google Authenticator.
+func twoFactorServer(t *testing.T) *testServer {
+	return startTestServerWith(t, false, func(cfg *ssh.ServerConfig) {
+		cfg.PasswordCallback = nil
+		cfg.PublicKeyCallback = nil
+		cfg.KeyboardInteractiveCallback = func(c ssh.ConnMetadata, challenge ssh.KeyboardInteractiveChallenge) (*ssh.Permissions, error) {
+			ans, err := challenge("", "", []string{"Password: "}, []bool{false})
+			if err != nil || len(ans) != 1 || ans[0] != testPassword {
+				return nil, errors.New("wrong password")
+			}
+			ans, err = challenge("", "Enter the code from your app.", []string{"Verification code: "}, []bool{false})
+			if err != nil || len(ans) != 1 || ans[0] != "123456" {
+				return nil, errors.New("wrong code")
+			}
+			return nil, nil
+		}
+	})
+}
+
+func TestKeyboardInteractiveSecondFactor(t *testing.T) {
+	for _, cancel := range []bool{false, true} {
+		t.Run(strconv.FormatBool(cancel), func(t *testing.T) {
+			srv := twoFactorServer(t)
+			a, events := newTestApp(t)
+			trustHost(t, a, srv, srv.signer.PublicKey())
+
+			type result struct {
+				id  string
+				err error
+			}
+			done := make(chan result, 1)
+			go func() {
+				id, err := a.Connect(srv.session(), testPassword)
+				done <- result{id, err}
+			}()
+
+			// The password question is answered from the secret; only the code is asked.
+			e := waitEvent(t, events, func(e event) bool { return e.name == "auth:prompt" })
+			p := e.data[0].(AuthPrompt)
+			if len(p.Questions) != 1 || p.Questions[0] != "Verification code: " || p.Instruction != "Enter the code from your app." || p.Host != srv.session().User+"@"+srv.addr {
+				t.Fatalf("prompt = %+v", p)
+			}
+			a.AnswerAuthPrompt(p.ID, []string{"123456"}, !cancel)
+
+			r := <-done
+			if cancel {
+				if r.err == nil || !strings.Contains(r.err.Error(), "login cancelled") {
+					t.Fatalf("cancelled: err = %v", r.err)
+				}
+				return
+			}
+			if r.err != nil {
+				t.Fatalf("connect: %v", r.err)
+			}
+			a.Disconnect(r.id)
+		})
+	}
 }

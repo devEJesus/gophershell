@@ -282,6 +282,28 @@ export namespace main {
 		}
 	}
 	
+	export class KnownHost {
+	    hosts: string;
+	    keyType: string;
+	    fingerprint: string;
+	    file: string;
+	    line: number;
+	    removable: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new KnownHost(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.hosts = source["hosts"];
+	        this.keyType = source["keyType"];
+	        this.fingerprint = source["fingerprint"];
+	        this.file = source["file"];
+	        this.line = source["line"];
+	        this.removable = source["removable"];
+	    }
+	}
 	export class RestoreResult {
 	    sessions: number;
 	    skipped: number;

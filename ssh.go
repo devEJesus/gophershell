@@ -141,7 +141,7 @@ func (a *App) Connect(s Session, secret string) (string, error) {
 	if s.AuthType == "password" && secret == "" {
 		return "", errPasswordRequired
 	}
-	auth, cleanup, err := authMethods(s, secret)
+	auth, cleanup, err := authMethods(s, secret, a.askUser(fmt.Sprintf("%s@%s:%d", s.User, s.Host, s.Port)))
 	if err != nil {
 		return "", err
 	}
@@ -245,7 +245,7 @@ func (a *App) dialJumpHosts(s Session, hostKeyCallback ssh.HostKeyCallback) (*ss
 		if !typed {
 			secret = savedSecret(hop)
 		}
-		auth, cleanup, err := authMethods(hop, secret)
+		auth, cleanup, err := authMethods(hop, secret, a.askUser(name))
 		var client *ssh.Client
 		if err == nil {
 			client, err = dialVia(via, hop, auth, hostKeyCallback)
@@ -524,8 +524,20 @@ func (a *App) Disconnect(id string) {
 	a.closeConn(id)
 }
 
-func authMethods(s Session, secret string) ([]ssh.AuthMethod, func(), error) {
+// kiPrompter asks the user a server's keyboard-interactive questions (one-time
+// codes, second factors) and returns the answers in order.
+type kiPrompter func(user, instruction string, questions []string, echos []bool) ([]string, error)
+
+// errLoginCancelled is returned when the user cancels a login question.
+var errLoginCancelled = errors.New("login cancelled")
+
+// authMethods lists the login methods for s. Every type also offers
+// keyboard-interactive, so a server that asks for a second factor after a key
+// or password (TOTP, Duo) reaches the user through ask. ask may be nil
+// (tests): then every question is answered with the secret.
+func authMethods(s Session, secret string, ask kiPrompter) ([]ssh.AuthMethod, func(), error) {
 	noop := func() {}
+	interactive := keyboardInteractive(secret, ask)
 	switch s.AuthType {
 	case "key":
 		path := expandHome(s.KeyPath)
@@ -540,10 +552,10 @@ func authMethods(s Session, secret string) ([]ssh.AuthMethod, func(), error) {
 		if err != nil {
 			return nil, noop, fmt.Errorf("load key %s: %w", path, err)
 		}
-		return []ssh.AuthMethod{ssh.PublicKeys(signer)}, noop, nil
+		return []ssh.AuthMethod{ssh.PublicKeys(signer), interactive}, noop, nil
 
 	case "auto":
-		return autoAuthMethods(secret)
+		return autoAuthMethods(secret, interactive)
 
 	case "agent":
 		agentConn, err := dialAgent()
@@ -551,17 +563,16 @@ func authMethods(s Session, secret string) ([]ssh.AuthMethod, func(), error) {
 			return nil, noop, fmt.Errorf("connect to ssh-agent: %w", err)
 		}
 		signers := agent.NewClient(agentConn).Signers
-		return []ssh.AuthMethod{ssh.PublicKeysCallback(signers)}, func() { agentConn.Close() }, nil
+		return []ssh.AuthMethod{ssh.PublicKeysCallback(signers), interactive}, func() { agentConn.Close() }, nil
 
 	default:
-		password, interactive := passwordMethods(secret)
-		return []ssh.AuthMethod{password, interactive}, noop, nil
+		return []ssh.AuthMethod{ssh.Password(secret), interactive}, noop, nil
 	}
 }
 
 // autoAuthMethods tries what plain `ssh` would: the agent, unencrypted default
 // keys (~/.ssh/id_ed25519, id_ecdsa, id_rsa), then the password if one is given.
-func autoAuthMethods(secret string) ([]ssh.AuthMethod, func(), error) {
+func autoAuthMethods(secret string, interactive ssh.AuthMethod) ([]ssh.AuthMethod, func(), error) {
 	var methods []ssh.AuthMethod
 	cleanup := func() {}
 	if agentConn, err := dialAgent(); err == nil {
@@ -582,24 +593,93 @@ func autoAuthMethods(secret string) ([]ssh.AuthMethod, func(), error) {
 		methods = append(methods, ssh.PublicKeys(signers...))
 	}
 	if secret != "" {
-		password, interactive := passwordMethods(secret)
-		methods = append(methods, password, interactive)
+		methods = append(methods, ssh.Password(secret))
 	}
+	// Nothing to try without asking: let the frontend ask for a password first.
 	if len(methods) == 0 {
 		return nil, cleanup, errPasswordRequired
 	}
-	return methods, cleanup, nil
+	return append(methods, interactive), cleanup, nil
 }
 
-func passwordMethods(secret string) (ssh.AuthMethod, ssh.AuthMethod) {
-	answer := func(user, instruction string, questions []string, echos []bool) ([]string, error) {
-		answers := make([]string, len(questions))
-		for i := range answers {
-			answers[i] = secret
+// keyboardInteractive answers a lone hidden password question with the secret
+// (once, so a rejected password is not resent forever) and passes everything
+// else to ask. Rounds without questions only carry a message and need no answer.
+func keyboardInteractive(secret string, ask kiPrompter) ssh.AuthMethod {
+	usedSecret := false
+	return ssh.KeyboardInteractive(func(user, instruction string, questions []string, echos []bool) ([]string, error) {
+		if len(questions) == 0 {
+			return nil, nil
 		}
-		return answers, nil
+		if secret != "" && !usedSecret && len(questions) == 1 && !echos[0] && strings.Contains(strings.ToLower(questions[0]), "password") {
+			usedSecret = true
+			return []string{secret}, nil
+		}
+		if ask == nil {
+			answers := make([]string, len(questions))
+			for i := range answers {
+				answers[i] = secret
+			}
+			return answers, nil
+		}
+		return ask(user, instruction, questions, echos)
+	})
+}
+
+// AuthPrompt is a server's keyboard-interactive round, shown to the user.
+type AuthPrompt struct {
+	ID          string   `json:"id"`
+	Host        string   `json:"host"`
+	User        string   `json:"user"`
+	Instruction string   `json:"instruction"`
+	Questions   []string `json:"questions"`
+	Echos       []bool   `json:"echos"` // false: hide the answer (like a password)
+}
+
+type authAnswer struct {
+	answers []string
+	ok      bool
+}
+
+// askUser returns a kiPrompter that asks through the "auth:prompt" event and
+// waits for AnswerAuthPrompt, like host key confirmation.
+func (a *App) askUser(host string) kiPrompter {
+	return func(user, instruction string, questions []string, echos []bool) ([]string, error) {
+		id := newID()
+		ch := make(chan authAnswer, 1)
+		a.hostKeyMu.Lock()
+		a.pendingAuth[id] = ch
+		a.hostKeyMu.Unlock()
+		defer func() {
+			a.hostKeyMu.Lock()
+			delete(a.pendingAuth, id)
+			a.hostKeyMu.Unlock()
+		}()
+		a.emit("auth:prompt", AuthPrompt{ID: id, Host: host, User: user, Instruction: instruction, Questions: questions, Echos: echos})
+		select {
+		case ans := <-ch:
+			if !ans.ok || len(ans.answers) != len(questions) {
+				return nil, errLoginCancelled
+			}
+			return ans.answers, nil
+		case <-time.After(3 * time.Minute):
+			return nil, errLoginCancelled
+		}
 	}
-	return ssh.Password(secret), ssh.KeyboardInteractive(answer)
+}
+
+// AnswerAuthPrompt delivers the user's answers to a pending AuthPrompt; ok is
+// false when the user cancelled.
+func (a *App) AnswerAuthPrompt(id string, answers []string, ok bool) {
+	a.hostKeyMu.Lock()
+	ch := a.pendingAuth[id]
+	a.hostKeyMu.Unlock()
+	if ch != nil {
+		select {
+		case ch <- authAnswer{answers, ok}:
+		default:
+		}
+	}
 }
 
 func expandHome(p string) string {
@@ -640,8 +720,9 @@ func (a *App) hostKeyCallback() (ssh.HostKeyCallback, error) {
 			return err
 		}
 		if len(keyErr.Want) > 0 {
-			return fmt.Errorf("HOST KEY CHANGED for %s (got %s). Possible man-in-the-middle attack; connection refused. Remove the old key from known_hosts if the change is expected",
-				hostname, ssh.FingerprintSHA256(key))
+			a.rememberChangedKey(hostname, key)
+			return fmt.Errorf("HOST KEY CHANGED for %s (was %s, now %s). Possible man-in-the-middle attack; connection refused",
+				hostname, ssh.FingerprintSHA256(keyErr.Want[0].Key), ssh.FingerprintSHA256(key))
 		}
 		if !a.confirmHostKey(hostname, key) {
 			return errors.New("host key rejected")

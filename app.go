@@ -12,6 +12,7 @@ import (
 	"sync"
 
 	"github.com/wailsapp/wails/v2/pkg/runtime"
+	"golang.org/x/crypto/ssh"
 )
 
 // App is the Wails-bound backend. Every exported method is callable from JS.
@@ -34,6 +35,8 @@ type App struct {
 
 	hostKeyMu       sync.Mutex
 	pendingHostKeys map[string]chan bool
+	pendingAuth     map[string]chan authAnswer // keyboard-interactive questions, same lock
+	changedKeys     map[string]ssh.PublicKey   // last refused key per host, for TrustChangedHostKey
 
 	transfersMu sync.Mutex
 	transfers   map[string]*transfer
@@ -49,6 +52,7 @@ func NewApp() *App {
 		conns:           map[string]*conn{},
 		locals:          map[string]*localShell{},
 		pendingHostKeys: map[string]chan bool{},
+		pendingAuth:     map[string]chan authAnswer{},
 		transfers:       map[string]*transfer{},
 	}
 }

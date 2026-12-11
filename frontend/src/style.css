@@ -464,6 +464,13 @@ dialog menu .left { margin-right: auto; }
 .forward-row span { color: var(--muted); }
 .forward-row.socks span, .forward-row.socks .fwd-host, .forward-row.socks .fwd-target { visibility: hidden; }
 
+/* Known hosts */
+.known-host { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--border); }
+.known-host-text { flex: 1; min-width: 0; }
+.known-host-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.known-host-key { display: block; color: var(--muted); font: 11px ui-monospace, "Cascadia Mono", Consolas, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; user-select: text; }
+.known-host-source { font-size: 12px; white-space: nowrap; }
+
 /* Snippets */
 #snippets-dialog { width: 520px; }
 #snippet-list { list-style: none; margin: 8px 0 10px; padding: 0; max-height: 320px; overflow-y: auto; }
