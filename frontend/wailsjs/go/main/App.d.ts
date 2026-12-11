@@ -20,6 +20,8 @@ export function DeleteFolder(arg1:string):Promise<void>;
 
 export function DeleteSession(arg1:string):Promise<void>;
 
+export function DeleteSnippet(arg1:string):Promise<void>;
+
 export function Disconnect(arg1:string):Promise<void>;
 
 export function Duplicate(arg1:string):Promise<string>;
@@ -32,9 +34,13 @@ export function ImportFile():Promise<main.ImportScan>;
 
 export function ImportSessions(arg1:Array<main.Session>):Promise<number>;
 
+export function InstallUpdate():Promise<string>;
+
 export function ListFolders():Promise<Array<string>>;
 
 export function ListSessions():Promise<Array<main.Session>>;
+
+export function ListSnippets():Promise<Array<main.Snippet>>;
 
 export function OpenConfigFolder():Promise<void>;
 
@@ -48,9 +54,13 @@ export function RenameFolder(arg1:string,arg2:string):Promise<string>;
 
 export function Resize(arg1:string,arg2:number,arg3:number):Promise<void>;
 
+export function RestartApp():Promise<void>;
+
 export function SaveSession(arg1:main.Session):Promise<main.Session>;
 
 export function SaveSettings(arg1:main.Settings):Promise<main.Settings>;
+
+export function SaveSnippet(arg1:main.Snippet):Promise<main.Snippet>;
 
 export function ScanImports():Promise<main.ImportScan>;
 

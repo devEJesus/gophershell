@@ -19,6 +19,7 @@ type App struct {
 	ctx      context.Context
 	store    *sessionStore
 	settings *settingsStore
+	snippets *snippetStore
 	// emit sends an event to the frontend. Tests replace it to capture events.
 	emit func(event string, data ...interface{})
 
@@ -61,6 +62,8 @@ func (a *App) startup(ctx context.Context) {
 	}
 	a.store = &sessionStore{path: filepath.Join(dir, "sessions.json")}
 	a.settings = &settingsStore{path: filepath.Join(dir, "settings.json")}
+	a.snippets = &snippetStore{path: filepath.Join(dir, "snippets.json")}
+	removeOldExecutable() // left behind by a Windows self-update
 	a.knownHostsPath = filepath.Join(dir, "known_hosts")
 	if home, err := os.UserHomeDir(); err == nil {
 		a.extraKnownHosts = []string{filepath.Join(home, ".ssh", "known_hosts")}

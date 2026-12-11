@@ -180,10 +180,29 @@ export namespace main {
 	        this.checkUpdates = source["checkUpdates"];
 	    }
 	}
+	export class Snippet {
+	    id: string;
+	    name: string;
+	    command: string;
+	    run: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new Snippet(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.name = source["name"];
+	        this.command = source["command"];
+	        this.run = source["run"];
+	    }
+	}
 	export class UpdateInfo {
 	    available: boolean;
 	    latest: string;
 	    url: string;
+	    canInstall: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new UpdateInfo(source);
@@ -194,6 +213,7 @@ export namespace main {
 	        this.available = source["available"];
 	        this.latest = source["latest"];
 	        this.url = source["url"];
+	        this.canInstall = source["canInstall"];
 	    }
 	}
 

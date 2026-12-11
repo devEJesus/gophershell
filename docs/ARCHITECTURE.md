@@ -37,6 +37,8 @@ and runs the terminals with xterm.js. The two sides talk in two ways:
 | `sftp.go` | Listing, creating and deleting remote files |
 | `transfers.go` | Background uploads and downloads with progress |
 | `import*.go` | Importing sessions from OpenSSH, MobaXterm and PuTTY |
+| `snippets.go` | Saved commands (`snippets.json`): `ListSnippets`, `SaveSnippet`, `DeleteSnippet` |
+| `update.go` | Update check against GitHub releases; self-update (download, SHA-256 check, replace binary, restart) |
 
 ## Connections and tabs
 

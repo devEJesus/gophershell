@@ -80,7 +80,13 @@ jobs:
           pattern: package-*
           merge-multiple: true
 
+      # Self-update (update.go) refuses an archive that is not listed here.
+      - name: Checksums
+        run: sha256sum gophershell-${{ github.ref_name }}-* > SHA256SUMS
+
       - uses: softprops/action-gh-release@v2
         with:
-          files: gophershell-${{ github.ref_name }}-*
+          files: |
+            gophershell-${{ github.ref_name }}-*
+            SHA256SUMS
           generate_release_notes: true

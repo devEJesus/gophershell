@@ -9,7 +9,7 @@ import { SearchAddon } from '@xterm/addon-search';
 import { WebLinksAddon } from '@xterm/addon-web-links';
 import {
     ListSessions, SaveSession, DeleteSession,
-    ScanImports, ImportFile, ImportSessions, ListFolders, CreateFolder, RenameFolder, DeleteFolder, SftpRename, Duplicate, RememberSecret, ParseQuickConnect, Version, StartLocalShell, ConfigFolder, OpenConfigFolder, OpenURL, GetSettings, SaveSettings, DefaultSettings, CheckUpdate,
+    ScanImports, ImportFile, ImportSessions, ListFolders, CreateFolder, RenameFolder, DeleteFolder, SftpRename, Duplicate, RememberSecret, ParseQuickConnect, Version, StartLocalShell, ConfigFolder, OpenConfigFolder, OpenURL, GetSettings, SaveSettings, DefaultSettings, CheckUpdate, InstallUpdate, RestartApp, ListSnippets, SaveSnippet, DeleteSnippet,
     Connect, StartShell, Write, Resize, Disconnect, ConfirmHostKey,
     SftpHome, SftpList, SftpMkdir, SftpRemove, StartDownload, StartUpload, UploadPaths, CancelTransfer, UploadChunk, SftpMkdirAll,
 } from '../wailsjs/go/main/App';
@@ -647,7 +647,7 @@ function applySettings() {
         tab.term.options.scrollback = settings.scrollback;
         setRenderer(tab, settings.renderer);
         tab.sftp.syncFollow();
-        if (activeTab === tab) requestAnimationFrame(() => tab.fit.fit());
+        if (paneShown(tab)) requestAnimationFrame(() => tab.fit.fit());
     }
 }
 
@@ -829,6 +829,7 @@ function createTab(session) {
         tab.label,
         tab.saveBtn,
         tab.sftpBtn,
+        tab.splitBtn = el('button', { class: 'icon', title: 'Split: open a second shell side by side (Ctrl+Shift+E)', onclick: (e) => { e.stopPropagation(); toggleSplit(tab); } }, '◫'),
         el('button', { class: 'icon', title: 'Duplicate tab, reusing the connection (Ctrl+Shift+D)', onclick: (e) => { e.stopPropagation(); duplicateTab(tab); } }, '⧉'),
         el('button', { class: 'icon', title: 'Close', onclick: (e) => { e.stopPropagation(); closeTab(tab); } }, '✕'),
     );
@@ -842,6 +843,10 @@ function createTab(session) {
 
     $('#tabs').append(tab.header);
     $('#panes').append(tab.pane);
+    // In a split, clicking or typing in a pane makes its tab the active one.
+    tab.pane.addEventListener('focusin', () => {
+        if (tab.split && activeTab !== tab) activate(tab, { focus: false });
+    });
     term.open(termEl);
     term.loadAddon(new Unicode11Addon());
     term.unicode.activeVersion = '11';
@@ -894,8 +899,16 @@ function createTab(session) {
             duplicateTab(tab);
             return false;
         }
+        if (e.code === 'KeyE') {
+            toggleSplit(tab);
+            return false;
+        }
         if (e.code === 'KeyF') {
             tab.searchBar.open();
+            return false;
+        }
+        if (e.code === 'KeyS') {
+            openSnippets();
             return false;
         }
         if (e.code === 'KeyV') {
@@ -917,7 +930,7 @@ function createTab(session) {
         pasteText(tab, e.clipboardData?.getData('text/plain') ?? '');
     }, true);
     tab.resizeObserver = new ResizeObserver(() => {
-        if (activeTab === tab) fit.fit();
+        if (paneShown(tab)) fit.fit();
     });
     tab.resizeObserver.observe(termEl);
 
@@ -1039,20 +1052,105 @@ async function saveTabSession(tab) {
     tab.label.textContent = saved.name;
 }
 
-function activate(tab) {
+// Shows a tab, together with its split partner if it has one. `focus: false`
+// keeps keyboard focus where it is (used when a click already moved it).
+function activate(tab, { focus = true } = {}) {
     activeTab = tab;
+    const pair = tab?.split ?? null;
     for (const t of tabs) {
+        const shown = t === tab || (pair !== null && t.split === pair);
         t.header.classList.toggle('active', t === tab);
-        t.pane.classList.toggle('hidden', t !== tab);
+        t.header.classList.toggle('split-shown', shown && t !== tab);
+        t.pane.classList.toggle('hidden', !shown);
+        t.pane.classList.toggle('focused', pair !== null && t === tab);
     }
+    layoutSplit(pair);
     $('#empty').classList.toggle('hidden', tabs.size > 0);
     if (tab) {
         requestAnimationFrame(() => {
-            tab.fit.fit();
-            tab.term.focus();
+            for (const t of tabs) if (paneShown(t)) t.fit.fit();
+            if (focus) tab.term.focus();
         });
     }
 }
+
+const paneShown = (tab) => !tab.pane.classList.contains('hidden');
+
+// ---------- Split view ----------
+
+// Two tabs can share the view side by side. Both point at one pair object:
+// { left, right, ratio }, ratio being the left pane's share of the width.
+const splitDivider = el('div', { class: 'split-divider hidden', title: 'Drag to resize' });
+$('#panes').append(splitDivider);
+
+function layoutSplit(pair) {
+    for (const t of tabs) {
+        if (t.split === pair && pair) continue;
+        t.pane.style.left = t.pane.style.right = '';
+    }
+    splitDivider.classList.toggle('hidden', !pair);
+    if (!pair) return;
+    const pct = pair.ratio * 100;
+    pair.left.pane.style.left = '0';
+    pair.left.pane.style.right = `${100 - pct}%`;
+    pair.right.pane.style.left = `${pct}%`;
+    pair.right.pane.style.right = '0';
+    splitDivider.style.left = `${pct}%`;
+}
+
+// Splits a tab with a new shell on the same connection (a duplicate), or undoes
+// the split when the tab already has a partner. The partner stays open as its own tab.
+function toggleSplit(tab) {
+    if (tab.split) {
+        unsplit(tab.split);
+        activate(tab);
+        return;
+    }
+    duplicateTab(tab, { split: true });
+}
+
+function pairTabs(left, right) {
+    const pair = { left, right, ratio: 0.5 };
+    left.split = right.split = pair;
+    left.header.after(right.header);
+    for (const t of [left, right]) {
+        t.splitBtn.classList.add('on');
+        t.splitBtn.title = 'Unsplit (Ctrl+Shift+E)';
+    }
+}
+
+function unsplit(pair) {
+    for (const t of [pair.left, pair.right]) {
+        t.split = null;
+        t.header.classList.remove('split-shown');
+        t.pane.classList.remove('focused');
+        t.splitBtn.classList.remove('on');
+        t.splitBtn.title = 'Split: open a second shell side by side (Ctrl+Shift+E)';
+    }
+}
+
+splitDivider.addEventListener('pointerdown', (e) => {
+    const pair = activeTab?.split;
+    if (!pair) return;
+    e.preventDefault();
+    splitDivider.setPointerCapture(e.pointerId);
+    splitDivider.classList.add('dragging');
+    let frame = 0;
+    const move = (ev) => {
+        const rect = $('#panes').getBoundingClientRect();
+        pair.ratio = Math.min(Math.max((ev.clientX - rect.left) / rect.width, 0.2), 0.8);
+        layoutSplit(pair);
+        cancelAnimationFrame(frame);
+        frame = requestAnimationFrame(() => { pair.left.fit.fit(); pair.right.fit.fit(); });
+    };
+    const up = () => {
+        splitDivider.classList.remove('dragging');
+        splitDivider.removeEventListener('pointermove', move);
+        activeTab?.term.focus();
+    };
+    splitDivider.addEventListener('pointermove', move);
+    splitDivider.addEventListener('pointerup', up, { once: true });
+});
 
 function setState(tab, state) {
     tab.state = state;
@@ -1128,13 +1226,16 @@ async function updateSavedSecret(session, { value, remember }) {
     }
 }
 
-// Opens a second tab on the same connection: no new login.
-async function duplicateTab(source) {
-    if (source.session.local) {
-        openLocalShell();
-        return;
+// Opens a second tab on the same connection: no new login. A local shell gets a
+// new local shell. With `split` the new tab opens side by side with the source.
+async function duplicateTab(source, { split = false } = {}) {
+    const local = source.session.local;
+    const tab = createTab(local ? { ...LOCAL_SESSION } : source.session);
+    if (split) {
+        pairTabs(source, tab);
+        activate(tab);
     }
-    const tab = createTab(source.session);
+    if (local) return connectTab(tab);
     tab.secret = source.secret;
     await connectTab(tab, source.state === 'connected' ? source.connId : null);
 }
@@ -1290,10 +1391,13 @@ function closeTab(tab) {
     tab.resizeObserver.disconnect();
     clearTimeout(tab.followIdle);
     tab.term.dispose();
+    const partner = tab.split && (tab.split.left === tab ? tab.split.right : tab.split.left);
+    if (tab.split) unsplit(tab.split);
     tab.header.remove();
     tab.pane.remove();
     tabs.delete(tab);
-    if (activeTab === tab) activate([...tabs].at(-1) ?? null);
+    if (activeTab === tab) activate(partner || ([...tabs].at(-1) ?? null));
+    else if (partner) activate(activeTab);
 }
 
 // ---------- SFTP panel ----------
@@ -1916,6 +2020,126 @@ function toggleSftp(tab) {
     showSftp(tab, tab.sftp.root.classList.contains('hidden'));
 }
 
+// ---------- Snippets ----------
+
+// The palette lists saved commands; Enter or a click types the chosen one into
+// the active tab, or every connected tab with "Send to all open tabs". Editing
+// and deleting close the palette first (dialogs open one at a time), then reopen it.
+let snippetsToAll = false;
+
+async function openSnippets() {
+    for (;;) {
+        let list;
+        try {
+            list = await ListSnippets();
+        } catch (err) {
+            return alertBox('Could not load snippets', errText(err));
+        }
+        let chosen = null;
+        await showDialog($('#snippets-dialog'), {
+            setup: () => setupSnippetPalette(list, (c) => {
+                chosen = c;
+                $('#snippets-dialog').close('done');
+            }),
+            collect: () => { snippetsToAll = $('#snippet-all').checked; },
+        });
+        if (!chosen) {
+            activeTab?.term.focus();
+            return;
+        }
+        if (chosen.kind === 'send') return sendSnippet(chosen.snippet, snippetsToAll);
+        if (chosen.kind === 'edit') await editSnippet(chosen.snippet);
+        if (chosen.kind === 'delete' && await confirmBox('Delete snippet?', chosen.snippet.name, { okLabel: 'Delete' })) {
+            await DeleteSnippet(chosen.snippet.id).catch((err) => alertBox('Could not delete the snippet', errText(err)));
+        }
+    }
+}
+
+function setupSnippetPalette(list, choose) {
+    const search = $('#snippet-search');
+    const listEl = $('#snippet-list');
+    let shown = [];
+    let selected = 0;
+    const render = () => {
+        const q = search.value.trim().toLowerCase();
+        shown = list.filter((s) => !q || s.name.toLowerCase().includes(q) || s.command.toLowerCase().includes(q));
+        selected = Math.min(selected, Math.max(shown.length - 1, 0));
+        listEl.replaceChildren(...shown.map((s, i) => el('li', {
+            class: i === selected ? 'selected' : '',
+            title: s.command,
+            onclick: () => choose({ kind: 'send', snippet: s }),
+        },
+            el('span', { class: 'snippet-text' },
+                el('span', { class: 'snippet-name' }, s.name),
+                el('span', { class: 'snippet-command' }, s.command.split('\n').join(' ⏎ ')),
+            ),
+            s.run ? el('span', { class: 'snippet-run', title: 'Presses Enter after the command' }, 'runs') : '',
+            el('button', { type: 'button', class: 'icon', title: 'Edit', onclick: (e) => { e.stopPropagation(); choose({ kind: 'edit', snippet: s }); } }, '✎'),
+            el('button', { type: 'button', class: 'icon', title: 'Delete', onclick: (e) => { e.stopPropagation(); choose({ kind: 'delete', snippet: s }); } }, '✕'),
+        )));
+        listEl.querySelector('.selected')?.scrollIntoView({ block: 'nearest' });
+        $('#snippet-empty').classList.toggle('hidden', list.length > 0);
+    };
+    search.value = '';
+    search.oninput = () => { selected = 0; render(); };
+    search.onkeydown = (e) => {
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+            e.preventDefault();
+            selected = Math.max(0, Math.min(shown.length - 1, selected + (e.key === 'ArrowDown' ? 1 : -1)));
+            render();
+        }
+    };
+    // Enter sends the selected snippet from anywhere in the palette except a button.
+    $('#snippets-dialog').onkeydown = (e) => {
+        if (e.key !== 'Enter' || e.target.tagName === 'BUTTON') return;
+        e.preventDefault();
+        if (shown[selected]) choose({ kind: 'send', snippet: shown[selected] });
+    };
+    $('#snippet-new').onclick = () => choose({ kind: 'edit', snippet: null });
+    $('#snippet-all').checked = snippetsToAll;
+    $('#snippet-all').onchange = () => search.focus();
+    render();
+    requestAnimationFrame(() => search.focus());
+}
+
+// Opens the editor for a new (null) or existing snippet.
+async function editSnippet(snippet) {
+    const form = $('#snippet-edit-dialog form');
+    const { action, data } = await showDialog($('#snippet-edit-dialog'), {
+        setup: () => {
+            $('#snippet-edit-title').textContent = snippet ? 'Edit snippet' : 'New snippet';
+            form.elements.name.value = snippet?.name ?? '';
+            form.elements.command.value = snippet?.command ?? '';
+            form.elements.run.checked = snippet?.run ?? true;
+            requestAnimationFrame(() => form.elements[snippet ? 'command' : 'name'].focus());
+        },
+        collect: () => ({
+            id: snippet?.id ?? '',
+            name: form.elements.name.value,
+            command: form.elements.command.value,
+            run: form.elements.run.checked,
+        }),
+    });
+    if (action !== 'save') return;
+    try {
+        await SaveSnippet(data);
+    } catch (err) {
+        await alertBox('Could not save the snippet', errText(err));
+    }
+}
+
+// Types a snippet as if from the keyboard: each line ends with Enter, and the
+// last one too when the snippet runs.
+function sendSnippet(snippet, toAll) {
+    const targets = toAll ? [...tabs].filter((t) => t.state === 'connected') : [activeTab].filter((t) => t?.state === 'connected');
+    if (!targets.length) return alertBox('No open terminal', 'Connect a session or open a local shell first.');
+    const text = snippet.command.split('\n').join('\r') + (snippet.run ? '\r' : '');
+    for (const t of targets) Write(t.connId, text).catch(() => {});
+    activeTab?.term.focus();
+}
+
+$('#open-snippets').addEventListener('click', openSnippets);
+
 // ---------- Host key confirmation ----------
 
 EventsOn('hostkey:confirm', async (req) => {
@@ -1935,16 +2159,56 @@ async function checkForUpdate() {
     if (!settings.checkUpdates) return;
     try {
         const info = await CheckUpdate();
-        if (!info.available) return;
-        const toast = $('#update-toast');
-        $('#update-toast-title').textContent = `Gophershell ${info.latest} is available`;
-        $('#update-toast-text').textContent = `You have ${await Version()}.`;
-        $('#update-toast-open').onclick = () => {
-            OpenURL(info.url);
-            toast.classList.add('hidden');
-        };
-        toast.classList.remove('hidden');
+        if (info.available) showUpdateToast(info, await Version());
     } catch {}
+}
+
+// With canInstall the popup updates in place: download, then restart. Otherwise
+// (no checksums for this platform, or a binary folder that is not writable) it
+// links to the release page.
+function showUpdateToast(info, current) {
+    const toast = $('#update-toast');
+    const main = $('#update-toast-main');
+    const notes = $('#update-toast-notes');
+    const text = $('#update-toast-text');
+    const hide = () => toast.classList.add('hidden');
+    $('#update-toast-title').textContent = `Gophershell ${info.latest} is available`;
+    text.textContent = `You have ${current}.`;
+    notes.classList.toggle('hidden', !info.canInstall);
+    notes.onclick = () => OpenURL(info.url);
+    main.disabled = false;
+    if (!info.canInstall) {
+        main.textContent = 'Download';
+        main.onclick = () => { OpenURL(info.url); hide(); };
+    } else {
+        main.textContent = 'Update now';
+        main.onclick = async () => {
+            main.disabled = true;
+            text.textContent = 'Downloading…';
+            EventsOn('update:progress', (pct) => { text.textContent = `Downloading… ${pct}%`; });
+            try {
+                await InstallUpdate();
+                text.textContent = `${info.latest} is installed. Restart to use it.`;
+                main.textContent = 'Restart now';
+                main.disabled = false;
+                main.onclick = restartForUpdate;
+            } catch (err) {
+                text.textContent = `Update failed: ${errText(err)}`;
+                main.textContent = 'Download';
+                main.disabled = false;
+                main.onclick = () => { OpenURL(info.url); hide(); };
+            } finally {
+                EventsOff('update:progress');
+            }
+        };
+    }
+    toast.classList.remove('hidden');
+}
+
+async function restartForUpdate() {
+    const open = [...tabs].filter((t) => t.state === 'connected').length;
+    if (open && !(await confirmBox('Restart Gophershell?', `${open} open ${open === 1 ? 'tab closes' : 'tabs close'}. Saved sessions stay.`, { okLabel: 'Restart' }))) return;
+    RestartApp().catch((err) => alertBox('Could not restart', `${errText(err)}\n\nThe update is installed; start Gophershell again to use it.`));
 }
 
 $('#update-toast-close').addEventListener('click', () => $('#update-toast').classList.add('hidden'));

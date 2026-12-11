@@ -46,7 +46,7 @@ button.icon:hover { color: var(--text); }
 
 /* Text fields and dropdowns share one look. The native look is turned off because
    WebKitGTK draws <select> and number spinners with GTK widgets that ignore the theme. */
-input, select {
+input, select, textarea {
     -webkit-appearance: none;
     appearance: none;
     box-sizing: border-box;
@@ -62,8 +62,9 @@ input, select {
     margin: 0;
     user-select: text;
 }
-input:focus, select:focus { outline: none; border-color: var(--accent); }
-input:hover:not(:focus), select:hover:not(:focus) { border-color: var(--muted); }
+input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); }
+input:hover:not(:focus), select:hover:not(:focus), textarea:hover:not(:focus) { border-color: var(--muted); }
+textarea { height: auto; resize: vertical; font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 12px; }
 
 /* Chevron drawn with two gradients, so it follows the theme's --muted colour. */
 select {
@@ -178,11 +179,11 @@ input[type=checkbox]:focus-visible { outline: 2px solid var(--accent); outline-o
 #session-list li.session:hover .session-actions { display: flex; }
 #session-list li.hint { padding: 8px; color: var(--muted); }
 #session-list { flex: 1; }
-.sidebar-footer { padding: 6px; border-top: 1px solid var(--border); }
+.sidebar-footer { display: flex; gap: 4px; padding: 6px; border-top: 1px solid var(--border); }
 .sidebar-search { padding: 0 8px 6px; }
 .sidebar-search input { height: 28px; padding: 3px 8px; font-size: 12px; }
 .tab-rename { width: 120px; height: 22px; padding: 1px 4px; font-size: 13px; }
-.sidebar-footer button.icon { width: 100%; text-align: left; padding: 4px 6px; border-radius: 4px; }
+.sidebar-footer button.icon { flex: 1; text-align: left; padding: 4px 6px; border-radius: 4px; }
 .sidebar-footer button.icon:hover { background: var(--bg-3); }
 
 /* Main area */
@@ -210,6 +211,7 @@ main {
     color: var(--muted);
 }
 .tab.active { background: var(--bg); color: var(--text); box-shadow: inset 0 2px 0 var(--accent); }
+.tab.split-shown { background: var(--bg); color: var(--text); box-shadow: inset 0 2px 0 var(--border); }
 .tab-status { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
 .tab-status.connecting { background: var(--warn); }
 .tab-status.connected { background: var(--ok); }
@@ -229,6 +231,11 @@ main {
 }
 #empty h1 { color: var(--text); font-weight: 600; margin: 0 0 8px; }
 .pane { position: absolute; inset: 0; display: flex; }
+/* Split view: the focused pane gets an accent line along its top. */
+.pane.focused::after { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px; background: var(--accent); pointer-events: none; z-index: 11; }
+.split-divider { position: absolute; top: 0; bottom: 0; width: 7px; margin-left: -3px; z-index: 12; cursor: col-resize; }
+.split-divider::before { content: ''; position: absolute; top: 0; bottom: 0; left: 3px; width: 1px; background: var(--border); }
+.split-divider:hover::before, .split-divider.dragging::before { background: var(--accent); width: 2px; }
 .term-wrap { position: relative; flex: 1; min-width: 0; }
 .term { height: 100%; padding: 4px 0 0 6px; background: var(--bg); }
 .search-bar {
@@ -394,7 +401,7 @@ dialog {
 dialog::backdrop { background: rgba(0, 0, 0, .5); }
 dialog h2 { margin: 0 0 12px; font-size: 16px; }
 dialog label { display: block; margin-bottom: 10px; color: var(--muted); }
-dialog label input, dialog label select { margin-top: 3px; }
+dialog label input, dialog label select, dialog label textarea { margin-top: 3px; }
 dialog .row { display: flex; gap: 10px; }
 dialog .grow { flex: 1; }
 dialog .port { width: 90px; }
@@ -442,6 +449,17 @@ dialog menu { display: flex; justify-content: flex-end; gap: 8px; padding: 0; ma
 #import-sources-box summary { cursor: pointer; }
 #import-sources { margin: 6px 0 0; padding-left: 18px; user-select: text; word-break: break-all; }
 dialog menu .left { margin-right: auto; }
+
+/* Snippets */
+#snippets-dialog { width: 520px; }
+#snippet-list { list-style: none; margin: 8px 0 10px; padding: 0; max-height: 320px; overflow-y: auto; }
+#snippet-list li { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 4px; cursor: pointer; }
+#snippet-list li.selected { background: var(--bg-3); box-shadow: inset 3px 0 0 var(--accent); }
+#snippet-list .snippet-text { flex: 1; min-width: 0; }
+#snippet-list .snippet-name { display: block; }
+#snippet-list .snippet-command { display: block; color: var(--muted); font: 12px ui-monospace, "Cascadia Mono", Consolas, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#snippet-list .snippet-run { color: var(--muted); font-size: 11px; }
+#snippets-dialog p.hint { margin: 0; font-size: 12px; }
 
 /* Context menus */
 .menu {
@@ -494,5 +512,6 @@ dialog menu .left { margin-right: auto; }
     animation: toast-in 0.2s ease-out;
 }
 .toast p { margin: 4px 0 10px; }
+.toast-actions { display: flex; gap: 8px; }
 .toast-close { position: absolute; top: 6px; right: 8px; font-size: 16px; line-height: 1; }
 @keyframes toast-in { from { opacity: 0; transform: translateY(8px); } }

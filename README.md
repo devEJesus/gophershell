@@ -20,6 +20,8 @@ Built with Go, [Wails](https://wails.io) and [xterm.js](https://xtermjs.org).
 
 **Terminal**
 - Tabs; duplicate a tab to get a second shell on the same connection without logging in again
+- Split view: two shells side by side, with a draggable divider
+- Snippets: saved commands you send to the current tab or to every open tab at once
 - Local shell tabs next to your SSH tabs: PowerShell on Windows, your login shell on Linux
 - Find in scrollback, clickable links, correct emoji and CJK widths
 - Reconnect a closed tab with Enter; rename tabs by double-clicking them
@@ -88,6 +90,16 @@ for more: open in editor, rename, copy path, `cd` here in the terminal, upload h
 terminal editor*. Gophershell then types `vim '<file>'` (or your editor command) into the
 session's terminal, so you edit the file directly on the server.
 
+**Split view.** Press Ctrl+Shift+E or the ◫ button on a tab to open a second shell on the same
+connection next to it. Click a side to type there; drag the line between them to resize. Each side
+is still its own tab with its own files panel. Press Ctrl+Shift+E again to unsplit; closing one
+side gives the whole view to the other.
+
+**Snippets.** Click **⌘ Snippets** at the bottom of the sidebar or press Ctrl+Shift+S. Type to
+filter, then Enter or a click types the command into the active tab. Tick *Send to all open tabs*
+to run it on every connected server at once. A snippet can span several lines and either run
+(press Enter) or stay on the prompt for you to edit. Snippets are stored in `snippets.json`.
+
 **Follow the terminal folder.** Tick *Follow terminal folder* at the bottom of the
 files panel. For bash and zsh, Gophershell sends a one-line setup at the first prompt of
 each connection so the shell reports its folder; the line is hidden from the
@@ -102,6 +114,8 @@ show it as an error.
 | Ctrl+V | Paste, when *Ctrl+V pastes* is on in Settings (off by default: sends ^V to the shell) |
 | Ctrl+Shift+F | Find in scrollback (Enter / Shift+Enter: next / previous, Esc: close) |
 | Ctrl+Shift+D | Duplicate tab on the same connection |
+| Ctrl+Shift+E | Split: a second shell side by side (again to unsplit) |
+| Ctrl+Shift+S | Snippets |
 | Ctrl+Shift+T | New local shell tab (also the `>_` button in the sidebar) |
 | Enter (in a closed tab) | Reconnect |
 | Double-click a tab | Rename it |
@@ -122,7 +136,10 @@ shows the lines and asks first. Shells with bracketed paste (bash 5.1+, zsh, fis
 like vim do not run pasted lines, so there it pastes without asking.
 
 **Update check.** At startup Gophershell asks GitHub for the latest release. When a newer one
-exists, a small popup appears in the bottom-right corner with a button to open the release page. It sends
+exists, a small popup appears in the bottom-right corner. **Update now** downloads the new
+version, checks it against the release's SHA-256 checksums, replaces the program file and offers to
+restart. When the program's folder is not writable (for example a system-wide install), the popup
+links to the release page instead. It sends
 nothing about you or your sessions. Turn it off under Settings, About.
 
 Changes apply to open tabs immediately.
@@ -135,7 +152,7 @@ Windows.
 
 | What | Linux | Windows |
 |---|---|---|
-| Sessions, settings, known hosts | `~/.config/gophershell/` | `%AppData%\gophershell\` |
+| Sessions, settings, snippets, known hosts | `~/.config/gophershell/` | `%AppData%\gophershell\` |
 | Saved passwords | Secret Service (GNOME Keyring, KWallet) | Windows Credential Manager |
 
 `sessions.json` and `settings.json` are plain JSON and safe to back up or copy between
