@@ -35,6 +35,7 @@ Host db
     RemoteForward 9000 localhost:3000
     LocalForward /tmp/sock /run/sock
     DynamicForward 1080
+    ForwardAgent yes
 `))
 	if err != nil {
 		t.Fatal(err)
@@ -66,6 +67,9 @@ Host db
 	}
 	if !reflect.DeepEqual(db.Session.Forwards, wantForwards) {
 		t.Errorf("db forwards = %+v", db.Session.Forwards)
+	}
+	if !db.Session.ForwardAgent || vps.Session.ForwardAgent {
+		t.Errorf("ForwardAgent: db = %v, vps = %v", db.Session.ForwardAgent, vps.Session.ForwardAgent)
 	}
 	if db.Note != "ignored: LocalForward /tmp/sock /run/sock" {
 		t.Errorf("db note = %q", db.Note)

@@ -15,7 +15,10 @@ Built with Go, [Wails](https://wails.io) and [xterm.js](https://xtermjs.org).
 - Right-click menus on sessions, folders and files
 - Quick connect: type `user@host`, `host:port` or an `~/.ssh/config` alias and press Enter
 - Jump hosts (ProxyJump), also chained, and local, remote or SOCKS port forwards per session
-- Import from OpenSSH config (including ProxyJump and port forwards), MobaXterm (`MobaXterm.ini`) and PuTTY (Windows registry)
+- Agent forwarding (`ssh -A`) per session, through ssh-agent or the Windows OpenSSH agent
+- A colour per session that marks its tabs, for example red for production
+- Command palette (Ctrl+Shift+P): connect, switch tabs, run actions and open settings by typing
+- Import from OpenSSH config (including ProxyJump, port forwards and ForwardAgent), MobaXterm (`MobaXterm.ini`) and PuTTY (Windows registry)
 - Backup and restore of sessions, folders, snippets and settings in one file
 - Password, private key (OpenSSH or PuTTY `.ppk`), ssh-agent or automatic login (agent, default keys, then password)
 - Optional saved passwords in the OS keyring, never in plain files
@@ -56,10 +59,10 @@ Built with Go, [Wails](https://wails.io) and [xterm.js](https://xtermjs.org).
 | | |
 |---|---|
 | ![Sessions, terminal, files panel and the update popup](docs/screenshots/main.png) | ![Split view: two shells side by side](docs/screenshots/split.png) |
-| ![Snippets palette](docs/screenshots/snippets.png) | ![Session with a jump host and port forwards](docs/screenshots/session.png) |
+| ![Snippets palette](docs/screenshots/snippets.png) | ![Session with a colour, a jump host and port forwards](docs/screenshots/session.png) |
 | ![Settings and themes](docs/screenshots/settings.png) | ![Import dialog](docs/screenshots/import.png) |
 | ![Find in scrollback](docs/screenshots/search.png) | ![Second factor during login](docs/screenshots/two-factor.png) |
-| ![Trusted host keys](docs/screenshots/known-hosts.png) | |
+| ![Trusted host keys](docs/screenshots/known-hosts.png) | ![Command palette](docs/screenshots/palette.png) |
 
 ## Install
 
@@ -88,7 +91,16 @@ folder keeps its sessions and moves them up.
 Enter, or click **+** to create a saved session. Double-click a saved session to
 connect. A quick-connect tab shows a ☆ button to save it as a session.
 
-**Jump hosts and port forwards.** Open *Jump host and port forwards* in the session dialog.
+**Command palette.** Press Ctrl+Shift+P, also inside a terminal, or click **⌕ Commands** in the
+tab bar. Type a few letters of a session, an open tab, an action, a settings page or a snippet
+and press Enter. Letters may be left out: `homlab` finds *homelab*. Open tabs come before
+connecting the same session again.
+
+**Colours.** Pick a colour in the session dialog. Its tabs then get a stripe in that colour, the
+terminal a line along its top, and the session a mark in the sidebar, so a production server
+stands out from a test one.
+
+**Jump hosts and port forwards.** Open *Jump host, port forwards and agent* in the session dialog.
 Enter a jump host as `user@host:port`; separate several with commas to hop through them in
 order. A jump host that is also a saved session logs in like that session (its key, agent or
 saved password); any other uses automatic login (ssh-agent, then default keys). When a jump host
@@ -97,6 +109,12 @@ needs a password or key passphrase, Gophershell asks for it and remembers it unt
 makes a port on the server reach a host from this computer (`ssh -R`), and *SOCKS* starts a
 SOCKS5 proxy that sends a browser's or any app's connections through the server (`ssh -D`).
 They listen on localhost only. The terminal shows each forward, or why one could not open.
+
+**Agent forwarding.** Tick *Forward ssh-agent* in the same section to use your keys on the
+server, for example for `git pull` or to hop on to another server, without copying them there.
+It needs a running ssh-agent (on Windows, the OpenSSH Authentication Agent service). Turn it on
+only for servers you trust: while you are connected, anyone with root on the server can use
+your keys. The terminal says so when the server does not allow it (`AllowAgentForwarding no`).
 
 **Reconnect.** When a connection breaks (network down, server rebooting), the tab tries again
 after 2, 5, 10, 20 and 30 seconds, without asking for the password again. Press Esc to stop, or
@@ -165,6 +183,7 @@ show it as an error.
 | Ctrl+Shift+F | Find in scrollback (Enter / Shift+Enter: next / previous, Esc: close) |
 | Ctrl+Shift+D | Duplicate tab on the same connection |
 | Ctrl+Shift+E | Split: a second shell side by side (again to unsplit) |
+| Ctrl+Shift+P | Command palette: sessions, tabs, actions, settings, snippets |
 | Ctrl+Shift+S | Snippets |
 | Ctrl+Shift+B | Type in all tabs at once (again to stop) |
 | Ctrl+= / Ctrl+- / Ctrl+0 | Bigger / smaller / default font (also Ctrl + mouse wheel) |

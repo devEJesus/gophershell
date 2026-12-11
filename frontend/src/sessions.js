@@ -7,6 +7,7 @@ import { tabs } from './state.js';
 import { alertBox, confirmBox, promptBox, showDialog } from './dialogs.js';
 import { menuFromEvent } from './menu.js';
 import { openLocalShell, openSession } from './connect.js';
+import { setTabColor } from './tabs.js';
 
 function syncKeyField() {
     const form = $('#session-dialog form');
@@ -31,7 +32,7 @@ function saveCollapsedFolders() {
     } catch {}
 }
 
-let allSessions = [];
+export let allSessions = [];
 let allFolders = [];
 
 export async function refreshSessions() {
@@ -56,7 +57,7 @@ async function moveSession(session, folder) {
     }
 }
 
-async function newFolder(parent = '') {
+export async function newFolder(parent = '') {
     const name = await promptBox('New folder', parent ? `Inside ${parent}` : 'Use "A / B" for a folder inside another.');
     if (!name) return;
     try {
@@ -170,6 +171,7 @@ export function renderSessions() {
             class: `session${live.has(s.id) ? ' live' : ''}`,
             title: `${s.user}@${s.host}:${s.port}${live.has(s.id) ? ' (connected)' : ''}`,
             style: `padding-left: ${8 + depth * 14}px`,
+            ...(s.color ? { 'data-color': s.color } : {}),
             draggable: 'true',
             ondblclick: () => openSession(s),
             oncontextmenu: (e) => menuFromEvent(e, sessionMenu(s)),
@@ -328,14 +330,15 @@ export async function editSession(session) {
             form.reset();
             $('#session-dialog-title').textContent = session?.id ? 'Edit session' : 'New session';
             if (session) {
-                for (const key of ['name', 'folder', 'host', 'user', 'port', 'authType', 'keyPath', 'jumpHost']) {
+                for (const key of ['name', 'folder', 'host', 'user', 'port', 'authType', 'keyPath', 'jumpHost', 'color']) {
                     form.elements[key].value = session[key] ?? '';
                 }
                 form.elements.savePassword.checked = Boolean(session.savePassword);
+                form.elements.forwardAgent.checked = Boolean(session.forwardAgent);
             }
             const forwards = session?.forwards ?? [];
             $('#forward-list').replaceChildren(...forwards.map((f) => forwardRow(f)));
-            $('#session-advanced').open = Boolean(session?.jumpHost || forwards.length);
+            $('#session-advanced').open = Boolean(session?.jumpHost || forwards.length || session?.forwardAgent);
             $('#jump-list').replaceChildren(...allSessions
                 .filter((s) => s.id !== session?.id)
                 .map((s) => el('option', { value: `${s.user}@${s.host}:${s.port}` }, s.name)));
@@ -351,6 +354,8 @@ export async function editSession(session) {
             keyPath: form.elements.keyPath.value,
             jumpHost: form.elements.jumpHost.value,
             forwards: collectForwards(),
+            forwardAgent: form.elements.forwardAgent.checked,
+            color: form.elements.color.value,
             savePassword: form.elements.savePassword.checked && form.elements.authType.value !== 'agent',
         }),
     });
@@ -358,6 +363,10 @@ export async function editSession(session) {
 
     try {
         const saved = await SaveSession({ ...data, id: session?.id ?? '', port: Number(data.port) || 22 });
+        // Open tabs of the session take the new colour now, the rest on reconnect.
+        for (const t of tabs) {
+            if (saved.id && t.session.id === saved.id) setTabColor(t, saved.color);
+        }
         await refreshSessions();
         return saved;
     } catch (err) {

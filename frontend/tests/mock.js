@@ -29,12 +29,12 @@
   const base = { port: 22, forwards: [], jumpHost: '' };
   const sessions = [
     { ...base, id: 's1', name: 'homelab', host: '192.168.1.20', user: 'pi', authType: 'auto', folder: '' },
-    { ...base, id: 's2', name: 'web-01', host: 'web-01.acme.example', user: 'deploy', authType: 'agent', folder: 'Acme / Production' },
-    { ...base, id: 's3', name: 'web-02', host: 'web-02.acme.example', user: 'deploy', authType: 'agent', folder: 'Acme / Production' },
+    { ...base, id: 's2', name: 'web-01', host: 'web-01.acme.example', user: 'deploy', authType: 'agent', folder: 'Acme / Production', color: 'red' },
+    { ...base, id: 's3', name: 'web-02', host: 'web-02.acme.example', user: 'deploy', authType: 'agent', folder: 'Acme / Production', color: 'red' },
     { ...base, id: 's4', name: 'db-primary', host: '10.0.2.15', user: 'deploy', authType: 'agent', folder: 'Acme / Production',
-      jumpHost: 'deploy@bastion.acme.example:22',
+      jumpHost: 'deploy@bastion.acme.example:22', color: 'red', forwardAgent: true,
       forwards: [{ type: 'local', listenPort: 5432, host: 'localhost', port: 5432 }, { type: 'remote', listenPort: 9000, host: 'localhost', port: 3000 }] },
-    { ...base, id: 's5', name: 'staging', host: 'staging.acme.example', user: 'deploy', authType: 'agent', folder: 'Acme / Staging' },
+    { ...base, id: 's5', name: 'staging', host: 'staging.acme.example', user: 'deploy', authType: 'agent', folder: 'Acme / Staging', color: 'yellow' },
     { ...base, id: 's6', name: 'build-box', host: 'build.home.example', port: 2222, user: 'me', authType: 'key', keyPath: '~/.ssh/id_ed25519', folder: 'Personal' },
     { ...base, id: 's7', name: 'vpn-gateway', host: 'vpn.acme.example', user: 'admin', authType: 'password', folder: 'Acme / Production' },
     { ...base, id: 's8', name: 'rebuilt', host: 'rebuilt.acme.example', user: 'deploy', authType: 'agent', folder: 'Personal' },

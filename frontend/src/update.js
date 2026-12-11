@@ -8,12 +8,17 @@ import { alertBox, confirmBox } from './dialogs.js';
 
 // Shows a popup in the bottom right when GitHub has a newer release. Errors are
 // ignored: being offline is no reason to bother the user.
-export async function checkForUpdate() {
-    if (!settings.checkUpdates) return;
+// With `manual` (asked for from the command palette) it always answers, also
+// when there is no update or GitHub cannot be reached.
+export async function checkForUpdate({ manual = false } = {}) {
+    if (!settings.checkUpdates && !manual) return;
     try {
         const info = await CheckUpdate();
         if (info.available) showUpdateToast(info, await Version());
-    } catch {}
+        else if (manual) await alertBox('No update', `Gophershell ${await Version()} is the latest version.`);
+    } catch (err) {
+        if (manual) await alertBox('Could not check for updates', errText(err));
+    }
 }
 
 // With canInstall the popup updates in place: download, then restart. Otherwise

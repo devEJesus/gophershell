@@ -38,6 +38,7 @@ and runs the terminals with xterm.js. The two sides talk in two ways:
 | `transfers.go` | Background uploads and downloads with progress |
 | `import*.go` | Importing sessions from OpenSSH, MobaXterm and PuTTY |
 | `forward.go` | Port forwards (local, remote, SOCKS) and parsing jump host lists |
+| `agentforward.go` | Agent forwarding: joins the server's `auth-agent@openssh.com` channels to the local agent |
 | `socks.go` | The SOCKS5 server behind dynamic forwards |
 | `sessionlog.go` | Session logs: one text file per tab, terminal codes removed |
 | `knownhosts.go` | Listing and removing known hosts, trusting a changed host key |
@@ -156,6 +157,7 @@ starts the app.
 | `follow.js` | Follow terminal folder (OSC 7) |
 | `sftp.js`, `dragdrop.js` | Files panel and transfers; uploads of dropped files |
 | `snippets.js`, `update.js` | Snippets palette; the update popup |
+| `palette.js` | Command palette: one fuzzy search over tabs, sessions, actions, settings, snippets |
 
 Modules import each other in cycles (tabs need sessions and the other way round). That
 works because top-level code only defines functions and adds event listeners; nothing

@@ -94,6 +94,8 @@ export namespace main {
 	    savePassword: boolean;
 	    jumpHost: string;
 	    forwards: Forward[];
+	    forwardAgent: boolean;
+	    color: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new Session(source);
@@ -112,6 +114,8 @@ export namespace main {
 	        this.savePassword = source["savePassword"];
 	        this.jumpHost = source["jumpHost"];
 	        this.forwards = this.convertValues(source["forwards"], Forward);
+	        this.forwardAgent = source["forwardAgent"];
+	        this.color = source["color"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {

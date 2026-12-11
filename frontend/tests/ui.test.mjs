@@ -89,6 +89,68 @@ test('session dialog edits jump host and forwards, SOCKS has no target', async (
   await page.close();
 });
 
+test('session dialog sets a colour and agent forwarding', async () => {
+  const page = await app.open();
+  assert.equal(await page.$eval('#session-list li.session[data-color=red] .session-name', (n) => n.textContent), 'web-01');
+  await clickText(page, '#session-list li.session', 'homelab', { button: 'right' });
+  await clickText(page, '.menu button, .menu li, .menu div', 'Edit');
+  await waitFor(page, () => document.querySelector('#session-dialog[open]'));
+  assert.equal(await page.$eval('#session-dialog input[name=color]:checked', (i) => i.value), '');
+  await page.click('#session-dialog .swatch[data-color=purple]');
+  await page.click('#session-advanced summary');
+  await page.click('#session-dialog input[name=forwardAgent]');
+  await page.click('#session-dialog button[value=save]');
+  const saved = await waitFor(page, () => window.__calls.find((c) => c[0] === 'SaveSession')?.[1]);
+  assert.equal(saved.color, 'purple');
+  assert.equal(saved.forwardAgent, true);
+  await page.close();
+});
+
+test('a coloured session marks its tab and terminal', async () => {
+  const page = await app.open({ noFiles: true });
+  await connect(page, 'web-01');
+  await waitForText(page, 'web-01:~$');
+  assert.equal(await page.$eval('.tab.active', (t) => t.dataset.color), 'red');
+  assert.equal(await page.$eval('.pane:not(.hidden)', (p) => p.dataset.color), 'red');
+  await page.close();
+});
+
+test('the command palette connects, switches tabs and opens settings pages', async () => {
+  const page = await app.open({ noFiles: true });
+  await combo(page, 'KeyP');
+  await waitFor(page, () => document.querySelector('#palette-dialog[open]'));
+  await page.keyboard.type('web 02');
+  assert.equal(await page.$eval('#palette-list li.selected .palette-label', (n) => n.textContent), 'web-02');
+  await page.keyboard.press('Enter');
+  await waitForText(page, 'web-02:~$');
+
+  // From inside the terminal; the shortcut must not reach the shell.
+  await combo(page, 'KeyP');
+  await waitFor(page, () => document.querySelector('#palette-dialog[open]'));
+  await page.keyboard.type('homlab');
+  await page.keyboard.press('Enter');
+  await waitForText(page, 'homelab');
+  assert.equal(await page.$$eval('.tab', (t) => t.length), 2);
+
+  await combo(page, 'KeyP');
+  await waitFor(page, () => document.querySelector('#palette-dialog[open]'));
+  await page.keyboard.type('web-02');
+  const groups = await page.$$eval('#palette-list li .palette-group', (n) => n.map((x) => x.textContent));
+  assert.equal(groups[0], 'Tab', 'an open tab comes before connecting again');
+  await page.keyboard.press('Enter');
+  await waitFor(page, () => document.querySelector('.tab.active .tab-label')?.textContent === 'web-02');
+
+  await combo(page, 'KeyP');
+  await waitFor(page, () => document.querySelector('#palette-dialog[open]'));
+  await page.keyboard.type('known hosts');
+  await page.keyboard.press('Enter');
+  await waitFor(page, () => document.querySelector('#settings-dialog[open] .settings-nav .active')?.dataset.section === 'hosts');
+  const writes = await page.evaluate(() => window.__calls.filter((c) => c[0] === 'Write').map((c) => c[2]).join(''));
+  assert.ok(!writes.includes('\x10'), 'Ctrl+Shift+P reached the shell');
+  assert.deepEqual(page.errors, []);
+  await page.close();
+});
+
 test('a jump host asks for its own password', async () => {
   const page = await app.open({ noFiles: true });
   await connect(page, 'db-primary');

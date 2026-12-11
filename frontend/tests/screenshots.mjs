@@ -10,7 +10,7 @@ const run = async (page, cmd) => { await page.keyboard.type(cmd); await page.key
 const app = await start();
 
 { // Sessions, terminal, files panel and the update popup.
-  const page = await app.open({ update: { available: true, latest: 'v0.8.1', url: 'https://example.com', canInstall: true } });
+  const page = await app.open({ update: { available: true, latest: 'v0.9.1', url: 'https://example.com', canInstall: true } });
   await connect(page, 'web-01');
   await waitForText(page, 'web-01:~$');
   await run(page, 'ls -la');
@@ -41,7 +41,20 @@ const app = await start();
   await shot(page, 'snippets');
   await page.close();
 }
-{ // Session with a jump host and port forwards.
+{ // The command palette over two tabs.
+  const page = await app.open({ noFiles: true });
+  await connect(page, 'web-01');
+  await waitForText(page, 'web-01:~$');
+  await connect(page, 'homelab');
+  await waitForText(page, 'homelab');
+  await combo(page, 'KeyP');
+  await sleep(300);
+  await page.keyboard.type('web');
+  await sleep(200);
+  await shot(page, 'palette');
+  await page.close();
+}
+{ // Session with a colour, a jump host, port forwards and agent forwarding.
   const page = await app.open();
   await clickText(page, '#session-list li.session', 'db-primary', { button: 'right' });
   await clickText(page, '.menu button, .menu li, .menu div', 'Edit');

@@ -17,6 +17,7 @@ import (
 
 	"github.com/pkg/sftp"
 	"golang.org/x/crypto/ssh"
+	"golang.org/x/crypto/ssh/agent"
 	"golang.org/x/crypto/ssh/knownhosts"
 )
 
@@ -44,6 +45,9 @@ type testServer struct {
 	signer ssh.Signer
 	// ignoreKeepalive makes the server never answer global requests, like a dead peer.
 	ignoreKeepalive bool
+	// agentKeys, when set, makes the server accept agent forwarding and send
+	// the keys it then lists through the forwarded agent.
+	agentKeys chan []*agent.Key
 }
 
 func startTestServer(t *testing.T, ignoreKeepalive bool) *testServer {
@@ -137,7 +141,7 @@ func (srv *testServer) serveConn(nc net.Conn, cfg *ssh.ServerConfig) {
 		if err != nil {
 			return
 		}
-		go handleSession(ch, chReqs)
+		go srv.handleSession(sc, ch, chReqs)
 	}
 }
 
@@ -225,9 +229,14 @@ func (srv *testServer) remoteForward(sc *ssh.ServerConn, req *ssh.Request) {
 	}()
 }
 
-func handleSession(ch ssh.Channel, reqs <-chan *ssh.Request) {
+func (srv *testServer) handleSession(sc *ssh.ServerConn, ch ssh.Channel, reqs <-chan *ssh.Request) {
 	for req := range reqs {
 		switch req.Type {
+		case "auth-agent-req@openssh.com":
+			req.Reply(srv.agentKeys != nil, nil)
+			if srv.agentKeys != nil {
+				go srv.listForwardedAgent(sc)
+			}
 		case "pty-req", "window-change", "env":
 			req.Reply(true, nil)
 		case "shell":
@@ -249,6 +258,20 @@ func handleSession(ch ssh.Channel, reqs <-chan *ssh.Request) {
 			req.Reply(false, nil)
 		}
 	}
+}
+
+// listForwardedAgent asks the client's agent for its keys, as a program on
+// the server would after ssh -A.
+func (srv *testServer) listForwardedAgent(sc *ssh.ServerConn) {
+	ch, reqs, err := sc.OpenChannel("auth-agent@openssh.com", nil)
+	if err != nil {
+		srv.agentKeys <- nil
+		return
+	}
+	go ssh.DiscardRequests(reqs)
+	defer ch.Close()
+	keys, _ := agent.NewClient(ch).List()
+	srv.agentKeys <- keys
 }
 
 func echoShell(ch ssh.Channel) {

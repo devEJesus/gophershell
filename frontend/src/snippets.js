@@ -114,7 +114,7 @@ async function editSnippet(snippet) {
 
 // Types a snippet as if from the keyboard: each line ends with Enter, and the
 // last one too when the snippet runs.
-function sendSnippet(snippet, toAll) {
+export function sendSnippet(snippet, toAll) {
     const targets = toAll ? [...tabs].filter((t) => t.state === 'connected') : [activeTab].filter((t) => t?.state === 'connected');
     if (!targets.length) return alertBox('No open terminal', 'Connect a session or open a local shell first.');
     const text = snippet.command.split('\n').join('\r') + (snippet.run ? '\r' : '');

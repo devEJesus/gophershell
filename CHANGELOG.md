@@ -5,6 +5,21 @@ downloads are on the [Releases page](https://github.com/devEJesus/gophershell/re
 
 ## Unreleased
 
+## 0.9.0 — 2026-12-11
+
+### Added
+- Command palette (Ctrl+Shift+P, or **⌕ Commands** in the tab bar): connect to a session, switch
+  to an open tab, run an action, open a settings page or send a snippet by typing a few letters.
+- Agent forwarding (`ssh -A`) per session, with a warning to use it only on trusted servers.
+  `ForwardAgent yes` in `~/.ssh/config` is imported. Works with ssh-agent and with the Windows
+  OpenSSH agent.
+- A colour per session: its tabs get a coloured stripe, its terminal a line along the top and
+  its sidebar entry a mark.
+- "Check for updates" in the command palette answers also when there is no update.
+
+### Changed
+- The frontend is split into modules instead of one 2,800-line `main.js`.
+
 ## 0.8.0 — 2026-12-11
 
 ### Changed

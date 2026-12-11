@@ -10,9 +10,10 @@ import './broadcast.js';
 import './connect.js';
 import './dragdrop.js';
 import './snippets.js';
+import './palette.js';
 
 activate(null);
 loadSettings()
     .then(refreshSessions)
     .then(() => importSessions({ startup: true }))
-    .then(checkForUpdate);
+    .then(() => checkForUpdate());

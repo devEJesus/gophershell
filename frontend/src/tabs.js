@@ -104,6 +104,7 @@ export function createTab(session) {
         tab.sftp.root,
     );
 
+    setTabColor(tab, session.color);
     $('#tabs').append(tab.header);
     $('#panes').append(tab.pane);
     // In a split, clicking or typing in a pane makes its tab the active one.
@@ -226,6 +227,15 @@ export function createTab(session) {
     return tab;
 }
 
+// The session's colour marks its tab and terminal.
+export function setTabColor(tab, color) {
+    tab.session = { ...tab.session, color };
+    for (const node of [tab.header, tab.pane]) {
+        if (color) node.dataset.color = color;
+        else delete node.dataset.color;
+    }
+}
+
 // "webgl" draws on the GPU; "dom" is xterm's default renderer. WebGL falls back
 // to DOM when it is unavailable or its GPU context is lost.
 export function setRenderer(tab, renderer) {
@@ -335,6 +345,7 @@ async function saveTabSession(tab) {
     const saved = await editSession({ ...tab.session, id: '' });
     if (!saved) return;
     tab.session = saved;
+    setTabColor(tab, saved.color);
     tab.saveBtn.classList.add('hidden');
     tab.label.textContent = saved.name;
 }
@@ -420,7 +431,7 @@ function cancelReconnect(tab) {
 // ---------- Font zoom ----------
 
 // Changes the terminal font size for every tab and saves it; 0 resets it.
-async function zoomFont(step) {
+export async function zoomFont(step) {
     const size = step === 0 ? (await DefaultSettings()).fontSize : Math.min(32, Math.max(8, settings.fontSize + step));
     if (size !== settings.fontSize) {
         try {
@@ -435,7 +446,7 @@ async function zoomFont(step) {
     hint.timer = setTimeout(() => hint.classList.remove('show'), 700);
 }
 
-function closeTab(tab) {
+export function closeTab(tab) {
     cancelReconnect(tab);
     if (tab.connId) Disconnect(tab.connId);
     detach(tab);

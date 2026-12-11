@@ -272,6 +272,7 @@ const SHORTCUTS = [
     ['Ctrl+Shift+D', 'Duplicate the tab on the same connection'],
     ['Ctrl+Shift+E', 'Split: a second shell side by side'],
     ['Ctrl+Shift+T', 'New local shell tab'],
+    ['Ctrl+Shift+P', 'Command palette: sessions, tabs, actions, settings'],
     ['Ctrl+Shift+S', 'Snippets'],
     ['Ctrl+Shift+B', 'Type in all tabs at once'],
     ['Ctrl+= / Ctrl+- / Ctrl+0', 'Bigger / smaller / default font'],
@@ -416,7 +417,8 @@ function updateSettingsDirty() {
 $('#settings-dialog form').addEventListener('input', updateSettingsDirty);
 $('#settings-dialog form').addEventListener('change', updateSettingsDirty);
 
-async function openSettings() {
+// Opens the settings window at `section` (a data-section name).
+export async function openSettings(section = 'appearance') {
     const { action, data } = await showDialog($('#settings-dialog'), {
         setup: async () => {
             await loadFonts();
@@ -425,7 +427,7 @@ async function openSettings() {
             fillSettingsForm($('#settings-dialog form'), settings);
             $('#settings-search').value = '';
             filterSettings();
-            showSettingsSection('appearance');
+            showSettingsSection(section);
             updateSettingsDirty();
             $('#settings-version').textContent = `Gophershell ${await Version()}`;
             $('#settings-config-folder').textContent = await ConfigFolder();
@@ -445,4 +447,4 @@ async function openSettings() {
     }
 }
 
-$('#open-settings').addEventListener('click', openSettings);
+$('#open-settings').addEventListener('click', () => openSettings());

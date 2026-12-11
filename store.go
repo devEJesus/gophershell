@@ -27,7 +27,14 @@ type Session struct {
 	JumpHost string `json:"jumpHost"`
 	// Forwards are port forwards opened with the connection.
 	Forwards []Forward `json:"forwards"`
+	// ForwardAgent lets the server use the local ssh-agent (ssh -A).
+	ForwardAgent bool `json:"forwardAgent"`
+	// Color marks the session's tabs and sidebar entry: one of sessionColors, or "".
+	Color string `json:"color"`
 }
+
+// sessionColors are the colours a session can be marked with.
+var sessionColors = map[string]bool{"red": true, "orange": true, "yellow": true, "green": true, "blue": true, "purple": true}
 
 type sessionStore struct {
 	mu   sync.Mutex
@@ -104,6 +111,9 @@ func (a *App) SaveSession(s Session) (Session, error) {
 		return s, err
 	}
 	s.Forwards = forwards
+	if !sessionColors[s.Color] {
+		s.Color = ""
+	}
 	switch s.AuthType {
 	case "password", "agent", "auto":
 	case "key":

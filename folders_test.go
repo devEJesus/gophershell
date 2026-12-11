@@ -74,3 +74,16 @@ func TestFolders(t *testing.T) {
 		t.Errorf("folders after deletes = %v", got)
 	}
 }
+
+func TestSaveSessionColor(t *testing.T) {
+	a := newFolderApp(t)
+	for color, want := range map[string]string{"red": "red", "purple": "purple", "": "", "pink": "", "RED": ""} {
+		s, err := a.SaveSession(Session{Host: "h", User: "u", Color: color})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if s.Color != want {
+			t.Errorf("color %q saved as %q, want %q", color, s.Color, want)
+		}
+	}
+}

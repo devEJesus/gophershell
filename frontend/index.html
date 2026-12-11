@@ -30,12 +30,14 @@
         <div id="tabbar">
             <div id="tabs"></div>
             <button id="broadcast" class="icon hidden" title="Type in all tabs at once (Ctrl+Shift+B)">⇶ All tabs</button>
+            <button id="open-palette" class="icon" title="Command palette: connect, switch tabs, run actions (Ctrl+Shift+P)">⌕ Commands</button>
         </div>
         <div id="panes">
             <div id="empty">
                 <h1>Gophershell</h1>
                 <p>Double-click a session to connect, or click <b>+</b> to add one.</p>
                 <p class="muted">Ctrl+Shift+C / Ctrl+Shift+V to copy and paste in the terminal.</p>
+                <p class="muted">Ctrl+Shift+P finds sessions, tabs and actions.</p>
             </div>
         </div>
     </main>
@@ -64,8 +66,21 @@
         </label>
         <label class="key-only">Key file <input name="keyPath" placeholder="~/.ssh/id_ed25519"></label>
         <label class="check secret-only"><input name="savePassword" type="checkbox"> Remember password / passphrase in the system keyring</label>
+        <div class="color-field">
+            <span>Colour</span>
+            <div class="color-picker" role="radiogroup" aria-label="Colour">
+                <label class="swatch" title="None"><input type="radio" name="color" value="" checked><span></span></label>
+                <label class="swatch" data-color="red" title="Red"><input type="radio" name="color" value="red"><span></span></label>
+                <label class="swatch" data-color="orange" title="Orange"><input type="radio" name="color" value="orange"><span></span></label>
+                <label class="swatch" data-color="yellow" title="Yellow"><input type="radio" name="color" value="yellow"><span></span></label>
+                <label class="swatch" data-color="green" title="Green"><input type="radio" name="color" value="green"><span></span></label>
+                <label class="swatch" data-color="blue" title="Blue"><input type="radio" name="color" value="blue"><span></span></label>
+                <label class="swatch" data-color="purple" title="Purple"><input type="radio" name="color" value="purple"><span></span></label>
+            </div>
+            <span class="muted">Marks the tabs, for example red for production.</span>
+        </div>
         <details id="session-advanced">
-            <summary>Jump host and port forwards</summary>
+            <summary>Jump host, port forwards and agent</summary>
             <label>Jump host <input name="jumpHost" list="jump-list" spellcheck="false" placeholder="user@bastion:22 — several separated by commas"></label>
             <datalist id="jump-list"></datalist>
             <p class="muted hint">A jump host that is also a saved session logs in like that session. Others use ssh-agent and default keys, then ask for a password.</p>
@@ -75,6 +90,8 @@
             </div>
             <div id="forward-list"></div>
             <p class="muted hint">Local: a port on this computer reaches the target through the server (ssh -L). Remote: a port on the server reaches the target from this computer (ssh -R). SOCKS: a proxy for browsers and other apps that goes through the server (ssh -D). Ports open on localhost only.</p>
+            <label class="check"><input name="forwardAgent" type="checkbox"> Forward ssh-agent (ssh -A)</label>
+            <p class="muted hint">Your keys work on the server too, for git or to reach other servers, without copying them there. Only for servers you trust: anyone with root on the server can use your keys while you are connected.</p>
         </details>
         <menu>
             <button type="button" data-cancel>Cancel</button>
@@ -313,6 +330,14 @@
             <button type="button" id="snippet-new" class="left">New snippet</button>
             <button type="button" data-cancel>Close</button>
         </menu>
+    </form>
+</dialog>
+
+<dialog id="palette-dialog" class="palette">
+    <form method="dialog">
+        <input id="palette-search" placeholder="Connect, switch tab, run a command…" spellcheck="false" autocomplete="off">
+        <ul id="palette-list"></ul>
+        <p class="muted hint">↑ ↓ choose · Enter runs · Esc closes</p>
     </form>
 </dialog>
 

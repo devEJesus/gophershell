@@ -39,6 +39,10 @@ type sharedClient struct {
 	*ssh.Client
 	done chan struct{} // closed when the last reference is released
 
+	// forwardAgent is set when the server may use the local ssh-agent; each
+	// shell then asks for agent forwarding.
+	forwardAgent bool
+
 	mu        sync.Mutex
 	refs      int
 	listeners []net.Listener // port forwards, closed with the client
@@ -169,6 +173,9 @@ func (a *App) Connect(s Session, secret string) (string, error) {
 	go keepalive(shared, keepaliveInterval, keepaliveTimeout)
 	c := newConn(shared)
 	c.notices = shared.startForwards(s.Forwards)
+	if s.ForwardAgent {
+		c.notices = append(c.notices, shared.startAgentForwarding()...)
+	}
 	return a.addConn(c), nil
 }
 
@@ -405,6 +412,11 @@ func (a *App) StartShell(id string, cols, rows int) error {
 		sess.Close()
 		return err
 	}
+	// A server that does not allow agent forwarding still gets a shell.
+	var warning string
+	if c.client.forwardAgent && agent.RequestAgentForwarding(sess) != nil {
+		warning = "\x1b[33mThe server refused agent forwarding (AllowAgentForwarding).\x1b[0m\r\n"
+	}
 	if err := sess.Shell(); err != nil {
 		sess.Close()
 		return fmt.Errorf("start shell: %w", err)
@@ -416,6 +428,9 @@ func (a *App) StartShell(id string, cols, rows int) error {
 	c.mu.Unlock()
 
 	out := &outputBuffer{notify: make(chan struct{}, 1)}
+	if warning != "" {
+		out.Write([]byte(warning))
+	}
 	var wg sync.WaitGroup
 	wg.Add(2)
 	for _, r := range []io.Reader{stdout, stderr} {

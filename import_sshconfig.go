@@ -88,6 +88,8 @@ func candidateFor(cfg *ssh_config.Config, alias, defaultUser string, hasAgent bo
 		s.AuthType = "agent"
 	}
 
+	s.ForwardAgent = strings.EqualFold(get("ForwardAgent"), "yes")
+
 	var unsupported []string
 	if jump := get("ProxyJump"); jump != "" && !strings.EqualFold(jump, "none") {
 		s.JumpHost = resolveJumpAliases(cfg, jump, defaultUser)
