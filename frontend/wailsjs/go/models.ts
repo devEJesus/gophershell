@@ -153,6 +153,9 @@ export namespace main {
 	    followTerminal: boolean;
 	    fileOpen: string;
 	    editorCommand: string;
+	    ctrlVPaste: boolean;
+	    confirmMultilinePaste: boolean;
+	    checkUpdates: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new Settings(source);
@@ -172,6 +175,25 @@ export namespace main {
 	        this.followTerminal = source["followTerminal"];
 	        this.fileOpen = source["fileOpen"];
 	        this.editorCommand = source["editorCommand"];
+	        this.ctrlVPaste = source["ctrlVPaste"];
+	        this.confirmMultilinePaste = source["confirmMultilinePaste"];
+	        this.checkUpdates = source["checkUpdates"];
+	    }
+	}
+	export class UpdateInfo {
+	    available: boolean;
+	    latest: string;
+	    url: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new UpdateInfo(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.available = source["available"];
+	        this.latest = source["latest"];
+	        this.url = source["url"];
 	    }
 	}
 

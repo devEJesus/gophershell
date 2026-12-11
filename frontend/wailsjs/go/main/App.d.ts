@@ -4,6 +4,8 @@ import {main} from '../models';
 
 export function CancelTransfer(arg1:string):Promise<void>;
 
+export function CheckUpdate():Promise<main.UpdateInfo>;
+
 export function ConfigFolder():Promise<string>;
 
 export function ConfirmHostKey(arg1:string,arg2:boolean):Promise<void>;

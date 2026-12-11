@@ -9,7 +9,7 @@ import { SearchAddon } from '@xterm/addon-search';
 import { WebLinksAddon } from '@xterm/addon-web-links';
 import {
     ListSessions, SaveSession, DeleteSession,
-    ScanImports, ImportFile, ImportSessions, ListFolders, CreateFolder, RenameFolder, DeleteFolder, SftpRename, Duplicate, RememberSecret, ParseQuickConnect, Version, StartLocalShell, ConfigFolder, OpenConfigFolder, OpenURL, GetSettings, SaveSettings, DefaultSettings,
+    ScanImports, ImportFile, ImportSessions, ListFolders, CreateFolder, RenameFolder, DeleteFolder, SftpRename, Duplicate, RememberSecret, ParseQuickConnect, Version, StartLocalShell, ConfigFolder, OpenConfigFolder, OpenURL, GetSettings, SaveSettings, DefaultSettings, CheckUpdate,
     Connect, StartShell, Write, Resize, Disconnect, ConfirmHostKey,
     SftpHome, SftpList, SftpMkdir, SftpRemove, StartDownload, StartUpload, UploadPaths, CancelTransfer, UploadChunk, SftpMkdirAll,
 } from '../wailsjs/go/main/App';
@@ -613,6 +613,9 @@ let settings = {
     followTerminal: false,
     fileOpen: 'download',
     editorCommand: 'vim',
+    ctrlVPaste: false,
+    confirmMultilinePaste: true,
+    checkUpdates: true,
 };
 
 async function loadSettings() {
@@ -649,7 +652,7 @@ function applySettings() {
 }
 
 const VALUE_FIELDS = ['theme', 'cursorStyle', 'renderer', 'fontFamily', 'fontSize', 'scrollback', 'fileOpen', 'editorCommand'];
-const CHECK_FIELDS = ['cursorBlink', 'filesOnConnect', 'copyOnSelect', 'followTerminal'];
+const CHECK_FIELDS = ['cursorBlink', 'filesOnConnect', 'copyOnSelect', 'followTerminal', 'ctrlVPaste', 'confirmMultilinePaste', 'checkUpdates'];
 
 function fillSettingsForm(form, values) {
     for (const key of VALUE_FIELDS) form.elements[key].value = values[key];
@@ -735,6 +738,9 @@ async function openSettings() {
             followTerminal: form.elements.followTerminal.checked,
             fileOpen: form.elements.fileOpen.value,
             editorCommand: form.elements.editorCommand.value,
+            ctrlVPaste: form.elements.ctrlVPaste.checked,
+            confirmMultilinePaste: form.elements.confirmMultilinePaste.checked,
+            checkUpdates: form.elements.checkUpdates.checked,
         }),
     });
     if (action !== 'save') {
@@ -755,6 +761,25 @@ $('#open-settings').addEventListener('click', openSettings);
 
 const tabs = new Set();
 let activeTab = null;
+
+// Pastes into a tab's terminal. Several lines pasted into a shell without bracketed
+// paste mode run as commands straight away, so that case asks first.
+async function pasteText(tab, text) {
+    if (!text) return;
+    const lines = text.replace(/\r\n?/g, '\n').replace(/\n$/, '').split('\n');
+    if (settings.confirmMultilinePaste && lines.length > 1 && !tab.term.modes.bracketedPasteMode) {
+        const preview = lines.slice(0, 8).map((l) => (l.length > 80 ? `${l.slice(0, 80)}…` : l)).join('\n');
+        const more = lines.length > 8 ? `\n… and ${lines.length - 8} more lines` : '';
+        const ok = await confirmBox(
+            `Paste ${lines.length} lines?`,
+            `The shell may run each line as a command.\n\n${preview}${more}`,
+            { okLabel: 'Paste' },
+        );
+        tab.term.focus();
+        if (!ok) return;
+    }
+    tab.term.paste(text);
+}
 
 function createTab(session) {
     const term = new Terminal({
@@ -847,7 +872,14 @@ function createTab(session) {
     term.onResize(({ cols, rows }) => {
         if (tab.state === 'connected') Resize(tab.connId, cols, rows).catch(() => {});
     });
+    let pasteShortcutAt = 0; // when a paste shortcut last fired, see the paste listener below
     term.attachCustomKeyEventHandler((e) => {
+        if (e.type === 'keydown' && e.ctrlKey && !e.shiftKey && !e.altKey && e.code === 'KeyV' && settings.ctrlVPaste) {
+            e.preventDefault();
+            pasteShortcutAt = performance.now();
+            ClipboardGetText().then((text) => pasteText(tab, text));
+            return false;
+        }
         if (e.type !== 'keydown' || !e.ctrlKey || !e.shiftKey) return true;
         if (e.code === 'KeyC') {
             const selection = term.getSelection();
@@ -870,19 +902,19 @@ function createTab(session) {
             // Stop the webview's own paste event too, or the text arrives twice.
             e.preventDefault();
             pasteShortcutAt = performance.now();
-            ClipboardGetText().then((text) => text && term.paste(text));
+            ClipboardGetText().then((text) => pasteText(tab, text));
             return false;
         }
         return true;
     });
-    // Some webviews still fire a native paste after Ctrl+Shift+V despite preventDefault.
-    // Drop it before xterm sees it; other pastes (middle click, menus) pass through.
-    let pasteShortcutAt = 0;
+    // Every native paste (middle click, menus) also goes through pasteText, so it
+    // gets the multi-line check. Some webviews fire one after Ctrl+Shift+V despite
+    // preventDefault; that one is dropped, since the shortcut already pasted.
     termEl.addEventListener('paste', (e) => {
-        if (performance.now() - pasteShortcutAt < 500) {
-            e.preventDefault();
-            e.stopPropagation();
-        }
+        e.preventDefault();
+        e.stopPropagation();
+        if (performance.now() - pasteShortcutAt < 500) return;
+        pasteText(tab, e.clipboardData?.getData('text/plain') ?? '');
     }, true);
     tab.resizeObserver = new ResizeObserver(() => {
         if (activeTab === tab) fit.fit();
@@ -1897,7 +1929,28 @@ EventsOn('hostkey:confirm', async (req) => {
     ConfirmHostKey(req.id, ok);
 });
 
+// Shows a popup in the bottom right when GitHub has a newer release. Errors are
+// ignored: being offline is no reason to bother the user.
+async function checkForUpdate() {
+    if (!settings.checkUpdates) return;
+    try {
+        const info = await CheckUpdate();
+        if (!info.available) return;
+        const toast = $('#update-toast');
+        $('#update-toast-title').textContent = `Gophershell ${info.latest} is available`;
+        $('#update-toast-text').textContent = `You have ${await Version()}.`;
+        $('#update-toast-open').onclick = () => {
+            OpenURL(info.url);
+            toast.classList.add('hidden');
+        };
+        toast.classList.remove('hidden');
+    } catch {}
+}
+
+$('#update-toast-close').addEventListener('click', () => $('#update-toast').classList.add('hidden'));
+
 activate(null);
 loadSettings()
     .then(refreshSessions)
-    .then(() => importSessions({ startup: true }));
+    .then(() => importSessions({ startup: true }))
+    .then(checkForUpdate);

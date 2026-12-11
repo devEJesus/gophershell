@@ -29,6 +29,13 @@ type Settings struct {
 	// "download" or "editor" (run EditorCommand on it in the tab's shell).
 	FileOpen      string `json:"fileOpen"`
 	EditorCommand string `json:"editorCommand"`
+	// CtrlVPaste makes plain Ctrl+V paste instead of sending ^V to the shell.
+	CtrlVPaste bool `json:"ctrlVPaste"`
+	// ConfirmMultilinePaste asks before pasting several lines into a shell that
+	// would run them (one without bracketed paste mode).
+	ConfirmMultilinePaste bool `json:"confirmMultilinePaste"`
+	// CheckUpdates looks for a newer GitHub release at startup.
+	CheckUpdates bool `json:"checkUpdates"`
 }
 
 const defaultFontFamily = `"JetBrainsMono Nerd Font", "JetBrains Mono", "Cascadia Mono", Consolas, "DejaVu Sans Mono", monospace`
@@ -48,6 +55,10 @@ func defaultSettings() Settings {
 		FollowTerminal: false,
 		FileOpen:       "download",
 		EditorCommand:  "vim",
+		CtrlVPaste:     false,
+
+		ConfirmMultilinePaste: true,
+		CheckUpdates:          true,
 	}
 }
 

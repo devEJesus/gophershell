@@ -6,6 +6,10 @@ export function CancelTransfer(arg1) {
   return window['go']['main']['App']['CancelTransfer'](arg1);
 }
 
+export function CheckUpdate() {
+  return window['go']['main']['App']['CheckUpdate']();
+}
+
 export function ConfigFolder() {
   return window['go']['main']['App']['ConfigFolder']();
 }

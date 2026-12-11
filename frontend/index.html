@@ -121,6 +121,9 @@
                     <h3>Behaviour</h3>
                     <label>Scrollback lines <input name="scrollback" type="number" min="100" max="100000" step="100"></label>
                     <label class="check"><input name="copyOnSelect" type="checkbox"> Copy selected text automatically</label>
+                    <h3>Paste</h3>
+                    <label class="check"><input name="ctrlVPaste" type="checkbox"> Ctrl+V pastes (instead of sending ^V to the shell)</label>
+                    <label class="check"><input name="confirmMultilinePaste" type="checkbox"> Ask before pasting several lines that the shell would run</label>
                     <h3>Performance</h3>
                     <label>Renderer
                         <select name="renderer">
@@ -156,6 +159,8 @@
                         <button type="button" id="settings-open-folder">Open folder</button>
                     </div>
                     <p class="muted">Saved passwords are kept in the system keyring, never in these files.</p>
+                    <h3>Updates</h3>
+                    <label class="check"><input name="checkUpdates" type="checkbox"> Check for a new version at startup</label>
                     <h3>Project</h3>
                     <p><a href="#" id="settings-github">github.com/devEJesus/gophershell</a></p>
                 </section>
@@ -181,6 +186,13 @@
         </menu>
     </form>
 </dialog>
+
+<div id="update-toast" class="toast hidden" role="status">
+    <button type="button" class="icon toast-close" id="update-toast-close" title="Dismiss">×</button>
+    <b id="update-toast-title"></b>
+    <p id="update-toast-text" class="muted"></p>
+    <button type="button" class="primary" id="update-toast-open">Download</button>
+</div>
 
 <dialog id="confirm-dialog">
     <form method="dialog">
