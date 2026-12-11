@@ -5,6 +5,8 @@ downloads are on the [Releases page](https://github.com/devEJesus/gophershell/re
 
 ## Unreleased
 
+## 0.8.0 — 2026-12-11
+
 ### Changed
 - Settings are reorganised into Appearance, Terminal, Connections, Files, Known hosts,
   Shortcuts, Backup, Your data and About, in a window that keeps one size.
