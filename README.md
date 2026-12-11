@@ -121,10 +121,10 @@ known server's key changes later, the connection is refused and Gophershell show
 new fingerprints; trust the new key only if you know why it changed (for example, the server
 was reinstalled). Settings, Known hosts lists every trusted key; remove one to be asked again.
 
-**Backup.** Settings, Data and backup has **Export backup…** and **Restore backup…**. A backup is one
-JSON file with your sessions, folders, snippets and settings. Passwords stay in the keyring and
-are not included. Restoring adds only sessions and snippets you do not have yet, and replaces
-your settings only if you tick that option.
+**Backup.** Settings, Backup has **Export backup…** and **Restore backup…**. A backup is one
+JSON file with your sessions, folders, snippets, settings and trusted host keys. Passwords stay
+in the keyring and are not included. Restoring adds only sessions, snippets and host keys you do
+not have yet, and replaces your settings only if you tick that option.
 
 **Import.** Gophershell offers to import sessions on first start when it finds any. Use the
 ⇣ button in the sidebar to import again, or **From file…** in the dialog for a
@@ -179,7 +179,8 @@ show it as an error.
 The ⚙ button in the sidebar opens the settings. Type in the search box at the top to find a
 setting; sections without a match are hidden and matches are highlighted.
 
-- **Appearance**: theme (click a card to preview it; Cancel restores the old one), font and
+- **Appearance**: theme (click a card to preview it; Cancel restores the old one), font from a
+  dropdown of the monospace fonts on your computer (each shown in its own face, with a preview),
   size, cursor shape and blink
 - **Terminal**: scrollback length, copy on select, Ctrl+V paste, multi-line paste check, renderer
 - **Connections**: automatic reconnect, session logs and their folder
@@ -187,7 +188,8 @@ setting; sections without a match are hidden and matches are highlighted.
   file does, editor command
 - **Known hosts**: trusted host keys
 - **Shortcuts**: every keyboard shortcut
-- **Data and backup**: where your data is stored, backup export and restore
+- **Backup**: export and restore, with what each includes
+- **Your data**: where your data is stored
 - **About**: version, update check, project link
 
 *Unsaved changes* shows next to the buttons until you save or cancel. **Reset to defaults**

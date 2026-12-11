@@ -112,7 +112,8 @@
                 <button type="button" data-section="files">Files</button>
                 <button type="button" data-section="hosts">Known hosts</button>
                 <button type="button" data-section="shortcuts">Shortcuts</button>
-                <button type="button" data-section="data">Data and backup</button>
+                <button type="button" data-section="backup">Backup</button>
+                <button type="button" data-section="data">Your data</button>
                 <button type="button" data-section="about">About</button>
                 <p id="settings-no-match" class="muted hidden">No setting matches.</p>
             </nav>
@@ -123,10 +124,22 @@
                     <input type="hidden" name="theme">
                     <h3>Font</h3>
                     <div class="row">
-                        <label class="grow">Font family <input name="fontFamily" spellcheck="false"></label>
+                        <div class="grow font-field">
+                            <span class="field-label">Font</span>
+                            <button type="button" id="font-picker" aria-haspopup="listbox"><span id="font-picker-name"></span></button>
+                            <div id="font-menu" class="font-menu hidden">
+                                <input id="font-search" placeholder="Search fonts" spellcheck="false" autocomplete="off">
+                                <div id="font-list" role="listbox"></div>
+                            </div>
+                        </div>
                         <label class="port">Size <input name="fontSize" type="number" min="8" max="32"></label>
                     </div>
-                    <p class="hint">Ctrl+= and Ctrl+- change the size from any terminal.</p>
+                    <div id="font-preview" class="font-preview"></div>
+                    <p class="hint">Only monospace fonts installed on this computer are listed. Ctrl+= and Ctrl+- change the size from any terminal.</p>
+                    <details id="font-custom">
+                        <summary>Use a custom font list</summary>
+                        <label>Font list (CSS, first available wins) <input name="fontFamily" spellcheck="false"></label>
+                    </details>
                     <h3>Cursor</h3>
                     <div class="row">
                         <label class="grow">Shape
@@ -200,6 +213,37 @@
                     <div id="shortcut-list"></div>
                 </section>
 
+                <section data-section="backup" class="hidden">
+                    <h3>Backup</h3>
+                    <p class="muted">One file with everything you set up, to keep safe or to move Gophershell to another computer. Changes here apply at once.</p>
+                    <div class="backup-cards">
+                        <div class="backup-card">
+                            <b>Export</b>
+                            <p class="muted">Saves a backup file. It contains:</p>
+                            <ul>
+                                <li>Sessions, with folders, jump hosts and port forwards</li>
+                                <li>Snippets</li>
+                                <li>Settings</li>
+                                <li>Trusted host keys</li>
+                            </ul>
+                            <p class="muted">Not included: saved passwords. They stay in the system keyring.</p>
+                            <button type="button" id="backup-export" class="primary">Export backup…</button>
+                        </div>
+                        <div class="backup-card">
+                            <b>Restore</b>
+                            <p class="muted">Adds what a backup file has and this computer does not:</p>
+                            <ul>
+                                <li>Sessions you already have are kept as they are</li>
+                                <li>New snippets, folders and host keys are added</li>
+                                <li>Settings are replaced only if you choose so</li>
+                            </ul>
+                            <p class="muted">Restored sessions ask for their password once.</p>
+                            <button type="button" id="backup-restore">Restore backup…</button>
+                        </div>
+                    </div>
+                    <p id="backup-status" class="muted"></p>
+                </section>
+
                 <section data-section="data" class="hidden">
                     <h3>Your data</h3>
                     <p class="muted">Sessions, snippets, settings and known hosts are stored in:</p>
@@ -208,13 +252,7 @@
                         <button type="button" id="settings-open-folder">Open folder</button>
                     </div>
                     <p class="muted">Saved passwords are kept in the system keyring, never in these files.</p>
-                    <h3>Backup</h3>
-                    <p class="muted">Save sessions, folders, snippets and settings to one file, and restore them here or on another computer. Passwords are not included.</p>
-                    <div class="row">
-                        <button type="button" id="backup-export">Export backup…</button>
-                        <button type="button" id="backup-restore">Restore backup…</button>
-                    </div>
-                    <p id="backup-status" class="muted"></p>
+                    <p class="muted">Session logs are in the folder chosen under Connections.</p>
                 </section>
 
                 <section data-section="about" class="hidden">

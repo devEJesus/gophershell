@@ -430,6 +430,27 @@ dialog label.check input { margin: 0; }
 .settings-body label:not(.check) + p.hint, .settings-body .row + p.hint { margin-left: 0; }
 .settings-body .match { background: color-mix(in srgb, var(--accent) 18%, transparent); border-radius: 4px; }
 #settings-dirty { align-self: center; font-size: 12px; margin-right: 4px; }
+/* Backup page */
+.backup-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 10px; }
+.backup-card { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; background: var(--bg); border: 1px solid var(--border); border-radius: 8px; }
+.backup-card p, .backup-card ul { margin: 0; font-size: 12px; }
+.backup-card ul { padding-left: 18px; color: var(--text); line-height: 1.6; }
+.backup-card button { margin-top: auto; align-self: flex-start; }
+
+/* Font picker: a dropdown whose entries are drawn in their own font */
+.font-field { position: relative; display: flex; flex-direction: column; gap: 3px; margin-bottom: 10px; }
+.font-field .field-label { color: var(--muted); }
+#font-picker { height: 32px; text-align: left; padding: 5px 28px 5px 8px; background: var(--bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%238b8f98'/%3E%3C/svg%3E") no-repeat right 10px center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.font-menu { position: absolute; top: 100%; left: 0; right: 0; z-index: 20; margin-top: 4px; padding: 6px; background: var(--bg-2); border: 1px solid var(--border); border-radius: 6px; box-shadow: 0 8px 24px rgba(0, 0, 0, .35); }
+#font-search { height: 28px; font-size: 12px; margin-bottom: 6px; }
+#font-list { max-height: 240px; overflow-y: auto; }
+.font-option { display: flex; justify-content: space-between; gap: 10px; width: 100%; padding: 6px 8px; background: none; border: none; border-radius: 4px; text-align: left; font-size: 14px; }
+.font-option:hover, .font-option.cursor { background: var(--bg-3); }
+.font-option.selected { box-shadow: inset 3px 0 0 var(--accent); }
+.font-option small { color: var(--muted); font: 11px system-ui, sans-serif; align-self: center; }
+.font-preview { padding: 10px 12px; margin-bottom: 10px; border: 1px solid var(--border); border-radius: 6px; white-space: pre; overflow: hidden; line-height: 1.35; }
+#font-custom summary { cursor: pointer; color: var(--muted); font-size: 12px; margin-bottom: 8px; }
+
 .shortcut { display: flex; gap: 12px; padding: 5px 0; border-bottom: 1px solid var(--border); }
 .shortcut kbd { flex: none; width: 190px; font: 12px ui-monospace, "Cascadia Mono", Consolas, monospace; color: var(--text); }
 .shortcut span { color: var(--muted); }

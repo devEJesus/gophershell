@@ -7,7 +7,11 @@ downloads are on the [Releases page](https://github.com/devEJesus/gophershell/re
 
 ### Changed
 - Settings are reorganised into Appearance, Terminal, Connections, Files, Known hosts,
-  Shortcuts, Data and backup, and About, in a window that keeps one size.
+  Shortcuts, Backup, Your data and About, in a window that keeps one size.
+- The font is chosen from a dropdown of the monospace fonts installed on the computer, each
+  shown in its own face, with a live preview. A custom font list can still be typed.
+- Backup has its own page explaining what export and restore include. Backups now also carry
+  Gophershell's trusted host keys.
 
 ### Added
 - Two-factor logins: questions the server asks during login (one-time codes, Duo, a second

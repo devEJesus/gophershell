@@ -42,6 +42,8 @@ export function InstallUpdate():Promise<string>;
 
 export function ListFolders():Promise<Array<string>>;
 
+export function ListFonts():Promise<Array<string>>;
+
 export function ListKnownHosts():Promise<Array<main.KnownHost>>;
 
 export function ListSessions():Promise<Array<main.Session>>;

@@ -99,6 +99,8 @@
     ConfigFolder: async () => '/home/me/.config/gophershell',
     CheckUpdate: async () => opts.update ?? { available: false },
     ListSnippets: async () => snippets.map((s) => ({ ...s })),
+    // Real installed fonts on this machine and on CI, plus a proportional one and one that does not exist.
+    ListFonts: async () => ['DejaVu Sans', 'DejaVu Sans Mono', 'Liberation Mono', 'Not A Real Font Mono'],
     ListKnownHosts: async () => knownHosts.map((h) => ({ ...h })),
     RemoveKnownHost: async (line, fp) => { calls.push(['RemoveKnownHost', line, fp]); knownHosts.splice(knownHosts.findIndex((h) => h.removable && h.line === line), 1); },
     TrustChangedHostKey: async (host) => { calls.push(['TrustChangedHostKey', host]); trustedRebuilt = true; },

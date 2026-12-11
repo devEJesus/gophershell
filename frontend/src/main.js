@@ -9,7 +9,7 @@ import { SearchAddon } from '@xterm/addon-search';
 import { WebLinksAddon } from '@xterm/addon-web-links';
 import {
     ListSessions, SaveSession, DeleteSession,
-    ScanImports, ImportFile, ImportSessions, ListFolders, CreateFolder, RenameFolder, DeleteFolder, SftpRename, Duplicate, RememberSecret, ParseQuickConnect, Version, StartLocalShell, ConfigFolder, OpenConfigFolder, OpenURL, GetSettings, SaveSettings, DefaultSettings, CheckUpdate, InstallUpdate, StartLog, OpenLogFolder, TakeNotices, SetJumpSecret, AnswerAuthPrompt, ListKnownHosts, RemoveKnownHost, TrustChangedHostKey, ExportBackup, OpenBackup, RestoreBackup, RestartApp, ListSnippets, SaveSnippet, DeleteSnippet,
+    ScanImports, ImportFile, ImportSessions, ListFolders, CreateFolder, RenameFolder, DeleteFolder, SftpRename, Duplicate, RememberSecret, ParseQuickConnect, Version, StartLocalShell, ConfigFolder, OpenConfigFolder, OpenURL, GetSettings, SaveSettings, DefaultSettings, CheckUpdate, InstallUpdate, ListFonts, StartLog, OpenLogFolder, TakeNotices, SetJumpSecret, AnswerAuthPrompt, ListKnownHosts, RemoveKnownHost, TrustChangedHostKey, ExportBackup, OpenBackup, RestoreBackup, RestartApp, ListSnippets, SaveSnippet, DeleteSnippet,
     Connect, StartShell, Write, Resize, Disconnect, ConfirmHostKey,
     SftpHome, SftpList, SftpMkdir, SftpRemove, StartDownload, StartUpload, UploadPaths, CancelTransfer, UploadChunk, SftpMkdirAll,
 } from '../wailsjs/go/main/App';
@@ -720,7 +720,153 @@ function fillSettingsForm(form, values) {
     for (const key of VALUE_FIELDS) form.elements[key].value = values[key];
     for (const key of CHECK_FIELDS) form.elements[key].checked = values[key];
     renderThemeGrid(values.theme);
+    syncFontPicker();
 }
+
+// ---------- Font picker ----------
+
+// The picker lists the monospace fonts installed on this computer, each drawn
+// in its own face. Picking one stores `"Name", monospace` in the font list
+// field; "Default" stores the built-in list.
+let defaultFontStack = '';
+let monoFonts = null; // cached after the first look
+
+// monospaceFonts keeps the installed fonts whose letters all have one width.
+// A font is installed when text in it measures the same with a sans-serif and
+// a serif fallback behind it (so neither fallback was used).
+function monospaceFonts(names) {
+    const ctx = document.createElement('canvas').getContext('2d');
+    const width = (font, text) => {
+        ctx.font = `20px ${font}`;
+        return ctx.measureText(text).width;
+    };
+    const sample = 'mmmmmmmmmmlli10OW';
+    return names.filter((name) => {
+        const face = `"${name.replace(/"/g, '')}"`;
+        if (Math.abs(width(`${face}, sans-serif`, sample) - width(`${face}, serif`, sample)) > 0.5) return false;
+        return Math.abs(width(`${face}, serif`, 'iiiiiiiiii') - width(`${face}, serif`, 'MMMMMMMMMM')) < 0.5;
+    });
+}
+
+async function loadFonts() {
+    if (!defaultFontStack) defaultFontStack = (await DefaultSettings()).fontFamily;
+    if (!monoFonts) {
+        try {
+            monoFonts = monospaceFonts(await ListFonts() ?? []);
+        } catch {
+            monoFonts = [];
+        }
+    }
+}
+
+const fontStackFor = (name) => (name === null ? defaultFontStack : `"${name}", monospace`);
+
+// firstFont names the font a stack starts with, or null for the default stack.
+function firstFont(stack) {
+    if (!stack || stack === defaultFontStack) return null;
+    return stack.split(',')[0].trim().replace(/^["']|["']$/g, '');
+}
+
+function syncFontPicker() {
+    const form = $('#settings-dialog form');
+    const stack = form.elements.fontFamily.value;
+    const name = firstFont(stack);
+    const label = $('#font-picker-name');
+    label.textContent = name === null ? 'Default (JetBrains Mono and fallbacks)' : name;
+    label.style.fontFamily = stack || defaultFontStack;
+    // A list the picker cannot show as one font stays visible in the custom field.
+    const custom = name !== null && stack !== fontStackFor(name);
+    if (custom) $('#font-custom').open = true;
+    renderFontPreview();
+}
+
+function renderFontPreview() {
+    const form = $('#settings-dialog form');
+    const t = resolveTheme(form.elements.theme.value).term;
+    const box = $('#font-preview');
+    box.style.fontFamily = form.elements.fontFamily.value || defaultFontStack;
+    box.style.fontSize = `${Number(form.elements.fontSize.value) || 14}px`;
+    box.style.background = t.background;
+    box.style.color = t.foreground;
+    box.replaceChildren(
+        el('span', { style: `color:${t.green ?? '#0dbc79'}` }, 'deploy@web-01'), ':~$ ls -la\n',
+        'drwxr-xr-x  6 deploy  4096 ', el('span', { style: `color:${t.blue ?? '#2472c8'}` }, 'app'), '\n',
+        '0O 1lI |{}[]() => != <= ~ @#%&\n',
+        'The quick brown fox jumps over the lazy dog',
+    );
+}
+
+function setFont(name) {
+    const form = $('#settings-dialog form');
+    form.elements.fontFamily.value = fontStackFor(name);
+    closeFontMenu();
+    syncFontPicker();
+    updateSettingsDirty();
+}
+
+function renderFontList() {
+    const q = $('#font-search').value.trim().toLowerCase();
+    const current = firstFont($('#settings-dialog form').elements.fontFamily.value);
+    const options = [null, ...monoFonts].filter((n) => !q || (n ?? 'default').toLowerCase().includes(q));
+    const list = $('#font-list');
+    list.replaceChildren(...options.map((name) => el('button', {
+        type: 'button',
+        role: 'option',
+        class: `font-option${name === current ? ' selected' : ''}`,
+        style: `font-family:${fontStackFor(name)}`,
+        onclick: () => setFont(name),
+    }, name ?? 'Default', name === null ? el('small', {}, 'JetBrains Mono and fallbacks') : '')));
+    if (!options.length) list.append(el('p', { class: 'muted' }, monoFonts.length ? 'No font matches.' : 'No monospace fonts found.'));
+    list.querySelector('.font-option')?.classList.add('cursor');
+}
+
+async function openFontMenu() {
+    await loadFonts();
+    $('#font-menu').classList.remove('hidden');
+    $('#font-search').value = '';
+    renderFontList();
+    $('#font-list .selected')?.scrollIntoView({ block: 'nearest' });
+    $('#font-search').focus();
+}
+
+function closeFontMenu() {
+    $('#font-menu').classList.add('hidden');
+}
+
+const fontMenuOpen = () => !$('#font-menu').classList.contains('hidden');
+
+$('#font-picker').addEventListener('click', () => (fontMenuOpen() ? closeFontMenu() : openFontMenu()));
+$('#font-search').addEventListener('input', renderFontList);
+$('#font-search').addEventListener('keydown', (e) => {
+    const items = [...document.querySelectorAll('#font-list .font-option')];
+    const at = items.findIndex((i) => i.classList.contains('cursor'));
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        const next = items[Math.max(0, Math.min(items.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1)))];
+        items.forEach((i) => i.classList.toggle('cursor', i === next));
+        next?.scrollIntoView({ block: 'nearest' });
+    } else if (e.key === 'Enter') {
+        e.preventDefault();
+        items[at]?.click();
+    } else if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        closeFontMenu();
+        $('#font-picker').focus();
+    }
+});
+// Esc in the menu closes only the menu, not the settings window.
+$('#settings-dialog').addEventListener('cancel', (e) => {
+    if (fontMenuOpen()) {
+        e.preventDefault();
+        closeFontMenu();
+    }
+});
+document.addEventListener('mousedown', (e) => {
+    if (fontMenuOpen() && !e.target.closest('.font-field')) closeFontMenu();
+});
+$('#settings-dialog form').elements.fontSize.addEventListener('input', renderFontPreview);
+$('#settings-dialog form').elements.fontFamily.addEventListener('input', syncFontPicker);
 
 // Theme cards with a small preview: app background, panel, accent and terminal colours.
 // Clicking one previews it live; Cancel restores the saved theme.
@@ -737,6 +883,7 @@ function renderThemeGrid(selected) {
                 form.elements.theme.value = id;
                 applyTheme(id);
                 renderThemeGrid(id);
+                renderFontPreview();
                 updateSettingsDirty();
             },
         },
@@ -944,6 +1091,9 @@ $('#settings-dialog form').addEventListener('change', updateSettingsDirty);
 async function openSettings() {
     const { action, data } = await showDialog($('#settings-dialog'), {
         setup: async () => {
+            await loadFonts();
+            closeFontMenu();
+            $('#font-custom').open = false;
             fillSettingsForm($('#settings-dialog form'), settings);
             $('#settings-search').value = '';
             filterSettings();

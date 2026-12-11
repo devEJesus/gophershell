@@ -275,3 +275,42 @@ test('settings: every shortcut is listed', async () => {
   for (const k of ['Ctrl+Shift+E', 'Ctrl+Shift+S', 'Ctrl+Shift+B', 'Ctrl+Shift+F']) assert.ok(keys.includes(k), k);
   await page.close();
 });
+
+test('settings: the font dropdown lists installed monospace fonts and previews them', async () => {
+  const page = await app.open();
+  await page.click('#open-settings');
+  await waitFor(page, () => document.querySelector('#settings-dialog[open]'));
+  assert.match(await page.$eval('#font-picker-name', (n) => n.textContent), /^Default/);
+  await page.click('#font-picker');
+  await waitFor(page, () => !document.querySelector('#font-menu').classList.contains('hidden'));
+  const names = await page.$$eval('#font-list .font-option', (o) => o.map((x) => x.firstChild.textContent));
+  assert.equal(names[0], 'Default');
+  assert.ok(names.includes('DejaVu Sans Mono') || names.includes('Liberation Mono'), names.join());
+  assert.ok(!names.includes('DejaVu Sans') && !names.includes('Not A Real Font Mono'), names.join());
+  const pick = names.find((n) => n !== 'Default');
+  await page.keyboard.type(pick.slice(0, 6));
+  await page.keyboard.press('Enter');
+  assert.equal(await page.$eval('#font-menu', (m) => m.classList.contains('hidden')), true);
+  assert.equal(await page.$eval('input[name=fontFamily]', (i) => i.value), `"${pick}", monospace`);
+  assert.equal(await page.$eval('#font-picker-name', (n) => n.textContent), pick);
+  assert.match(await page.$eval('#font-preview', (p) => p.style.fontFamily), new RegExp(pick));
+  // Esc closes the menu but not the settings window.
+  await page.click('#font-picker');
+  await waitFor(page, () => !document.querySelector('#font-menu').classList.contains('hidden'));
+  await page.keyboard.press('Escape');
+  assert.equal(await page.$eval('#font-menu', (m) => m.classList.contains('hidden')), true);
+  assert.ok(await page.$('#settings-dialog[open]'));
+  await page.click('#settings-save');
+  const saved = await waitFor(page, () => window.__calls.find((c) => c[0] === 'SaveSettings')?.[1]);
+  assert.equal(saved.fontFamily, `"${pick}", monospace`);
+  await page.close();
+});
+
+test('settings: backup has its own page', async () => {
+  const page = await app.open();
+  await page.click('#open-settings');
+  await clickText(page, '.settings-nav button', 'Backup');
+  assert.ok(await page.$('section[data-section="backup"]:not(.hidden) #backup-export'));
+  assert.ok(await page.$('section[data-section="backup"]:not(.hidden) #backup-restore'));
+  await page.close();
+});

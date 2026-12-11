@@ -82,6 +82,10 @@ export function ListFolders() {
   return window['go']['main']['App']['ListFolders']();
 }
 
+export function ListFonts() {
+  return window['go']['main']['App']['ListFonts']();
+}
+
 export function ListKnownHosts() {
   return window['go']['main']['App']['ListKnownHosts']();
 }

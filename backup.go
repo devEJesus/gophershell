@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/wailsapp/wails/v2/pkg/runtime"
+	"golang.org/x/crypto/ssh"
 )
 
 const backupFormat = "gophershell-backup"
@@ -24,6 +25,8 @@ type Backup struct {
 	Folders  []string  `json:"folders"`
 	Snippets []Snippet `json:"snippets"`
 	Settings *Settings `json:"settings"`
+	// KnownHosts are the lines of Gophershell's own known_hosts file.
+	KnownHosts []string `json:"knownHosts,omitempty"`
 }
 
 // RestoreResult says what RestoreBackup added.
@@ -32,6 +35,7 @@ type RestoreResult struct {
 	Skipped  int `json:"skipped"` // sessions already saved (same user, host and port)
 	Snippets int `json:"snippets"`
 	Folders  int `json:"folders"`
+	Hosts    int `json:"hosts"` // known_hosts lines added
 }
 
 func (a *App) collectBackup() (Backup, error) {
@@ -51,6 +55,13 @@ func (a *App) collectBackup() (Backup, error) {
 		return b, err
 	}
 	b.Settings = &settings
+	if data, err := os.ReadFile(a.knownHostsPath); err == nil {
+		for _, line := range strings.Split(string(data), "\n") {
+			if line = strings.TrimSpace(line); line != "" && !strings.HasPrefix(line, "#") {
+				b.KnownHosts = append(b.KnownHosts, line)
+			}
+		}
+	}
 	// A restored session has no keyring entry on the new machine.
 	for i := range b.Sessions {
 		b.Sessions[i].SavePassword = false
@@ -181,10 +192,54 @@ func (a *App) RestoreBackup(b Backup, withSettings bool) (RestoreResult, error) 
 		res.Snippets++
 	}
 
+	if res.Hosts, err = a.mergeKnownHosts(b.KnownHosts); err != nil {
+		return res, err
+	}
+
 	if withSettings && b.Settings != nil {
 		if _, err := a.SaveSettings(*b.Settings); err != nil {
 			return res, err
 		}
 	}
 	return res, nil
+}
+
+// mergeKnownHosts appends the valid lines that Gophershell's known_hosts does
+// not have yet and returns how many it added.
+func (a *App) mergeKnownHosts(lines []string) (int, error) {
+	if len(lines) == 0 {
+		return 0, nil
+	}
+	a.hostKeyMu.Lock()
+	defer a.hostKeyMu.Unlock()
+	data, err := os.ReadFile(a.knownHostsPath)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return 0, err
+	}
+	have := map[string]bool{}
+	for _, line := range strings.Split(string(data), "\n") {
+		have[strings.TrimSpace(line)] = true
+	}
+	var add []string
+	for _, line := range lines {
+		line = strings.TrimSpace(line)
+		if _, _, _, _, _, err := ssh.ParseKnownHosts([]byte(line)); err != nil || have[line] {
+			continue
+		}
+		have[line] = true
+		add = append(add, line)
+	}
+	if len(add) == 0 {
+		return 0, nil
+	}
+	f, err := os.OpenFile(a.knownHostsPath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		return 0, err
+	}
+	defer f.Close()
+	if len(data) > 0 && !strings.HasSuffix(string(data), "\n") {
+		f.WriteString("\n")
+	}
+	_, err = f.WriteString(strings.Join(add, "\n") + "\n")
+	return len(add), err
 }

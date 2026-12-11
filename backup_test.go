@@ -1,9 +1,14 @@
 package main
 
 import (
+	"crypto/ed25519"
+	"crypto/rand"
 	"os"
 	"path/filepath"
 	"testing"
+
+	"golang.org/x/crypto/ssh"
+	"golang.org/x/crypto/ssh/knownhosts"
 )
 
 func newBackupTestApp(t *testing.T) *App {
@@ -13,6 +18,7 @@ func newBackupTestApp(t *testing.T) *App {
 	a.store = &sessionStore{path: filepath.Join(dir, "sessions.json")}
 	a.settings = &settingsStore{path: filepath.Join(dir, "settings.json")}
 	a.snippets = &snippetStore{path: filepath.Join(dir, "snippets.json")}
+	a.knownHostsPath = filepath.Join(dir, "known_hosts")
 	return a
 }
 
@@ -26,6 +32,10 @@ func TestBackupRoundTrip(t *testing.T) {
 	settings := defaultSettings()
 	settings.Theme = "nord"
 	src.SaveSettings(settings)
+	_, priv, _ := ed25519.GenerateKey(rand.Reader)
+	hostKey, _ := ssh.NewPublicKey(priv.Public())
+	hostLine := knownhosts.Line([]string{"web.example.com"}, hostKey)
+	os.WriteFile(src.knownHostsPath, []byte("# comment\n"+hostLine+"\n"), 0o600)
 
 	p := filepath.Join(t.TempDir(), "backup.json")
 	if err := src.writeBackup(p); err != nil {
@@ -35,7 +45,7 @@ func TestBackupRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(b.Sessions) != 2 || len(b.Snippets) != 1 || b.Settings.Theme != "nord" {
+	if len(b.Sessions) != 2 || len(b.Snippets) != 1 || b.Settings.Theme != "nord" || len(b.KnownHosts) != 1 {
 		t.Fatalf("backup = %+v", b)
 	}
 	for _, s := range b.Sessions {
@@ -54,7 +64,7 @@ func TestBackupRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res != (RestoreResult{Sessions: 1, Skipped: 1, Snippets: 0, Folders: 1}) {
+	if res != (RestoreResult{Sessions: 1, Skipped: 1, Snippets: 0, Folders: 1, Hosts: 1}) {
 		t.Errorf("result = %+v", res)
 	}
 	sessions, _ := dst.ListSessions()
@@ -77,7 +87,7 @@ func TestBackupRoundTrip(t *testing.T) {
 		t.Errorf("theme = %q after restoring settings", got.Theme)
 	}
 	// Restoring twice adds nothing new.
-	if res, _ := dst.RestoreBackup(b, false); res.Sessions != 0 || res.Snippets != 0 || res.Folders != 0 {
+	if res, _ := dst.RestoreBackup(b, false); res.Sessions != 0 || res.Snippets != 0 || res.Folders != 0 || res.Hosts != 0 {
 		t.Errorf("second restore = %+v", res)
 	}
 }
@@ -92,4 +102,20 @@ func TestReadBackupRejectsOtherFiles(t *testing.T) {
 	if _, err := readBackup(p); err == nil {
 		t.Error("read a backup from a newer version")
 	}
+}
+
+func TestRestoredHostIsTrusted(t *testing.T) {
+	a := newBackupTestApp(t)
+	srv := startTestServer(t, false)
+	a.emit = func(string, ...interface{}) {}
+	line := knownhosts.Line([]string{knownhosts.Normalize(srv.addr)}, srv.signer.PublicKey())
+	res, err := a.RestoreBackup(Backup{Format: backupFormat, Version: 1, KnownHosts: []string{line, "not a known_hosts line"}}, false)
+	if err != nil || res.Hosts != 1 {
+		t.Fatalf("restore = %+v, %v", res, err)
+	}
+	id, err := a.Connect(srv.session(), testPassword)
+	if err != nil {
+		t.Fatalf("restored key not trusted: %v", err)
+	}
+	a.Disconnect(id)
 }

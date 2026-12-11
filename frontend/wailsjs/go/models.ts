@@ -141,6 +141,7 @@ export namespace main {
 	    folders: string[];
 	    snippets: Snippet[];
 	    settings?: Settings;
+	    knownHosts?: string[];
 	
 	    static createFrom(source: any = {}) {
 	        return new Backup(source);
@@ -156,6 +157,7 @@ export namespace main {
 	        this.folders = source["folders"];
 	        this.snippets = this.convertValues(source["snippets"], Snippet);
 	        this.settings = this.convertValues(source["settings"], Settings);
+	        this.knownHosts = source["knownHosts"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -315,6 +317,7 @@ export namespace main {
 	    skipped: number;
 	    snippets: number;
 	    folders: number;
+	    hosts: number;
 	
 	    static createFrom(source: any = {}) {
 	        return new RestoreResult(source);
@@ -326,6 +329,7 @@ export namespace main {
 	        this.skipped = source["skipped"];
 	        this.snippets = source["snippets"];
 	        this.folders = source["folders"];
+	        this.hosts = source["hosts"];
 	    }
 	}
 	
