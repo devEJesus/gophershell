@@ -867,11 +867,23 @@ function createTab(session) {
             return false;
         }
         if (e.code === 'KeyV') {
+            // Stop the webview's own paste event too, or the text arrives twice.
+            e.preventDefault();
+            pasteShortcutAt = performance.now();
             ClipboardGetText().then((text) => text && term.paste(text));
             return false;
         }
         return true;
     });
+    // Some webviews still fire a native paste after Ctrl+Shift+V despite preventDefault.
+    // Drop it before xterm sees it; other pastes (middle click, menus) pass through.
+    let pasteShortcutAt = 0;
+    termEl.addEventListener('paste', (e) => {
+        if (performance.now() - pasteShortcutAt < 500) {
+            e.preventDefault();
+            e.stopPropagation();
+        }
+    }, true);
     tab.resizeObserver = new ResizeObserver(() => {
         if (activeTab === tab) fit.fit();
     });
