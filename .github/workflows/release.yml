@@ -60,6 +60,7 @@ jobs:
           cp build/bin/gophershell build/linux/gophershell.desktop build/linux/gophershell.png build/linux/install.sh "$dir"/
           cp build/appicon.svg "$dir"/gophershell.svg
           tar -czf "$dir.tar.gz" "$dir"
+          rm -rf "$dir" # keep only the archive for the artifact glob below
 
       - name: Package (Windows)
         if: runner.os == 'Windows'
@@ -82,11 +83,12 @@ jobs:
 
       # Self-update (update.go) refuses an archive that is not listed here.
       - name: Checksums
-        run: sha256sum gophershell-${{ github.ref_name }}-* > SHA256SUMS
+        run: sha256sum gophershell-${{ github.ref_name }}-*.tar.gz gophershell-${{ github.ref_name }}-*.zip > SHA256SUMS
 
       - uses: softprops/action-gh-release@v2
         with:
           files: |
-            gophershell-${{ github.ref_name }}-*
+            gophershell-${{ github.ref_name }}-*.tar.gz
+            gophershell-${{ github.ref_name }}-*.zip
             SHA256SUMS
           generate_release_notes: true
