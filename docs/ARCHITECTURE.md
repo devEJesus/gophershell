@@ -39,6 +39,7 @@ and runs the terminals with xterm.js. The two sides talk in two ways:
 | `import*.go` | Importing sessions from OpenSSH, MobaXterm and PuTTY |
 | `forward.go` | Port forwards (local, remote, SOCKS) and parsing jump host lists |
 | `socks.go` | The SOCKS5 server behind dynamic forwards |
+| `knownhosts.go` | Listing and removing known hosts, trusting a changed host key |
 | `keys.go` | Reading private keys: OpenSSH/PEM and PuTTY `.ppk` |
 | `backup.go` | Backup export and restore (`ExportBackup`, `OpenBackup`, `RestoreBackup`) |
 | `snippets.go` | Saved commands (`snippets.json`): `ListSnippets`, `SaveSnippet`, `DeleteSnippet` |

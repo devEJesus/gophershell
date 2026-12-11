@@ -43,7 +43,10 @@ Built with Go, [Wails](https://wails.io) and [xterm.js](https://xtermjs.org).
 - Cursor shape and blink, font and size
 
 **Security**
-- Unknown host keys must be confirmed; changed host keys are refused
+- Unknown host keys must be confirmed; changed host keys are refused, with a warning and the
+  option to trust the new key when you know why it changed
+- Manage trusted host keys in Settings
+- Two-factor logins: one-time codes and other server questions are asked in a dialog
 - Reads your existing `~/.ssh/known_hosts`; new keys go to Gophershell's own file
 
 | | |
@@ -51,7 +54,8 @@ Built with Go, [Wails](https://wails.io) and [xterm.js](https://xtermjs.org).
 | ![Sessions, terminal, files panel and the update popup](docs/screenshots/main.png) | ![Split view: two shells side by side](docs/screenshots/split.png) |
 | ![Snippets palette](docs/screenshots/snippets.png) | ![Session with a jump host and port forwards](docs/screenshots/session.png) |
 | ![Settings and themes](docs/screenshots/settings.png) | ![Import dialog](docs/screenshots/import.png) |
-| ![Find in scrollback](docs/screenshots/search.png) | |
+| ![Find in scrollback](docs/screenshots/search.png) | ![Second factor during login](docs/screenshots/two-factor.png) |
+| ![Trusted host keys](docs/screenshots/known-hosts.png) | |
 
 ## Install
 
@@ -89,6 +93,15 @@ needs a password or key passphrase, Gophershell asks for it and remembers it unt
 makes a port on the server reach a host from this computer (`ssh -R`), and *SOCKS* starts a
 SOCKS5 proxy that sends a browser's or any app's connections through the server (`ssh -D`).
 They listen on localhost only. The terminal shows each forward, or why one could not open.
+
+**Two-factor logins.** When a server asks questions during login, such as a one-time code
+from an authenticator app, Gophershell shows them in a dialog. A plain password question is
+answered with the session's password, so you only type the code.
+
+**Host keys.** The first connection to a server shows its key fingerprint to confirm. If a
+known server's key changes later, the connection is refused and Gophershell shows the old and
+new fingerprints; trust the new key only if you know why it changed (for example, the server
+was reinstalled). Settings, Known hosts lists every trusted key; remove one to be asked again.
 
 **Backup.** Settings, About has **Export backup…** and **Restore backup…**. A backup is one
 JSON file with your sessions, folders, snippets and settings. Passwords stay in the keyring and

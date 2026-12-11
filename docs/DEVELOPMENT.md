@@ -54,6 +54,24 @@ The tests need no network and no real server:
 | `transfers_test.go` | Folder upload and download, cancel cleanup, safe download paths, chunked upload |
 | `import_test.go` | OpenSSH, MobaXterm and PuTTY parsing, already-saved and duplicate detection |
 | `settings_test.go`, `quick_test.go` | Settings defaults and limits, quick-connect parsing |
+| `forward_test.go` | Jump hosts (with typed passwords), local, remote and SOCKS forwards |
+| `keys_test.go` | OpenSSH and PuTTY `.ppk` keys, passphrases |
+| `knownhosts_test.go` | Trusting a changed host key, listing and removing known hosts |
+| `update_test.go`, `backup_test.go`, `snippets_test.go` | Self-update against a fake release, backups, snippets |
+
+### UI tests
+
+`frontend/tests/` runs the built frontend in headless Chrome or Chromium against a fake
+backend (`mock.js`) with sample servers. It covers connecting, split view, snippets, the paste
+check, the session dialog, jump host and second-factor prompts, a changed host key, known
+hosts and the update popup.
+
+```sh
+cd frontend
+npm run build
+npm run test:ui        # set CHROME_PATH if Chrome or Chromium is not in a usual place
+npm run screenshots    # regenerates docs/screenshots from the same fake backend
+```
 
 ## Continuous integration
 

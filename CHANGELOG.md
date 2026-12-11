@@ -5,6 +5,17 @@ downloads are on the [Releases page](https://github.com/devEJesus/gophershell/re
 
 ## Unreleased
 
+### Added
+- Two-factor logins: questions the server asks during login (one-time codes, Duo, a second
+  password) appear in a dialog, also after a key or for a jump host. Before, every question
+  was answered with the saved password, so these logins failed.
+- A changed host key can be trusted after a warning that shows the old and new fingerprints;
+  Cancel has the focus. Before, the only fix was editing `known_hosts` by hand.
+- Settings, Known hosts lists the trusted keys from `~/.ssh/known_hosts` (read only) and
+  Gophershell's own file, where entries can be removed.
+- UI tests: the frontend runs in headless Chrome against a mock backend in CI, and
+  `npm run screenshots` regenerates the README screenshots.
+
 ## 0.7.0 — 2026-12-11
 
 ### Added
