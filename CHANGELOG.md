@@ -5,6 +5,10 @@ downloads are on the [Releases page](https://github.com/devEJesus/gophershell/re
 
 ## Unreleased
 
+### Changed
+- Settings are reorganised into Appearance, Terminal, Connections, Files, Known hosts,
+  Shortcuts, Data and backup, and About, in a window that keeps one size.
+
 ### Added
 - Two-factor logins: questions the server asks during login (one-time codes, Duo, a second
   password) appear in a dialog, also after a key or for a jump host. Before, every question
@@ -19,6 +23,8 @@ downloads are on the [Releases page](https://github.com/devEJesus/gophershell/re
 - Automatic reconnect when a connection breaks, after 2, 5, 10, 20 and 30 seconds; Esc stops
   it. A shell that exits normally is not reconnected.
 - Session logs: each tab's output, without terminal codes, saved to a text file.
+- Settings: a search box, a Shortcuts section listing every shortcut, an "Unsaved changes"
+  note, and short explanations under the less obvious options.
 - UI tests: the frontend runs in headless Chrome against a mock backend in CI, and
   `npm run screenshots` regenerates the README screenshots.
 

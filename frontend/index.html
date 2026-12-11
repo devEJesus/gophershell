@@ -105,11 +105,16 @@
         <div class="settings-layout">
             <nav class="settings-nav">
                 <h2>Settings</h2>
+                <input id="settings-search" type="search" placeholder="Search settings" spellcheck="false" autocomplete="off">
                 <button type="button" data-section="appearance" class="active">Appearance</button>
                 <button type="button" data-section="terminal">Terminal</button>
+                <button type="button" data-section="connections">Connections</button>
                 <button type="button" data-section="files">Files</button>
                 <button type="button" data-section="hosts">Known hosts</button>
+                <button type="button" data-section="shortcuts">Shortcuts</button>
+                <button type="button" data-section="data">Data and backup</button>
                 <button type="button" data-section="about">About</button>
+                <p id="settings-no-match" class="muted hidden">No setting matches.</p>
             </nav>
             <div class="settings-body">
                 <section data-section="appearance">
@@ -121,9 +126,7 @@
                         <label class="grow">Font family <input name="fontFamily" spellcheck="false"></label>
                         <label class="port">Size <input name="fontSize" type="number" min="8" max="32"></label>
                     </div>
-                </section>
-
-                <section data-section="terminal" class="hidden">
+                    <p class="hint">Ctrl+= and Ctrl+- change the size from any terminal.</p>
                     <h3>Cursor</h3>
                     <div class="row">
                         <label class="grow">Shape
@@ -135,33 +138,44 @@
                         </label>
                         <label class="check grow align-end"><input name="cursorBlink" type="checkbox"> Blinking</label>
                     </div>
-                    <h3>Behaviour</h3>
+                </section>
+
+                <section data-section="terminal" class="hidden">
+                    <h3>Scrollback and selection</h3>
                     <label>Scrollback lines <input name="scrollback" type="number" min="100" max="100000" step="100"></label>
                     <label class="check"><input name="copyOnSelect" type="checkbox"> Copy selected text automatically</label>
-                    <h3>Connection</h3>
+                    <h3>Paste</h3>
+                    <label class="check"><input name="ctrlVPaste" type="checkbox"> Ctrl+V pastes</label>
+                    <p class="hint">Off: Ctrl+V reaches the shell as ^V, and Ctrl+Shift+V pastes.</p>
+                    <label class="check"><input name="confirmMultilinePaste" type="checkbox"> Ask before pasting several lines</label>
+                    <p class="hint">Only when the shell would run them right away (no bracketed paste).</p>
+                    <h3>Performance</h3>
+                    <label>Renderer
+                        <select name="renderer">
+                            <option value="dom">Standard (DOM): fastest typing on Linux</option>
+                            <option value="webgl">WebGL (GPU): faster with heavy output</option>
+                        </select>
+                    </label>
+                </section>
+
+                <section data-section="connections" class="hidden">
+                    <h3>Reconnect</h3>
                     <label class="check"><input name="autoReconnect" type="checkbox"> Reconnect automatically when a connection drops</label>
+                    <p class="hint">Retries after 2, 5, 10, 20 and 30 seconds; Esc in the tab stops it. A shell you exit is not reconnected.</p>
                     <h3>Session logs</h3>
                     <label class="check"><input name="logSessions" type="checkbox"> Save each tab's output to a log file</label>
                     <div class="row">
                         <label class="grow">Log folder <input name="logFolder" spellcheck="false" placeholder="logs folder next to your settings"></label>
                         <button type="button" id="open-log-folder">Open</button>
                     </div>
-                    <h3>Paste</h3>
-                    <label class="check"><input name="ctrlVPaste" type="checkbox"> Ctrl+V pastes (instead of sending ^V to the shell)</label>
-                    <label class="check"><input name="confirmMultilinePaste" type="checkbox"> Ask before pasting several lines that the shell would run</label>
-                    <h3>Performance</h3>
-                    <label>Renderer
-                        <select name="renderer">
-                            <option value="dom">Standard (DOM) — fastest typing on Linux</option>
-                            <option value="webgl">WebGL (GPU) — faster with heavy output</option>
-                        </select>
-                    </label>
+                    <p class="hint">One plain-text file per connection, named after the tab and the time. Starts with the next connection.</p>
                 </section>
 
                 <section data-section="files" class="hidden">
                     <h3>Files panel</h3>
                     <label class="check"><input name="filesOnConnect" type="checkbox"> Open the files panel when a session connects</label>
-                    <label class="check"><input name="followTerminal" type="checkbox"> Follow the terminal folder (bash/zsh)</label>
+                    <label class="check"><input name="followTerminal" type="checkbox"> Follow the terminal folder (bash and zsh)</label>
+                    <p class="hint">Sends a one-line setup to the shell so it reports its folder. Other shells may show it as an error.</p>
                     <h3>Opening files</h3>
                     <div class="row">
                         <label class="grow">Double-clicking a file
@@ -176,14 +190,17 @@
 
                 <section data-section="hosts" class="hidden">
                     <h3>Trusted host keys</h3>
-                    <p class="muted">Gophershell checks every server against these keys. Remove a key to be asked again on the next connection. Keys from ~/.ssh/known_hosts are shown but never changed.</p>
+                    <p class="muted">Gophershell checks every server against these keys. Remove a key to be asked again on the next connection. Keys from ~/.ssh/known_hosts are shown but never changed. Changes here apply at once.</p>
                     <div id="known-hosts"></div>
                     <p id="known-hosts-status" class="muted"></p>
                 </section>
 
-                <section data-section="about" class="hidden">
-                    <h3 id="settings-version">Gophershell</h3>
-                    <p class="muted">A small SSH client for Linux and Windows, built with Go, Wails and xterm.js.</p>
+                <section data-section="shortcuts" class="hidden">
+                    <h3>Keyboard shortcuts</h3>
+                    <div id="shortcut-list"></div>
+                </section>
+
+                <section data-section="data" class="hidden">
                     <h3>Your data</h3>
                     <p class="muted">Sessions, snippets, settings and known hosts are stored in:</p>
                     <div class="row">
@@ -198,17 +215,24 @@
                         <button type="button" id="backup-restore">Restore backup…</button>
                     </div>
                     <p id="backup-status" class="muted"></p>
+                </section>
+
+                <section data-section="about" class="hidden">
+                    <h3 id="settings-version">Gophershell</h3>
+                    <p class="muted">A small SSH client for Linux and Windows, built with Go, Wails and xterm.js.</p>
                     <h3>Updates</h3>
                     <label class="check"><input name="checkUpdates" type="checkbox"> Check for a new version at startup</label>
+                    <p class="hint">Asks GitHub for the latest release; nothing about you or your sessions is sent.</p>
                     <h3>Project</h3>
                     <p><a href="#" id="settings-github">github.com/devEJesus/gophershell</a></p>
                 </section>
             </div>
         </div>
         <menu>
-            <button type="button" id="settings-reset" class="left">Defaults</button>
+            <button type="button" id="settings-reset" class="left" title="Fill in the default values; Save keeps them">Reset to defaults</button>
+            <span id="settings-dirty" class="muted hidden">Unsaved changes</span>
             <button type="button" data-cancel>Cancel</button>
-            <button value="save" class="primary">Save</button>
+            <button value="save" class="primary" id="settings-save">Save</button>
         </menu>
     </form>
 </dialog>

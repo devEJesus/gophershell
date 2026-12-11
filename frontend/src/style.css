@@ -416,13 +416,23 @@ dialog label.check input { margin: 0; }
 /* Settings */
 #settings-dialog { width: 720px; max-width: calc(100vw - 32px); padding: 0; }
 #settings-dialog form { display: flex; flex-direction: column; }
-.settings-layout { display: flex; min-height: 440px; }
-.settings-nav { width: 170px; flex: none; padding: 16px 10px; background: var(--bg); border-right: 1px solid var(--border); display: flex; flex-direction: column; gap: 2px; }
+/* One fixed size for every section; long sections scroll inside. */
+.settings-layout { display: flex; height: min(560px, calc(100vh - 140px)); }
+.settings-nav { width: 190px; flex: none; padding: 16px 10px; background: var(--bg); border-right: 1px solid var(--border); display: flex; flex-direction: column; gap: 2px; }
 .settings-nav h2 { padding: 0 8px; }
 .settings-nav button { text-align: left; background: none; border: none; padding: 7px 10px; border-radius: 5px; color: var(--muted); }
 .settings-nav button:hover { color: var(--text); background: var(--bg-3); }
 .settings-nav button.active { color: var(--text); background: var(--bg-3); box-shadow: inset 3px 0 0 var(--accent); }
-.settings-body { flex: 1; padding: 16px 20px; overflow-y: auto; max-height: 70vh; }
+.settings-body { flex: 1; padding: 16px 20px; overflow-y: auto; }
+#settings-search { height: 28px; margin: 0 0 8px; font-size: 12px; }
+#settings-no-match { padding: 0 8px; font-size: 12px; }
+.settings-body p.hint { margin: -6px 0 10px 26px; font-size: 12px; color: var(--muted); }
+.settings-body label:not(.check) + p.hint, .settings-body .row + p.hint { margin-left: 0; }
+.settings-body .match { background: color-mix(in srgb, var(--accent) 18%, transparent); border-radius: 4px; }
+#settings-dirty { align-self: center; font-size: 12px; margin-right: 4px; }
+.shortcut { display: flex; gap: 12px; padding: 5px 0; border-bottom: 1px solid var(--border); }
+.shortcut kbd { flex: none; width: 190px; font: 12px ui-monospace, "Cascadia Mono", Consolas, monospace; color: var(--text); }
+.shortcut span { color: var(--muted); }
 .settings-body h3 { margin: 4px 0 10px; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
 .settings-body h3:not(:first-child) { margin-top: 20px; }
 .settings-body code { padding: 6px 8px; background: var(--bg); border: 1px solid var(--border); border-radius: 4px; font-size: 12px; word-break: break-all; user-select: text; }

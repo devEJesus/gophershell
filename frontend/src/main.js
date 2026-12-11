@@ -737,6 +737,7 @@ function renderThemeGrid(selected) {
                 form.elements.theme.value = id;
                 applyTheme(id);
                 renderThemeGrid(id);
+                updateSettingsDirty();
             },
         },
             el('span', { class: 'theme-preview', style: `background:${t.background};color:${t.foreground}` },
@@ -759,8 +760,52 @@ for (const btn of document.querySelectorAll('.settings-nav [data-section]')) {
 function showSettingsSection(name) {
     for (const b of document.querySelectorAll('.settings-nav [data-section]')) b.classList.toggle('active', b.dataset.section === name);
     for (const sec of document.querySelectorAll('.settings-body section')) sec.classList.toggle('hidden', sec.dataset.section !== name);
+    $('.settings-body').scrollTop = 0;
     if (name === 'hosts') renderKnownHosts();
 }
+
+// Search: hides sections without a match, opens the first one that has one when
+// the open section has none, and highlights the matching settings.
+function filterSettings() {
+    const q = $('#settings-search').value.trim().toLowerCase();
+    let first = null;
+    for (const btn of document.querySelectorAll('.settings-nav [data-section]')) {
+        const sec = document.querySelector(`.settings-body section[data-section="${btn.dataset.section}"]`);
+        let hit = !q || btn.textContent.toLowerCase().includes(q);
+        for (const item of sec.querySelectorAll('label, p, .shortcut, .theme-card, h3')) {
+            const match = Boolean(q) && item.textContent.toLowerCase().includes(q);
+            item.classList.toggle('match', match && item.tagName !== 'H3');
+            hit ||= match;
+        }
+        btn.classList.toggle('hidden', !hit);
+        if (hit && !first) first = btn.dataset.section;
+    }
+    $('#settings-no-match').classList.toggle('hidden', Boolean(first));
+    const active = document.querySelector('.settings-nav [data-section].active');
+    if (first && (!active || active.classList.contains('hidden'))) showSettingsSection(first);
+}
+$('#settings-search').addEventListener('input', filterSettings);
+$('#settings-search').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') e.preventDefault(); // do not submit the settings form
+});
+
+// The keyboard shortcuts, shown in Settings.
+const SHORTCUTS = [
+    ['Ctrl+Shift+C / Ctrl+Shift+V', 'Copy / paste'],
+    ['Ctrl+V', 'Paste, when "Ctrl+V pastes" is on'],
+    ['Ctrl+Shift+F', 'Find in scrollback'],
+    ['Ctrl+Shift+D', 'Duplicate the tab on the same connection'],
+    ['Ctrl+Shift+E', 'Split: a second shell side by side'],
+    ['Ctrl+Shift+T', 'New local shell tab'],
+    ['Ctrl+Shift+S', 'Snippets'],
+    ['Ctrl+Shift+B', 'Type in all tabs at once'],
+    ['Ctrl+= / Ctrl+- / Ctrl+0', 'Bigger / smaller / default font'],
+    ['Ctrl + mouse wheel', 'Bigger / smaller font'],
+    ['Enter (closed tab)', 'Reconnect'],
+    ['Esc (reconnecting tab)', 'Stop reconnecting'],
+    ['Double-click a tab', 'Rename it'],
+];
+$('#shortcut-list').replaceChildren(...SHORTCUTS.map(([keys, what]) => el('div', { class: 'shortcut' }, el('kbd', {}, keys), el('span', {}, what))));
 
 // Trusted host keys from ~/.ssh/known_hosts (read only) and Gophershell's own
 // file, where entries can be removed so the next connection asks again.
@@ -854,6 +899,7 @@ $('#settings-reset').addEventListener('click', async () => {
     const defaults = await DefaultSettings();
     fillSettingsForm($('#settings-dialog form'), defaults);
     applyTheme(defaults.theme);
+    updateSettingsDirty();
 });
 
 async function saveSettings(next) {
@@ -861,36 +907,53 @@ async function saveSettings(next) {
     applySettings();
 }
 
-async function openSettings() {
+// readSettingsForm returns the settings as the form shows them.
+function readSettingsForm() {
     const form = $('#settings-dialog form');
+    return {
+        theme: form.elements.theme.value,
+        cursorStyle: form.elements.cursorStyle.value,
+        cursorBlink: form.elements.cursorBlink.checked,
+        renderer: form.elements.renderer.value,
+        fontFamily: form.elements.fontFamily.value,
+        fontSize: Number(form.elements.fontSize.value) || 0,
+        scrollback: Number(form.elements.scrollback.value) || 0,
+        filesOnConnect: form.elements.filesOnConnect.checked,
+        copyOnSelect: form.elements.copyOnSelect.checked,
+        followTerminal: form.elements.followTerminal.checked,
+        fileOpen: form.elements.fileOpen.value,
+        editorCommand: form.elements.editorCommand.value,
+        ctrlVPaste: form.elements.ctrlVPaste.checked,
+        confirmMultilinePaste: form.elements.confirmMultilinePaste.checked,
+        checkUpdates: form.elements.checkUpdates.checked,
+        autoReconnect: form.elements.autoReconnect.checked,
+        logSessions: form.elements.logSessions.checked,
+        logFolder: form.elements.logFolder.value,
+    };
+}
+
+// "Unsaved changes" shows while the form differs from the saved settings.
+function updateSettingsDirty() {
+    const shown = readSettingsForm();
+    const dirty = Object.keys(shown).some((k) => String(shown[k]) !== String(settings[k]));
+    $('#settings-dirty').classList.toggle('hidden', !dirty);
+}
+$('#settings-dialog form').addEventListener('input', updateSettingsDirty);
+$('#settings-dialog form').addEventListener('change', updateSettingsDirty);
+
+async function openSettings() {
     const { action, data } = await showDialog($('#settings-dialog'), {
         setup: async () => {
-            fillSettingsForm(form, settings);
+            fillSettingsForm($('#settings-dialog form'), settings);
+            $('#settings-search').value = '';
+            filterSettings();
             showSettingsSection('appearance');
+            updateSettingsDirty();
             $('#settings-version').textContent = `Gophershell ${await Version()}`;
             $('#settings-config-folder').textContent = await ConfigFolder();
             $('#backup-status').textContent = '';
         },
-        collect: () => ({
-            theme: form.elements.theme.value,
-            cursorStyle: form.elements.cursorStyle.value,
-            cursorBlink: form.elements.cursorBlink.checked,
-            renderer: form.elements.renderer.value,
-            fontFamily: form.elements.fontFamily.value,
-            fontSize: Number(form.elements.fontSize.value) || 0,
-            scrollback: Number(form.elements.scrollback.value) || 0,
-            filesOnConnect: form.elements.filesOnConnect.checked,
-            copyOnSelect: form.elements.copyOnSelect.checked,
-            followTerminal: form.elements.followTerminal.checked,
-            fileOpen: form.elements.fileOpen.value,
-            editorCommand: form.elements.editorCommand.value,
-            ctrlVPaste: form.elements.ctrlVPaste.checked,
-            confirmMultilinePaste: form.elements.confirmMultilinePaste.checked,
-            checkUpdates: form.elements.checkUpdates.checked,
-            autoReconnect: form.elements.autoReconnect.checked,
-            logSessions: form.elements.logSessions.checked,
-            logFolder: form.elements.logFolder.value,
-        }),
+        collect: readSettingsForm,
     });
     if (action !== 'save') {
         applyTheme(settings.theme); // undo a previewed theme

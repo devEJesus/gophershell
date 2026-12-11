@@ -101,13 +101,13 @@ They listen on localhost only. The terminal shows each forward, or why one could
 **Reconnect.** When a connection breaks (network down, server rebooting), the tab tries again
 after 2, 5, 10, 20 and 30 seconds, without asking for the password again. Press Esc to stop, or
 Enter to try right away. A shell you exit yourself is not reconnected. Turn it off under
-Settings, Terminal.
+Settings, Connections.
 
 **Typing in all tabs.** Press Ctrl+Shift+B or click **⇶ All tabs** in the tab bar. Everything you
 type or paste then goes to every connected tab, and each terminal gets an orange frame as a
 reminder. Press Ctrl+Shift+B again to stop.
 
-**Session logs.** Turn on *Save each tab's output to a log file* under Settings, Terminal. Each
+**Session logs.** Turn on *Save each tab's output to a log file* under Settings, Connections. Each
 connection gets a text file named after the tab and the time, in the `logs` folder next to your
 settings or a folder you choose. Colours and other terminal codes are removed, so the logs read
 as plain text.
@@ -121,7 +121,7 @@ known server's key changes later, the connection is refused and Gophershell show
 new fingerprints; trust the new key only if you know why it changed (for example, the server
 was reinstalled). Settings, Known hosts lists every trusted key; remove one to be asked again.
 
-**Backup.** Settings, About has **Export backup…** and **Restore backup…**. A backup is one
+**Backup.** Settings, Data and backup has **Export backup…** and **Restore backup…**. A backup is one
 JSON file with your sessions, folders, snippets and settings. Passwords stay in the keyring and
 are not included. Restoring adds only sessions and snippets you do not have yet, and replaces
 your settings only if you tick that option.
@@ -176,13 +176,22 @@ show it as an error.
 
 ### Settings
 
-The ⚙ button in the sidebar opens the settings, in four sections:
+The ⚙ button in the sidebar opens the settings. Type in the search box at the top to find a
+setting; sections without a match are hidden and matches are highlighted.
 
-- **Appearance**: theme (click a card to preview it; Cancel restores the old one), font and size
-- **Terminal**: cursor shape and blink, scrollback length, copy on select, automatic
-  reconnect, session logs, Ctrl+V paste, multi-line paste check, renderer
-- **Files**: open the files panel on connect, follow the terminal folder, what double-clicking a file does, editor command
-- **About**: version, where your data is stored (with a button to open the folder), update check, project link
+- **Appearance**: theme (click a card to preview it; Cancel restores the old one), font and
+  size, cursor shape and blink
+- **Terminal**: scrollback length, copy on select, Ctrl+V paste, multi-line paste check, renderer
+- **Connections**: automatic reconnect, session logs and their folder
+- **Files**: open the files panel on connect, follow the terminal folder, what double-clicking a
+  file does, editor command
+- **Known hosts**: trusted host keys
+- **Shortcuts**: every keyboard shortcut
+- **Data and backup**: where your data is stored, backup export and restore
+- **About**: version, update check, project link
+
+*Unsaved changes* shows next to the buttons until you save or cancel. **Reset to defaults**
+fills in the default values; nothing changes until you press Save.
 
 **Paste check.** When you paste several lines and the shell would run them right away, Gophershell
 shows the lines and asks first. Shells with bracketed paste (bash 5.1+, zsh, fish) and editors
@@ -192,8 +201,8 @@ like vim do not run pasted lines, so there it pastes without asking.
 exists, a small popup appears in the bottom-right corner. **Update now** downloads the new
 version, checks it against the release's SHA-256 checksums, replaces the program file and offers to
 restart. When the program's folder is not writable (for example a system-wide install), the popup
-links to the release page instead. It sends
-nothing about you or your sessions. Turn it off under Settings, About.
+links to the release page instead. It sends nothing about you or your sessions. Turn it off
+under Settings, About.
 
 Changes apply to open tabs immediately.
 

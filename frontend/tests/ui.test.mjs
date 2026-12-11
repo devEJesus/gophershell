@@ -234,3 +234,44 @@ test('a shell that exits does not reconnect', async () => {
   assert.ok(!text.includes('Reconnecting'), text);
   await page.close();
 });
+
+test('settings: search finds a setting in another section', async () => {
+  const page = await app.open();
+  await page.click('#open-settings');
+  await waitFor(page, () => document.querySelector('#settings-dialog[open]'));
+  await page.type('#settings-search', 'reconnect');
+  const visible = await page.$$eval('.settings-nav [data-section]:not(.hidden)', (b) => b.map((x) => x.dataset.section));
+  assert.deepEqual(visible, ['connections', 'shortcuts']);
+  assert.equal(await page.$eval('.settings-nav .active', (b) => b.dataset.section), 'connections');
+  assert.ok(await page.$('section[data-section="connections"] label.match'));
+  await page.click('#settings-search', { clickCount: 3 });
+  await page.keyboard.type('zzz-nothing');
+  assert.equal(await page.$eval('#settings-no-match', (p) => p.classList.contains('hidden')), false);
+  await page.close();
+});
+
+test('settings: unsaved changes show, and Save stores them', async () => {
+  const page = await app.open();
+  await page.click('#open-settings');
+  await waitFor(page, () => document.querySelector('#settings-dialog[open]'));
+  assert.equal(await page.$eval('#settings-dirty', (n) => n.classList.contains('hidden')), true);
+  await clickText(page, '.settings-nav button', 'Connections');
+  await page.click('input[name=logSessions]');
+  assert.equal(await page.$eval('#settings-dirty', (n) => n.classList.contains('hidden')), false);
+  await page.click('input[name=logSessions]');
+  assert.equal(await page.$eval('#settings-dirty', (n) => n.classList.contains('hidden')), true, 'back to saved values');
+  await page.click('input[name=autoReconnect]');
+  await page.click('#settings-save');
+  const saved = await waitFor(page, () => window.__calls.find((c) => c[0] === 'SaveSettings')?.[1]);
+  assert.equal(saved.autoReconnect, false);
+  await page.close();
+});
+
+test('settings: every shortcut is listed', async () => {
+  const page = await app.open();
+  await page.click('#open-settings');
+  await clickText(page, '.settings-nav button', 'Shortcuts');
+  const keys = await page.$$eval('#shortcut-list kbd', (k) => k.map((x) => x.textContent));
+  for (const k of ['Ctrl+Shift+E', 'Ctrl+Shift+S', 'Ctrl+Shift+B', 'Ctrl+Shift+F']) assert.ok(keys.includes(k), k);
+  await page.close();
+});
