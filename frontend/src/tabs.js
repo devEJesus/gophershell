@@ -1,0 +1,453 @@
+// Terminal tabs: creating, showing, closing and reconnecting them.
+
+import { resolveTheme } from './themes.js';
+import { Terminal } from '@xterm/xterm';
+import { FitAddon } from '@xterm/addon-fit';
+import { WebglAddon } from '@xterm/addon-webgl';
+import { Unicode11Addon } from '@xterm/addon-unicode11';
+import { SearchAddon } from '@xterm/addon-search';
+import { WebLinksAddon } from '@xterm/addon-web-links';
+import { DefaultSettings, Write, Resize, Disconnect } from '../wailsjs/go/main/App';
+import { EventsOff, ClipboardGetText, ClipboardSetText, BrowserOpenURL } from '../wailsjs/runtime/runtime';
+import { $, el } from './util.js';
+import { settings, tabs } from './state.js';
+import { confirmBox } from './dialogs.js';
+import { editSession, renderSessions } from './sessions.js';
+import { saveSettings } from './settings.js';
+import { layoutSplit, toggleSplit, unsplit } from './split.js';
+import { broadcast, broadcastInput, setBroadcast } from './broadcast.js';
+import { connectTab, duplicateTab, openLocalShell } from './connect.js';
+import { parseOsc7 } from './follow.js';
+import { buildSftpPanel, toggleSftp } from './sftp.js';
+import { openSnippets } from './snippets.js';
+
+export let activeTab = null;
+
+// Pastes into a tab's terminal. Several lines pasted into a shell without bracketed
+// paste mode run as commands straight away, so that case asks first.
+async function pasteText(tab, text) {
+    if (!text) return;
+    const lines = text.replace(/\r\n?/g, '\n').replace(/\n$/, '').split('\n');
+    if (settings.confirmMultilinePaste && lines.length > 1 && !tab.term.modes.bracketedPasteMode) {
+        const preview = lines.slice(0, 8).map((l) => (l.length > 80 ? `${l.slice(0, 80)}…` : l)).join('\n');
+        const more = lines.length > 8 ? `\n… and ${lines.length - 8} more lines` : '';
+        const ok = await confirmBox(
+            `Paste ${lines.length} lines?`,
+            `The shell may run each line as a command.\n\n${preview}${more}`,
+            { okLabel: 'Paste' },
+        );
+        tab.term.focus();
+        if (!ok) return;
+    }
+    tab.lastInputAt = performance.now();
+    tab.term.paste(text);
+}
+
+export function createTab(session) {
+    const term = new Terminal({
+        cursorBlink: settings.cursorBlink,
+        cursorStyle: settings.cursorStyle,
+        fontFamily: settings.fontFamily,
+        fontSize: settings.fontSize,
+        scrollback: settings.scrollback,
+        theme: resolveTheme(settings.theme).term,
+        allowProposedApi: true, // needed by the unicode11 and search decoration APIs
+    });
+    const fit = new FitAddon();
+    term.loadAddon(fit);
+
+    const termEl = el('div', { class: 'term' });
+    const tab = {
+        session,
+        term,
+        fit,
+        connId: null,
+        state: 'new',
+        termEl,
+        sftp: null,
+    };
+
+    tab.status = el('span', { class: 'tab-status' });
+    // Local shell tabs have no files panel and nothing to save.
+    tab.sftpBtn = el('button', {
+        class: `icon${session.local ? ' hidden' : ''}`,
+        title: 'Toggle SFTP browser',
+        onclick: (e) => { e.stopPropagation(); toggleSftp(tab); },
+    }, '⇅');
+    tab.label = el('span', { class: 'tab-label', title: 'Double-click to rename' }, session.name);
+    tab.label.addEventListener('dblclick', (e) => {
+        e.stopPropagation();
+        renameTab(tab);
+    });
+    // Quick-connect tabs have no saved session yet; offer to save one.
+    tab.saveBtn = el('button', {
+        class: `icon${session.id || session.local ? ' hidden' : ''}`,
+        title: 'Save as session',
+        onclick: (e) => { e.stopPropagation(); saveTabSession(tab); },
+    }, '☆');
+    const tabTitle = session.local ? 'Shell on this computer' : `${session.user}@${session.host}`;
+    tab.header = el('div', { class: 'tab', onclick: () => activate(tab), title: tabTitle },
+        tab.status,
+        tab.label,
+        tab.saveBtn,
+        tab.sftpBtn,
+        tab.splitBtn = el('button', { class: 'icon', title: 'Split: open a second shell side by side (Ctrl+Shift+E)', onclick: (e) => { e.stopPropagation(); toggleSplit(tab); } }, '◫'),
+        el('button', { class: 'icon', title: 'Duplicate tab, reusing the connection (Ctrl+Shift+D)', onclick: (e) => { e.stopPropagation(); duplicateTab(tab); } }, '⧉'),
+        el('button', { class: 'icon', title: 'Close', onclick: (e) => { e.stopPropagation(); closeTab(tab); } }, '✕'),
+    );
+    tab.sftp = buildSftpPanel(tab);
+    tab.search = new SearchAddon();
+    tab.searchBar = buildSearchBar(tab);
+    tab.zoomHint = el('div', { class: 'zoom-hint' });
+    tab.pane = el('div', { class: 'pane' },
+        el('div', { class: 'term-wrap' }, termEl, tab.searchBar.root, tab.zoomHint),
+        tab.sftp.root,
+    );
+
+    $('#tabs').append(tab.header);
+    $('#panes').append(tab.pane);
+    // In a split, clicking or typing in a pane makes its tab the active one.
+    tab.pane.addEventListener('focusin', () => {
+        if (tab.split && activeTab !== tab) activate(tab, { focus: false });
+    });
+    term.open(termEl);
+    term.loadAddon(new Unicode11Addon());
+    term.unicode.activeVersion = '11';
+    term.loadAddon(new WebLinksAddon((_event, uri) => BrowserOpenURL(uri)));
+    term.loadAddon(tab.search);
+    // OSC 7 reports the shell's folder: "file://host/path" or, from our own setup, a plain path.
+    term.parser.registerOscHandler(7, (data) => {
+        const dir = parseOsc7(data);
+        if (dir) {
+            tab.cwd = dir;
+            tab.sftp.follow(dir);
+        }
+        return true;
+    });
+    setRenderer(tab, settings.renderer);
+    term.onSelectionChange(() => {
+        const selection = term.getSelection();
+        if (settings.copyOnSelect && selection) ClipboardSetText(selection);
+    });
+
+    term.onData((data) => {
+        if (tab.state === 'connected') {
+            Write(tab.connId, data).catch(() => {});
+            broadcastInput(tab, data);
+        } else if (tab.state === 'closed' && data === '\r') {
+            cancelReconnect(tab);
+            connectTab(tab);
+        } else if (tab.state === 'closed' && data === '\x1b' && tab.reconnectTimer) {
+            cancelReconnect(tab);
+            term.writeln('\x1b[90mStopped reconnecting. Press Enter to reconnect.\x1b[0m');
+        }
+    });
+    // Ctrl + mouse wheel zooms, like in a browser.
+    termEl.addEventListener('wheel', (e) => {
+        if (!e.ctrlKey) return;
+        e.preventDefault();
+        zoomFont(e.deltaY < 0 ? 1 : -1);
+    }, { passive: false });
+    term.onResize(({ cols, rows }) => {
+        if (tab.state === 'connected') Resize(tab.connId, cols, rows).catch(() => {});
+    });
+    let pasteShortcutAt = 0; // when a paste shortcut last fired, see the paste listener below
+    term.attachCustomKeyEventHandler((e) => {
+        if (e.type === 'keydown') tab.lastInputAt = performance.now();
+        // Ctrl+= / Ctrl+- / Ctrl+0 zoom the terminal font for every tab.
+        const zoom = e.type === 'keydown' && e.ctrlKey && !e.shiftKey && !e.altKey &&
+            { Equal: 1, NumpadAdd: 1, Minus: -1, NumpadSubtract: -1, Digit0: 0, Numpad0: 0 }[e.code];
+        if (zoom !== false && zoom !== undefined) {
+            e.preventDefault();
+            zoomFont(zoom);
+            return false;
+        }
+        if (e.type === 'keydown' && e.ctrlKey && !e.shiftKey && !e.altKey && e.code === 'KeyV' && settings.ctrlVPaste) {
+            e.preventDefault();
+            pasteShortcutAt = performance.now();
+            ClipboardGetText().then((text) => pasteText(tab, text));
+            return false;
+        }
+        if (e.type !== 'keydown' || !e.ctrlKey || !e.shiftKey) return true;
+        if (e.code === 'KeyC') {
+            const selection = term.getSelection();
+            if (selection) ClipboardSetText(selection);
+            return false;
+        }
+        if (e.code === 'KeyT') {
+            openLocalShell();
+            return false;
+        }
+        if (e.code === 'KeyD') {
+            duplicateTab(tab);
+            return false;
+        }
+        if (e.code === 'KeyE') {
+            toggleSplit(tab);
+            return false;
+        }
+        if (e.code === 'KeyF') {
+            tab.searchBar.open();
+            return false;
+        }
+        if (e.code === 'KeyS') {
+            openSnippets();
+            return false;
+        }
+        if (e.code === 'KeyB') {
+            setBroadcast(!broadcast);
+            return false;
+        }
+        if (e.code === 'KeyV') {
+            // Stop the webview's own paste event too, or the text arrives twice.
+            e.preventDefault();
+            pasteShortcutAt = performance.now();
+            ClipboardGetText().then((text) => pasteText(tab, text));
+            return false;
+        }
+        return true;
+    });
+    // Every native paste (middle click, menus) also goes through pasteText, so it
+    // gets the multi-line check. Some webviews fire one after Ctrl+Shift+V despite
+    // preventDefault; that one is dropped, since the shortcut already pasted.
+    termEl.addEventListener('paste', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (performance.now() - pasteShortcutAt < 500) return;
+        pasteText(tab, e.clipboardData?.getData('text/plain') ?? '');
+    }, true);
+    tab.resizeObserver = new ResizeObserver(() => {
+        if (paneShown(tab)) fit.fit();
+    });
+    tab.resizeObserver.observe(termEl);
+
+    tabs.add(tab);
+    activate(tab);
+    return tab;
+}
+
+// "webgl" draws on the GPU; "dom" is xterm's default renderer. WebGL falls back
+// to DOM when it is unavailable or its GPU context is lost.
+export function setRenderer(tab, renderer) {
+    if (renderer === 'webgl' && !tab.webgl) {
+        try {
+            const webgl = new WebglAddon();
+            webgl.onContextLoss(() => setRenderer(tab, 'dom'));
+            tab.term.loadAddon(webgl);
+            tab.webgl = webgl;
+        } catch (err) {
+            console.warn('WebGL renderer unavailable, using DOM renderer:', err);
+        }
+    } else if (renderer !== 'webgl' && tab.webgl) {
+        tab.webgl.dispose();
+        tab.webgl = null;
+    }
+}
+
+const searchDecorations = {
+    matchBackground: '#5c4b1c',
+    matchOverviewRuler: '#d29922',
+    activeMatchBackground: '#b8860b',
+    activeMatchColorOverviewRuler: '#ffd75f',
+};
+
+// Find bar over the terminal: Ctrl+Shift+F opens, Enter / Shift+Enter step, Esc closes.
+function buildSearchBar(tab) {
+    const input = el('input', { placeholder: 'Find in scrollback', spellcheck: 'false' });
+    const count = el('span', { class: 'search-count' });
+    const options = { decorations: searchDecorations };
+
+    const find = (backwards = false) => {
+        if (!input.value) return;
+        if (backwards) tab.search.findPrevious(input.value, options);
+        else tab.search.findNext(input.value, options);
+    };
+    const close = () => {
+        root.classList.add('hidden');
+        tab.search.clearDecorations();
+        count.textContent = '';
+        tab.term.focus();
+    };
+
+    input.addEventListener('input', () => {
+        if (input.value) tab.search.findNext(input.value, { ...options, incremental: true });
+        else {
+            tab.search.clearDecorations();
+            count.textContent = '';
+        }
+    });
+    input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            find(e.shiftKey);
+        } else if (e.key === 'Escape') {
+            close();
+        }
+    });
+    tab.search.onDidChangeResults(({ resultIndex, resultCount }) => {
+        if (!input.value) count.textContent = '';
+        else if (resultCount === 0) count.textContent = 'No results';
+        else count.textContent = resultIndex >= 0 ? `${resultIndex + 1}/${resultCount}` : `${resultCount}+`;
+    });
+
+    const button = (label, title, fn) => el('button', { class: 'icon', title, onclick: fn }, label);
+    const root = el('div', { class: 'search-bar hidden' },
+        input,
+        count,
+        button('↑', 'Previous (Shift+Enter)', () => find(true)),
+        button('↓', 'Next (Enter)', () => find(false)),
+        button('✕', 'Close (Esc)', close),
+    );
+
+    return {
+        root,
+        open() {
+            const selection = tab.term.getSelection();
+            if (selection && !selection.includes('\n')) input.value = selection;
+            root.classList.remove('hidden');
+            input.focus();
+            input.select();
+            find();
+        },
+    };
+}
+
+function renameTab(tab) {
+    const input = el('input', { class: 'tab-rename', value: tab.label.textContent, spellcheck: 'false' });
+    const finish = (save) => {
+        if (save && input.value.trim()) tab.label.textContent = input.value.trim();
+        input.replaceWith(tab.label);
+        tab.term.focus();
+    };
+    input.addEventListener('keydown', (e) => {
+        e.stopPropagation();
+        if (e.key === 'Enter') finish(true);
+        if (e.key === 'Escape') finish(false);
+    });
+    input.addEventListener('blur', () => input.isConnected && finish(true));
+    input.addEventListener('click', (e) => e.stopPropagation());
+    tab.label.replaceWith(input);
+    input.focus();
+    input.select();
+}
+
+async function saveTabSession(tab) {
+    const saved = await editSession({ ...tab.session, id: '' });
+    if (!saved) return;
+    tab.session = saved;
+    tab.saveBtn.classList.add('hidden');
+    tab.label.textContent = saved.name;
+}
+
+// Shows a tab, together with its split partner if it has one. `focus: false`
+// keeps keyboard focus where it is (used when a click already moved it).
+export function activate(tab, { focus = true } = {}) {
+    activeTab = tab;
+    const pair = tab?.split ?? null;
+    for (const t of tabs) {
+        const shown = t === tab || (pair !== null && t.split === pair);
+        t.header.classList.toggle('active', t === tab);
+        t.header.classList.toggle('split-shown', shown && t !== tab);
+        t.pane.classList.toggle('hidden', !shown);
+        t.pane.classList.toggle('focused', pair !== null && t === tab);
+    }
+    layoutSplit(pair);
+    $('#empty').classList.toggle('hidden', tabs.size > 0);
+    $('#broadcast').classList.toggle('hidden', tabs.size < 2);
+    if (tabs.size < 2 && broadcast) setBroadcast(false);
+    if (tab) {
+        requestAnimationFrame(() => {
+            for (const t of tabs) if (paneShown(t)) t.fit.fit();
+            if (focus) tab.term.focus();
+        });
+    }
+}
+
+export const paneShown = (tab) => !tab.pane.classList.contains('hidden');
+
+export function setState(tab, state) {
+    tab.state = state;
+    if (tab.session.id) renderSessions(); // live dot in the sidebar
+    tab.status.className = `tab-status ${state}`;
+    if (state !== 'connected') {
+        tab.sftp.root.classList.add('hidden');
+        tab.sftpBtn.classList.remove('on');
+    }
+}
+
+function detach(tab) {
+    if (!tab.connId) return;
+    EventsOff(`term:data:${tab.connId}`);
+    EventsOff(`term:closed:${tab.connId}`);
+    tab.connId = null;
+}
+
+// With `reconnect`, a broken connection is retried on its own (if the setting is on).
+export function markClosed(tab, message, { reconnect = false } = {}) {
+    if (tab.state === 'disposed') return;
+    detach(tab);
+    setState(tab, 'closed');
+    tab.term.writeln(`\r\n\x1b[90m${message} Press Enter to reconnect.\x1b[0m`);
+    if (reconnect && settings.autoReconnect && !tab.session.local) scheduleReconnect(tab);
+    else tab.reconnectAttempt = 0;
+}
+
+// Retries after 2, 5, 10, 20 and 30 seconds, then gives up until Enter.
+const RECONNECT_DELAYS = [2, 5, 10, 20, 30];
+
+function scheduleReconnect(tab) {
+    const attempt = tab.reconnectAttempt ?? 0;
+    if (attempt >= RECONNECT_DELAYS.length) {
+        tab.reconnectAttempt = 0;
+        tab.term.writeln('\x1b[90mStopped trying to reconnect.\x1b[0m');
+        return;
+    }
+    const delay = RECONNECT_DELAYS[attempt];
+    tab.reconnectAttempt = attempt + 1;
+    tab.term.writeln(`\x1b[90mReconnecting in ${delay} s (attempt ${attempt + 1} of ${RECONNECT_DELAYS.length}). Press Esc to stop.\x1b[0m`);
+    tab.reconnectTimer = setTimeout(() => {
+        tab.reconnectTimer = null;
+        if (tab.state === 'closed') connectTab(tab);
+    }, delay * 1000);
+}
+
+function cancelReconnect(tab) {
+    clearTimeout(tab.reconnectTimer);
+    tab.reconnectTimer = null;
+    tab.reconnectAttempt = 0;
+}
+
+// ---------- Font zoom ----------
+
+// Changes the terminal font size for every tab and saves it; 0 resets it.
+async function zoomFont(step) {
+    const size = step === 0 ? (await DefaultSettings()).fontSize : Math.min(32, Math.max(8, settings.fontSize + step));
+    if (size !== settings.fontSize) {
+        try {
+            await saveSettings({ ...settings, fontSize: size });
+        } catch {}
+    }
+    const hint = activeTab?.zoomHint;
+    if (!hint) return;
+    hint.textContent = `${settings.fontSize} px`;
+    hint.classList.add('show');
+    clearTimeout(hint.timer);
+    hint.timer = setTimeout(() => hint.classList.remove('show'), 700);
+}
+
+function closeTab(tab) {
+    cancelReconnect(tab);
+    if (tab.connId) Disconnect(tab.connId);
+    detach(tab);
+    tab.state = 'disposed';
+    tab.resizeObserver.disconnect();
+    clearTimeout(tab.followIdle);
+    tab.term.dispose();
+    const partner = tab.split && (tab.split.left === tab ? tab.split.right : tab.split.left);
+    if (tab.split) unsplit(tab.split);
+    tab.header.remove();
+    tab.pane.remove();
+    tabs.delete(tab);
+    if (activeTab === tab) activate(partner || ([...tabs].at(-1) ?? null));
+    else if (partner) activate(activeTab);
+}

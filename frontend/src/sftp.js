@@ -1,0 +1,426 @@
+// The files panel of a tab, with its transfers.
+
+import { SftpRename, Write, SftpHome, SftpList, SftpMkdir, SftpRemove, StartDownload, StartUpload, UploadPaths, CancelTransfer } from '../wailsjs/go/main/App';
+import { EventsOn, ClipboardSetText } from '../wailsjs/runtime/runtime';
+import { $, el, errText, formatSize, icon, joinPath, parentPath, shellQuote } from './util.js';
+import { settings, tabs } from './state.js';
+import { confirmBox, promptBox } from './dialogs.js';
+import { menuFromEvent } from './menu.js';
+import { saveSettings } from './settings.js';
+import { pageTransfers, uploadFromPage } from './dragdrop.js';
+
+// The files panel width is shared by all tabs and remembered between runs.
+const SFTP_WIDTH_KEY = 'gophershell.sftpWidth';
+try {
+    const saved = Number(localStorage.getItem(SFTP_WIDTH_KEY) ?? localStorage.getItem('goterm.sftpWidth'));
+    if (saved) document.documentElement.style.setProperty('--sftp-width', `${saved}px`);
+} catch {}
+
+function startResize(e) {
+    const handle = e.currentTarget;
+    const pane = handle.closest('.pane');
+    handle.setPointerCapture(e.pointerId);
+    handle.classList.add('dragging');
+    let width = 0;
+    const move = (ev) => {
+        const rect = pane.getBoundingClientRect();
+        width = Math.round(Math.min(Math.max(rect.right - ev.clientX, 200), rect.width - 300));
+        document.documentElement.style.setProperty('--sftp-width', `${width}px`);
+    };
+    const up = () => {
+        handle.classList.remove('dragging');
+        handle.removeEventListener('pointermove', move);
+        try {
+            if (width) localStorage.setItem(SFTP_WIDTH_KEY, String(width));
+        } catch {}
+    };
+    handle.addEventListener('pointermove', move);
+    handle.addEventListener('pointerup', up, { once: true });
+}
+
+// The SFTP panel is a lazy directory tree. Folders load their children on first expand;
+// `cache` maps a directory path to its entries, `expanded` holds the open folders.
+export function buildSftpPanel(tab) {
+    const pathInput = el('input', { spellcheck: 'false' });
+    const tree = el('div', { class: 'tree', role: 'tree' });
+    const listEl = el('div', { class: 'sftp-list' }, tree);
+    listEl.style.setProperty('--wails-drop-target', 'drop');
+    const transfersEl = el('div', { class: 'transfers' });
+    const status = el('div', { class: 'sftp-status' });
+    const panel = { root: null, path: null };
+    let cache = new Map();
+    let expanded = new Set();
+    let selected = null; // { path, isDir }
+
+    const followBox = el('input', { type: 'checkbox' });
+    followBox.checked = settings.followTerminal;
+    followBox.addEventListener('change', () => run(async () => {
+        await saveSettings({ ...settings, followTerminal: followBox.checked });
+        if (!followBox.checked) return;
+        if (tab.cwd) panel.follow(tab.cwd);
+        else if (tab.followInjected === false && tab.state === 'connected') {
+            setStatus('Follows from the next connect (or as soon as the shell reports its folder).');
+        }
+    }));
+
+    const setStatus = (msg, isError = false) => {
+        status.textContent = msg;
+        status.classList.toggle('error', isError);
+    };
+    const run = async (fn) => {
+        try {
+            await fn();
+        } catch (err) {
+            setStatus(errText(err), true);
+        }
+    };
+
+    const loadDir = async (dir) => {
+        cache.set(dir, await SftpList(tab.connId, dir));
+    };
+
+    // Upload and new folder go into the selected folder, or the selected file's folder.
+    const targetDir = () => {
+        if (!selected) return panel.path;
+        return selected.isDir ? selected.path : parentPath(selected.path);
+    };
+
+    const render = () => {
+        const rows = [];
+        const walk = (dir, depth) => {
+            for (const entry of cache.get(dir) ?? []) {
+                const full = joinPath(dir, entry.name);
+                const open = entry.isDir && expanded.has(full);
+                rows.push(treeRow(entry, full, depth, open));
+                if (open) {
+                    if (cache.has(full)) walk(full, depth + 1);
+                    else rows.push(el('div', { class: 'tree-row muted', style: indent(depth + 1) }, 'Loading…'));
+                }
+            }
+        };
+        walk(panel.path, 0);
+        if (rows.length === 0) rows.push(el('div', { class: 'tree-row muted', style: indent(0) }, 'Empty folder'));
+        tree.replaceChildren(...rows);
+    };
+
+    const indent = (depth) => `padding-left: ${8 + depth * 16 + 16}px`;
+
+    const treeRow = (entry, full, depth, open) => {
+        const action = (label, title, fn) => el('button', {
+            class: 'icon',
+            title,
+            onclick: (e) => { e.stopPropagation(); fn(); },
+        }, label);
+        const actions = el('span', { class: 'row-actions' });
+        actions.append(action('↓', entry.isDir ? 'Download folder' : 'Download', () => download(full, entry.isDir)));
+        actions.append(action('✕', 'Delete', () => remove(full, entry.isDir)));
+
+        const guides = Array.from({ length: depth }, () => el('span', { class: 'guide' }));
+        const row = el('div', {
+            class: `tree-row ${entry.isDir ? 'dir' : 'file'}${selected?.path === full ? ' selected' : ''}`,
+            title: `${entry.mode}  ${full}`,
+            'data-path': full,
+            onclick: () => {
+                selected = { path: full, isDir: entry.isDir };
+                if (entry.isDir) toggle(full);
+                else render();
+            },
+            ondblclick: () => (entry.isDir ? setRoot(full) : openFile(full)),
+            oncontextmenu: (e) => {
+                selected = { path: full, isDir: entry.isDir };
+                render();
+                menuFromEvent(e, entry.isDir ? dirMenu(full) : fileMenu(full));
+            },
+        },
+            ...guides,
+            el('span', { class: `twisty${open ? ' open' : ''}` }, entry.isDir ? '›' : ''),
+            icon(entry.isDir ? (open ? 'folderOpen' : 'folder') : 'file'),
+            el('span', { class: 'tree-name' }, entry.name),
+            el('span', { class: 'tree-size' }, entry.isDir ? '' : formatSize(entry.size)),
+            actions,
+        );
+        // Folders are drop targets: files dropped on one are uploaded into it.
+        if (entry.isDir) row.style.setProperty('--wails-drop-target', 'drop');
+        return row;
+    };
+
+    const toggle = (dir) => run(async () => {
+        if (expanded.has(dir)) {
+            expanded.delete(dir);
+            render();
+            return;
+        }
+        expanded.add(dir);
+        render();
+        if (!cache.has(dir)) {
+            try {
+                await loadDir(dir);
+            } catch (err) {
+                expanded.delete(dir);
+                throw err;
+            } finally {
+                render();
+            }
+        }
+    });
+
+    const setRoot = (dir) => run(async () => {
+        await loadDir(dir);
+        panel.path = dir;
+        pathInput.value = dir;
+        selected = null;
+        render();
+        setStatus(`${cache.get(dir).length} items`);
+    });
+
+    // Reloads the root and every open folder below it; folders that vanished are closed.
+    const refresh = async () => {
+        const dirs = [panel.path, ...[...expanded].filter((d) => d.startsWith(joinPath(panel.path, '')))];
+        cache = new Map();
+        await loadDir(panel.path);
+        for (const dir of dirs.slice(1)) {
+            try {
+                await loadDir(dir);
+            } catch {
+                expanded.delete(dir);
+            }
+        }
+        render();
+    };
+
+    const download = (remotePath, isDir) => run(async () => {
+        await StartDownload(tab.connId, remotePath, isDir);
+    });
+
+    const upload = (dir, folder) => run(async () => {
+        await StartUpload(tab.connId, dir, folder);
+    });
+
+    // Types a command into this tab's shell, as if the user typed it.
+    const typeCommand = (command) => {
+        if (tab.state !== 'connected') return;
+        Write(tab.connId, `${command}\r`).catch(() => {});
+        tab.term.focus();
+    };
+    const openInEditor = (path) => typeCommand(`${settings.editorCommand} ${shellQuote(path)}`);
+    const openFile = (path) => (settings.fileOpen === 'editor' ? openInEditor(path) : download(path, false));
+
+    const newFolderIn = (dir) => run(async () => {
+        const name = await promptBox('New folder', `Create in ${dir}`);
+        if (!name) return;
+        await SftpMkdir(tab.connId, joinPath(dir, name));
+        if (dir !== panel.path) expanded.add(dir);
+        await refresh();
+    });
+
+    const rename = (path) => run(async () => {
+        const name = await promptBox('Rename', path, { value: path.slice(path.lastIndexOf('/') + 1) });
+        if (!name || name.includes('/')) return;
+        const target = joinPath(parentPath(path), name);
+        if (target === path) return;
+        await SftpRename(tab.connId, path, target);
+        if (expanded.delete(path)) expanded.add(target);
+        if (selected?.path === path) selected = { ...selected, path: target };
+        await refresh();
+    });
+
+    const copyPath = (path) => ClipboardSetText(path);
+
+    const fileMenu = (path) => [
+        { label: 'Open in editor', hint: settings.editorCommand, action: () => openInEditor(path) },
+        { label: 'Download…', action: () => download(path, false) },
+        '-',
+        { label: 'Rename…', action: () => rename(path) },
+        { label: 'Copy path', action: () => copyPath(path) },
+        '-',
+        { label: 'Delete', danger: true, action: () => remove(path, false) },
+    ];
+    const dirMenu = (path) => [
+        { label: 'Open', action: () => setRoot(path) },
+        { label: 'cd here in terminal', action: () => typeCommand(`cd ${shellQuote(path)}`) },
+        '-',
+        { label: 'Upload files here…', action: () => upload(path, false) },
+        { label: 'Upload folder here…', action: () => upload(path, true) },
+        { label: 'New folder here…', action: () => newFolderIn(path) },
+        { label: 'Download folder…', action: () => download(path, true) },
+        '-',
+        { label: 'Rename…', action: () => rename(path) },
+        { label: 'Copy path', action: () => copyPath(path) },
+        '-',
+        { label: 'Delete', danger: true, action: () => remove(path, true) },
+    ];
+    const backgroundMenu = () => [
+        { label: 'Refresh', action: () => run(refresh) },
+        { label: 'cd here in terminal', action: () => typeCommand(`cd ${shellQuote(panel.path)}`) },
+        '-',
+        { label: 'Upload files…', action: () => upload(panel.path, false) },
+        { label: 'Upload folder…', action: () => upload(panel.path, true) },
+        { label: 'New folder…', action: () => newFolderIn(panel.path) },
+        '-',
+        { label: 'Copy path', action: () => copyPath(panel.path) },
+    ];
+    listEl.addEventListener('contextmenu', (e) => {
+        if (!e.target.closest('.tree-row') && panel.path) menuFromEvent(e, backgroundMenu());
+    });
+
+    const remove = (remotePath, isDir) => run(async () => {
+        const message = isDir ? `Delete ${remotePath} and everything in it?` : `Delete ${remotePath}?`;
+        if (!(await confirmBox(`Delete ${isDir ? 'folder' : 'file'}`, message, { okLabel: 'Delete' }))) return;
+        await SftpRemove(tab.connId, remotePath, isDir);
+        if (selected?.path === remotePath) selected = null;
+        expanded.delete(remotePath);
+        await refresh();
+        setStatus(`Deleted ${remotePath}`);
+    });
+
+    pathInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') setRoot(pathInput.value.trim() || '/');
+    });
+
+    const button = (iconName, title, fn) => el('button', { class: 'icon', title, onclick: fn }, icon(iconName));
+    panel.root = el('div', { class: 'sftp hidden' },
+        el('div', { class: 'splitter', title: 'Drag to resize', onpointerdown: startResize }),
+        el('div', { class: 'sftp-header' },
+            el('span', { class: 'sftp-title' }, 'Files'),
+            button('refresh', 'Refresh', () => run(refresh)),
+            button('upload', 'Upload files to selected folder (or drop files here)', () => upload(targetDir(), false)),
+            button('uploadFolder', 'Upload a folder to selected folder', () => upload(targetDir(), true)),
+            button('newFolder', 'New folder in selected folder', () => newFolderIn(targetDir())),
+            button('close', 'Hide files panel', () => showSftp(tab, false)),
+        ),
+        el('div', { class: 'sftp-path' },
+            button('up', 'Parent folder', () => setRoot(parentPath(panel.path ?? '/'))),
+            pathInput,
+        ),
+        listEl,
+        transfersEl,
+        el('div', { class: 'sftp-footer' },
+            el('label', { class: 'follow', title: 'Show the folder the terminal is in (bash/zsh)' }, followBox, 'Follow terminal folder'),
+            status,
+        ),
+    );
+
+    const visible = () => !panel.root.classList.contains('hidden') && tab.state === 'connected';
+
+    // ---- transfers ----
+    const rows = new Map(); // transfer ID -> { row, bar, text, button, last }
+    panel.onTransfer = (tr) => {
+        let r = rows.get(tr.id);
+        if (!r) {
+            r = {
+                bar: el('div', { class: 'bar' }),
+                text: el('span', { class: 'transfer-text' }),
+                button: el('button', { class: 'icon', title: 'Cancel' }, '✕'),
+                last: { done: 0, time: performance.now(), speed: 0 },
+            };
+            r.button.addEventListener('click', () => {
+                if (r.finished) {
+                    r.row.remove();
+                    rows.delete(tr.id);
+                } else if (pageTransfers.has(tr.id)) {
+                    pageTransfers.get(tr.id).cancelled = true;
+                } else {
+                    CancelTransfer(tr.id);
+                }
+            });
+            r.row = el('div', { class: `transfer ${tr.kind}` },
+                el('div', { class: 'transfer-line' },
+                    el('span', { class: 'transfer-kind' }, tr.kind === 'upload' ? '↑' : '↓'),
+                    el('span', { class: 'transfer-name', title: `${tr.name} → ${tr.dest}` }, tr.name),
+                    r.button,
+                ),
+                el('div', { class: 'progress' }, r.bar),
+                r.text,
+            );
+            rows.set(tr.id, r);
+            transfersEl.append(r.row);
+        }
+
+        // Speed: smoothed bytes per second between updates.
+        const now = performance.now();
+        const dt = (now - r.last.time) / 1000;
+        if (dt > 0.05 && tr.done >= r.last.done) {
+            const inst = (tr.done - r.last.done) / dt;
+            r.last.speed = r.last.speed ? r.last.speed * 0.7 + inst * 0.3 : inst;
+            r.last.done = tr.done;
+            r.last.time = now;
+        }
+
+        const pct = tr.total > 0 ? Math.min(100, (tr.done / tr.total) * 100) : tr.total === 0 ? 100 : 0;
+        r.bar.style.width = `${pct}%`;
+        r.row.classList.toggle('counting', tr.total < 0);
+        r.row.dataset.state = tr.state;
+        const files = tr.files > 1 ? ` · ${tr.files} files` : '';
+        if (tr.state === 'running') {
+            r.text.textContent = tr.total < 0
+                ? 'Counting files…'
+                : `${formatSize(tr.done)} / ${formatSize(tr.total)}${files} · ${formatSize(Math.round(r.last.speed))}/s`;
+            return;
+        }
+
+        r.finished = true;
+        r.button.title = 'Dismiss';
+        if (tr.state === 'done') {
+            r.text.textContent = `${tr.kind === 'upload' ? 'Uploaded' : 'Saved'} ${formatSize(tr.total)}${files} → ${tr.dest}`;
+            setTimeout(() => {
+                r.row.remove();
+                rows.delete(tr.id);
+            }, 5000);
+            if (tr.kind === 'upload' && visible()) {
+                if (tr.dest !== panel.path) expanded.add(tr.dest);
+                run(refresh);
+            }
+        } else {
+            r.text.textContent = tr.state === 'cancelled' ? 'Cancelled' : tr.error;
+        }
+    };
+
+    // Folder for files dropped at `target`: the folder row under the pointer, else the selected folder.
+    panel.dropDir = (target) => target?.closest('.tree-row.dir')?.dataset.path ?? targetDir();
+    panel.uploadPaths = (dir, paths) => run(async () => {
+        await UploadPaths(tab.connId, dir, paths);
+    });
+    panel.uploadDropped = (dir, files) => run(() => uploadFromPage(tab, dir, files));
+
+    panel.open = () => run(async () => {
+        if (settings.followTerminal && tab.cwd) await setRoot(tab.cwd);
+        else if (panel.path) await refresh();
+        else await setRoot(await SftpHome(tab.connId));
+    });
+    // Called with each folder the shell reports.
+    panel.follow = (dir) => {
+        if (settings.followTerminal && visible() && dir !== panel.path) setRoot(dir);
+    };
+    panel.syncFollow = () => {
+        followBox.checked = settings.followTerminal;
+    };
+    // Called on every (re)connect: the old tree may be stale.
+    panel.reset = () => {
+        panel.path = null;
+        cache = new Map();
+        expanded = new Set();
+        selected = null;
+        tree.replaceChildren();
+        setStatus('');
+    };
+    return panel;
+}
+
+// Transfer progress goes to the files panel of the tab that owns the connection.
+EventsOn('transfer:update', (tr) => {
+    for (const tab of tabs) {
+        if (tab.connId === tr.connId) tab.sftp.onTransfer(tr);
+    }
+});
+
+export function showSftp(tab, show) {
+    if (tab.state !== 'connected') return;
+    tab.sftp.root.classList.toggle('hidden', !show);
+    tab.sftpBtn.classList.toggle('on', show);
+    if (show) tab.sftp.open();
+    requestAnimationFrame(() => tab.fit.fit());
+}
+
+export function toggleSftp(tab) {
+    showSftp(tab, tab.sftp.root.classList.contains('hidden'));
+}

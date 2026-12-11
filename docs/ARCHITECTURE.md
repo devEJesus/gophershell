@@ -140,9 +140,27 @@ None of these routes works on Linux with WebKitGTK under Wayland yet; see the RE
 
 ## Frontend
 
-`frontend/src/main.js` is organised in sections: dialogs, sessions, settings, tabs,
-follow terminal folder, files panel, transfers and drag and drop. A few rules hold
-throughout:
+The frontend is split into ES modules in `frontend/src/`; `main.js` only imports them and
+starts the app.
+
+| Module | Responsibility |
+|---|---|
+| `util.js` | DOM helpers (`$`, `el`), paths, sizes, icons |
+| `state.js` | The shared `settings` object and the `tabs` set, mutated in place |
+| `dialogs.js`, `menu.js` | The dialog queue and prompts; context menus |
+| `sessions.js` | Sidebar, folders, the session dialog, importing |
+| `settings.js` | Settings window, themes, font picker, known hosts, backup |
+| `tabs.js` | Creating, showing and closing tabs; paste, search, reconnect, font zoom |
+| `connect.js` | Logins and their prompts, local shells, host keys, login questions |
+| `split.js`, `broadcast.js` | Split view; typing into all tabs |
+| `follow.js` | Follow terminal folder (OSC 7) |
+| `sftp.js`, `dragdrop.js` | Files panel and transfers; uploads of dropped files |
+| `snippets.js`, `update.js` | Snippets palette; the update popup |
+
+Modules import each other in cycles (tabs need sessions and the other way round). That
+works because top-level code only defines functions and adds event listeners; nothing
+calls into another module until `main.js` starts the app. Keep it that way: a module's
+top level must not call a function from a module it imports. A few rules hold throughout:
 
 - **Dialogs** open one at a time from a queue (`showDialog`). Each dialog fills its
   fields in `setup` and reads them in `collect`, so a queued dialog cannot overwrite

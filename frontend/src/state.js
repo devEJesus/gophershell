@@ -1,0 +1,26 @@
+// State shared between modules. Both are mutated in place, never reassigned,
+// so every module sees the same objects.
+
+export const settings = {
+    theme: 'gopher-dark',
+    cursorStyle: 'block',
+    cursorBlink: true,
+    renderer: 'dom',
+    fontFamily: 'monospace',
+    fontSize: 14,
+    scrollback: 3000,
+    filesOnConnect: true,
+    copyOnSelect: false,
+    followTerminal: false,
+    fileOpen: 'download',
+    editorCommand: 'vim',
+    ctrlVPaste: false,
+    confirmMultilinePaste: true,
+    checkUpdates: true,
+    autoReconnect: true,
+    logSessions: false,
+    logFolder: '',
+};
+
+// Every open tab, in no particular order.
+export const tabs = new Set();
