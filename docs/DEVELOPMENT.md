@@ -63,7 +63,8 @@ and a full `wails build`, and uploads the binaries as workflow artifacts.
 
 ## Releasing
 
-1. Make sure CI is green on `main`.
+1. Make sure CI is green on `main`, and move the *Unreleased* section of `CHANGELOG.md`
+   under the new version number.
 2. Tag and push:
    ```sh
    git tag v0.1.0

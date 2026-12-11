@@ -1,0 +1,80 @@
+# Changelog
+
+All notable changes to Gophershell. Versions follow [semantic versioning](https://semver.org);
+downloads are on the [Releases page](https://github.com/devEJesus/gophershell/releases).
+
+## Unreleased
+
+### Added
+- Jump hosts that need a password or key passphrase now ask for it, and remember it until
+  Gophershell quits. Before, such a jump host made the connection fail.
+- SOCKS proxy forwards (`ssh -D`): a session can start a SOCKS5 proxy on localhost that sends
+  a browser's or any app's connections through the server. `DynamicForward` in
+  `~/.ssh/config` is imported.
+- PuTTY `.ppk` keys (format 2 and 3, encrypted or not) work as key files. Imports from PuTTY
+  and MobaXterm keep `.ppk` keys instead of falling back to password login.
+- A wrong key passphrase asks again instead of failing the connection.
+- This changelog.
+
+### Changed
+- CI and release workflows use the current major versions of their GitHub Actions
+  (Node 24 based).
+
+## 0.6.1 — 2026-12-11
+
+First release with everything from 0.5.0 and 0.6.0, whose release builds failed.
+
+### Added
+- Split view: Ctrl+Shift+E opens a second shell on the same connection side by side, with a
+  draggable divider.
+- Snippets: saved commands, sent to the active tab or to every open tab (Ctrl+Shift+S).
+- Self-update: the update popup downloads the new version, checks it against the release's
+  `SHA256SUMS`, replaces the program and restarts.
+- Jump hosts (ProxyJump, also chained) and local and remote port forwards per session,
+  imported from `~/.ssh/config`.
+- Backup and restore of sessions, folders, snippets and settings (Settings, About).
+- New screenshots and demo GIF.
+
+### Fixed
+- Release builds: Windows test of the self-update, and the checksum step.
+
+## 0.6.0, 0.5.0
+
+Tagged, but their release builds failed; nothing was published. Use 0.6.1.
+
+## 0.4.0 — 2026-12-11
+
+### Added
+- Linux: the download has an `install.sh` that adds Gophershell to the app launcher with its
+  icon; Wayland compositors now show the icon.
+- Asks before pasting several lines that the shell would run at once.
+- Optional Ctrl+V paste (Settings, Terminal).
+- Update check at startup, with a popup when a new version is out.
+
+## 0.3.1 — 2026-12-11
+
+### Fixed
+- Ctrl+Shift+V pasted the text twice.
+
+### Changed
+- New app icon.
+
+## 0.3.0 — 2026-12-10
+
+### Added
+- Local shell tabs: PowerShell on Windows, your login shell on Linux.
+- Nested session folders, right-click menus, session icons.
+- Open remote files in your terminal editor.
+- 9 themes and a sectioned settings window.
+
+## 0.2.0 — 2026-12-10
+
+### Changed
+- Renamed from goterm to Gophershell. Sessions, settings and saved passwords move over on
+  first start.
+
+## 0.1.0 — 2026-12-10
+
+First release: saved sessions, tabbed terminals, files panel with background transfers,
+saved passwords in the OS keyring, quick connect, and import from OpenSSH, MobaXterm and
+PuTTY.
