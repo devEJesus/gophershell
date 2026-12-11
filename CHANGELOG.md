@@ -5,6 +5,8 @@ downloads are on the [Releases page](https://github.com/devEJesus/gophershell/re
 
 ## Unreleased
 
+## 0.7.0 — 2026-12-11
+
 ### Added
 - Jump hosts that need a password or key passphrase now ask for it, and remember it until
   Gophershell quits. Before, such a jump host made the connection fail.
