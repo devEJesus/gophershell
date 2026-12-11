@@ -14,6 +14,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	goruntime "runtime"
 	"strings"
 	"testing"
 )
@@ -110,7 +111,8 @@ func TestInstallUpdate(t *testing.T) {
 	if got, _ := os.ReadFile(exe); string(got) != "new binary" {
 		t.Errorf("binary = %q", got)
 	}
-	if fi, _ := os.Stat(exe); fi.Mode().Perm()&0o100 == 0 {
+	// Windows has no executable bit.
+	if fi, _ := os.Stat(exe); goruntime.GOOS != "windows" && fi.Mode().Perm()&0o100 == 0 {
 		t.Errorf("binary not executable: %v", fi.Mode())
 	}
 	if len(progress) == 0 || progress[len(progress)-1] != 100 {

@@ -340,12 +340,17 @@ func removeOldExecutable() {
 	}
 }
 
+// currentExecutable is the running binary, with symlinks resolved so an
+// update replaces the real file, not the link to it.
 func currentExecutable() (string, error) {
 	exe, err := os.Executable()
 	if err != nil {
 		return "", err
 	}
-	return filepath.EvalSymlinks(exe)
+	if real, err := filepath.EvalSymlinks(exe); err == nil {
+		return real, nil
+	}
+	return exe, nil
 }
 
 func dirWritable(dir string) bool {
