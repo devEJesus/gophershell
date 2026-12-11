@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Gophershell
+GenericName=SSH Client
+Comment=SSH client with tabbed terminals and a files panel
+Exec=gophershell
+Icon=gophershell
+Terminal=false
+Categories=Network;RemoteAccess;
+Keywords=ssh;sftp;terminal;remote;
+StartupWMClass=gophershell

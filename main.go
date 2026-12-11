@@ -47,6 +47,8 @@ func main() {
 		},
 		Linux: &linux.Options{
 			Icon: icon,
+			// Wayland compositors match the app ID to gophershell.desktop for the icon.
+			ProgramName: "gophershell",
 		},
 	})
 

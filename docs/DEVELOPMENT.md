@@ -72,7 +72,9 @@ and a full `wails build`, and uploads the binaries as workflow artifacts.
 3. `.github/workflows/release.yml` builds both platforms with the tag as the version
    (shown in Settings), packs `gophershell-v0.1.0-linux-amd64.tar.gz` and
    `gophershell-v0.1.0-windows-amd64.zip`, and publishes them as a GitHub release with
-   generated notes.
+   generated notes. The Linux tarball also holds `build/linux/` (launcher entry,
+   256px icon, `install.sh`) and `build/appicon.svg`.
+4. Running apps find the new release through the update check (`update.go`).
 
 ## Conventions
 
