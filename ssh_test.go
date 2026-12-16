@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -593,5 +594,123 @@ func TestBrokenConnectionReportsLost(t *testing.T) {
 	closed := waitEvent(t, events, func(e event) bool { return e.name == "term:closed:"+id })
 	if len(closed.data) != 1 || closed.data[0] != "lost" {
 		t.Errorf("close reason = %v, want lost", closed.data)
+	}
+}
+
+func TestOutputBufferFlowControl(t *testing.T) {
+	o := newOutputBuffer()
+	// A writer above the pending limit waits until output is taken.
+	o.Write(make([]byte, outputMaxPending))
+	wrote := make(chan struct{})
+	go func() {
+		o.Write([]byte("more"))
+		close(wrote)
+	}()
+	select {
+	case <-wrote:
+		t.Fatal("Write did not wait for room")
+	case <-time.After(50 * time.Millisecond):
+	}
+	if b := o.take(outputChunk); len(b) != outputChunk {
+		t.Fatalf("take = %d bytes, want %d", len(b), outputChunk)
+	}
+	select {
+	case <-wrote:
+	case <-time.After(time.Second):
+		t.Fatal("Write still waiting after take")
+	}
+
+	// The window: waitWindow blocks until the page acknowledges.
+	o.sent(outputWindow)
+	released := make(chan struct{})
+	go func() {
+		o.waitWindow()
+		close(released)
+	}()
+	select {
+	case <-released:
+		t.Fatal("waitWindow returned with a full window")
+	case <-time.After(50 * time.Millisecond):
+	}
+	o.ack(outputChunk)
+	select {
+	case <-released:
+	case <-time.After(time.Second):
+		t.Fatal("waitWindow still blocked after an ack")
+	}
+}
+
+func TestOutputBufferCloseReleasesWriters(t *testing.T) {
+	o := newOutputBuffer()
+	o.Write(make([]byte, outputMaxPending))
+	done := make(chan struct{})
+	go func() {
+		o.Write([]byte("x"))
+		close(done)
+	}()
+	time.Sleep(30 * time.Millisecond)
+	o.close()
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("close did not release the writer")
+	}
+}
+
+// A flood of output reaches the page complete and in order, never more than the
+// window ahead of what the page has acknowledged.
+func TestForwardOutputFlood(t *testing.T) {
+	a := NewApp()
+	out := newOutputBuffer()
+	readersDone := make(chan struct{})
+	var mu sync.Mutex
+	received, maxAhead := 0, 0
+	a.emit = func(name string, data ...interface{}) {
+		if name != "term:data:flood" {
+			return
+		}
+		raw, err := base64.StdEncoding.DecodeString(data[0].(string))
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		mu.Lock()
+		received += len(raw)
+		out.mu.Lock()
+		if out.inflight > maxAhead {
+			maxAhead = out.inflight
+		}
+		out.mu.Unlock()
+		mu.Unlock()
+		go func() { // the page parses a little later, then acknowledges
+			time.Sleep(time.Millisecond)
+			a.AckOutput("flood", len(raw))
+		}()
+	}
+	const total = 6 << 20
+	go func() {
+		chunk := make([]byte, 32<<10)
+		for sent := 0; sent < total; sent += len(chunk) {
+			out.Write(chunk)
+		}
+		close(readersDone)
+	}()
+	done := make(chan struct{})
+	go func() {
+		a.forwardOutput("flood", func() string { return "exit" }, out, readersDone)
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(20 * time.Second):
+		t.Fatal("flood did not finish")
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if received != total {
+		t.Errorf("received %d bytes, want %d", received, total)
+	}
+	if maxAhead > outputWindow+outputChunk {
+		t.Errorf("up to %d bytes were unacknowledged, window is %d", maxAhead, outputWindow)
 	}
 }

@@ -1,6 +1,6 @@
 // Follow terminal folder: OSC 7 from the shell moves the files panel.
 
-import { Write } from '../wailsjs/go/main/App';
+import { Write, AckOutput } from '../wailsjs/go/main/App';
 import { binToBytes } from './util.js';
 import { settings } from './state.js';
 
@@ -43,12 +43,18 @@ export function scheduleFollowSetup(tab) {
 
 // Writes shell output (a binary string) to the terminal. While the setup line is in
 // flight, output is held back until its echo can be cut out; after 2s it is shown as is.
+//
+// Every chunk is acknowledged to the backend once xterm.js has parsed it, which
+// keeps a flood (cat of a big file) from piling up (see AckOutput in ssh.go).
 export function writeOutput(tab, bin) {
     const filter = tab.followFilter;
+    const id = tab.connId;
     if (!filter) {
-        tab.term.write(binToBytes(bin));
+        tab.term.write(binToBytes(bin), () => AckOutput(id, bin.length).catch(() => {}));
         return;
     }
+    // Held back for a moment: nothing to wait for, so credit it at once.
+    AckOutput(id, bin.length).catch(() => {});
     filter.buf += bin;
     const start = filter.buf.indexOf(FOLLOW_ECHO_START);
     const end = start >= 0 ? filter.buf.indexOf(FOLLOW_ECHO_END, start) : -1;

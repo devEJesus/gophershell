@@ -108,6 +108,7 @@
       return { id: 'e1', connId, path, name: path.split('/').pop(), state: 'open', error: '', saved: 0 };
     },
     UploadPaths: async (connId, dir, paths) => { calls.push(['UploadPaths', connId, dir, paths]); return 't0'; },
+    AckOutput: async (id, n) => { calls.push(['AckOutput', id, n]); },
     RunCommand: async (connId, command) => {
       calls.push(['RunCommand', connId, command]);
       return { stdout: `ran ${command}\n`, stderr: '', exit: 0, error: '', truncated: false, millis: 120 };

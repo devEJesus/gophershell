@@ -29,9 +29,10 @@ type App struct {
 	knownHostsPath  string
 	extraKnownHosts []string
 
-	mu     sync.Mutex
-	conns  map[string]*conn
-	locals map[string]*localShell // local shell tabs, by frontend-chosen ID
+	mu      sync.Mutex
+	conns   map[string]*conn
+	locals  map[string]*localShell   // local shell tabs, by frontend-chosen ID
+	outputs map[string]*outputBuffer // output flow control of each running shell, by ID
 
 	hostKeyMu       sync.Mutex
 	pendingHostKeys map[string]chan bool
@@ -57,6 +58,7 @@ func NewApp() *App {
 		emit:            func(string, ...interface{}) {},
 		conns:           map[string]*conn{},
 		locals:          map[string]*localShell{},
+		outputs:         map[string]*outputBuffer{},
 		pendingHostKeys: map[string]chan bool{},
 		pendingAuth:     map[string]chan authAnswer{},
 		transfers:       map[string]*transfer{},

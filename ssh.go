@@ -430,7 +430,7 @@ func (a *App) StartShell(id string, cols, rows int) error {
 	c.stdin = stdin
 	c.mu.Unlock()
 
-	out := &outputBuffer{notify: make(chan struct{}, 1)}
+	out := newOutputBuffer()
 	if warning != "" {
 		out.Write([]byte(warning))
 	}
@@ -461,15 +461,42 @@ func closeReason(err error) string {
 	return "lost"
 }
 
+// Flow control between a shell and the terminal in the page. Without it a flood
+// (cat of a big file) piles up in Go, in the events and in xterm.js, several copies
+// deep. Output is sent in chunks; the page acknowledges each one once xterm.js has
+// parsed it (AckOutput); no more than outputWindow bytes are on their way; and the
+// shell's readers wait when outputMaxPending bytes are not yet sent, which makes the
+// SSH channel stop the remote program.
+const (
+	outputChunk      = 64 << 10
+	outputWindow     = 512 << 10
+	outputMaxPending = 1 << 20
+	// outputAckWait is how long to wait for an acknowledgement before sending anyway,
+	// so a page that never answers cannot stall a connection for good.
+	outputAckWait = 2 * time.Second
+)
+
 // outputBuffer collects shell output until forwardOutput sends it to the UI.
 type outputBuffer struct {
-	mu     sync.Mutex
-	buf    []byte
-	notify chan struct{}
+	mu       sync.Mutex
+	cond     *sync.Cond
+	buf      []byte
+	notify   chan struct{}
+	inflight int // bytes sent to the page and not acknowledged yet
+	closed   bool
+}
+
+func newOutputBuffer() *outputBuffer {
+	o := &outputBuffer{notify: make(chan struct{}, 1)}
+	o.cond = sync.NewCond(&o.mu)
+	return o
 }
 
 func (o *outputBuffer) Write(p []byte) (int, error) {
 	o.mu.Lock()
+	for len(o.buf) >= outputMaxPending && !o.closed {
+		o.cond.Wait()
+	}
 	o.buf = append(o.buf, p...)
 	o.mu.Unlock()
 	select {
@@ -479,12 +506,78 @@ func (o *outputBuffer) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-func (o *outputBuffer) take() []byte {
+// take returns up to max bytes of the waiting output.
+func (o *outputBuffer) take(max int) []byte {
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	b := o.buf
-	o.buf = nil
+	n := min(len(o.buf), max)
+	b := make([]byte, n)
+	copy(b, o.buf[:n])
+	if n == len(o.buf) {
+		o.buf = nil // let a big buffer go
+	} else {
+		o.buf = o.buf[n:]
+	}
+	o.cond.Broadcast()
 	return b
+}
+
+func (o *outputBuffer) pending() int {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return len(o.buf)
+}
+
+// sent notes bytes on their way to the page; ack notes bytes the page has parsed.
+func (o *outputBuffer) sent(n int) {
+	o.mu.Lock()
+	o.inflight += n
+	o.mu.Unlock()
+}
+
+func (o *outputBuffer) ack(n int) {
+	o.mu.Lock()
+	o.inflight = max(o.inflight-n, 0)
+	o.mu.Unlock()
+	o.cond.Broadcast()
+}
+
+// waitWindow blocks while the page is too far behind.
+func (o *outputBuffer) waitWindow() {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	expired := false
+	timer := time.AfterFunc(outputAckWait, func() {
+		o.mu.Lock()
+		expired = true
+		o.mu.Unlock()
+		o.cond.Broadcast()
+	})
+	defer timer.Stop()
+	for o.inflight >= outputWindow && !o.closed && !expired {
+		o.cond.Wait()
+	}
+	if expired {
+		o.inflight = 0 // the page is not answering: forget the missing credit
+	}
+}
+
+// close lets blocked writers go.
+func (o *outputBuffer) close() {
+	o.mu.Lock()
+	o.closed = true
+	o.mu.Unlock()
+	o.cond.Broadcast()
+}
+
+// AckOutput tells the backend the page has parsed n bytes of a tab's output.
+func (a *App) AckOutput(id string, n int) {
+	a.mu.Lock()
+	out := a.outputs[id]
+	a.mu.Unlock()
+	if out != nil {
+		out.ack(n)
+	}
 }
 
 // forwardOutput sends output as base64 on "term:data:<id>", so multi-byte UTF-8
@@ -495,8 +588,20 @@ func (o *outputBuffer) take() []byte {
 // after the output has ended and returns why (for SSH: the session's Wait).
 func (a *App) forwardOutput(id string, wait func() string, out *outputBuffer, readersDone <-chan struct{}) {
 	event := "term:data:" + id
+	a.mu.Lock()
+	a.outputs[id] = out
+	a.mu.Unlock()
+	defer func() {
+		out.close()
+		a.mu.Lock()
+		delete(a.outputs, id)
+		a.mu.Unlock()
+	}()
 	flush := func() {
-		if b := out.take(); len(b) > 0 {
+		for out.pending() > 0 {
+			b := out.take(outputChunk)
+			out.waitWindow()
+			out.sent(len(b))
 			a.emit(event, base64.StdEncoding.EncodeToString(b))
 			if l := a.getLog(id); l != nil {
 				l.write(b)

@@ -65,7 +65,7 @@ func (a *App) StartLocalShell(id string, cols, rows int) error {
 	a.locals[id] = l
 	a.mu.Unlock()
 
-	out := &outputBuffer{notify: make(chan struct{}, 1)}
+	out := newOutputBuffer()
 	readersDone := make(chan struct{})
 	go func() {
 		_, _ = io.Copy(out, p)
