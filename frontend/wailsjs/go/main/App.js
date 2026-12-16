@@ -50,8 +50,16 @@ export function Disconnect(arg1) {
   return window['go']['main']['App']['Disconnect'](arg1);
 }
 
+export function DownloadInto(arg1, arg2, arg3, arg4) {
+  return window['go']['main']['App']['DownloadInto'](arg1, arg2, arg3, arg4);
+}
+
 export function Duplicate(arg1) {
   return window['go']['main']['App']['Duplicate'](arg1);
+}
+
+export function EditDiff(arg1) {
+  return window['go']['main']['App']['EditDiff'](arg1);
 }
 
 export function EditRemoteFile(arg1, arg2) {
@@ -102,6 +110,18 @@ export function ListSnippets() {
   return window['go']['main']['App']['ListSnippets']();
 }
 
+export function LocalHome() {
+  return window['go']['main']['App']['LocalHome']();
+}
+
+export function LocalList(arg1) {
+  return window['go']['main']['App']['LocalList'](arg1);
+}
+
+export function LocalMkdir(arg1) {
+  return window['go']['main']['App']['LocalMkdir'](arg1);
+}
+
 export function OpenBackup() {
   return window['go']['main']['App']['OpenBackup']();
 }
@@ -148,6 +168,10 @@ export function RestartApp() {
 
 export function RestoreBackup(arg1, arg2) {
   return window['go']['main']['App']['RestoreBackup'](arg1, arg2);
+}
+
+export function RunCommand(arg1, arg2) {
+  return window['go']['main']['App']['RunCommand'](arg1, arg2);
 }
 
 export function SaveSession(arg1) {
@@ -220,6 +244,10 @@ export function StopEdit(arg1) {
 
 export function TakeNotices(arg1) {
   return window['go']['main']['App']['TakeNotices'](arg1);
+}
+
+export function TouchSession(arg1) {
+  return window['go']['main']['App']['TouchSession'](arg1);
 }
 
 export function TrustChangedHostKey(arg1) {

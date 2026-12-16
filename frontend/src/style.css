@@ -616,3 +616,41 @@ dialog.palette p.hint { margin: 0; font-size: 12px; }
 .toast-close { position: absolute; top: 6px; right: 8px; font-size: 16px; line-height: 1; }
 @keyframes toast-in { from { opacity: 0; transform: translateY(8px); } }
 #open-log-folder { align-self: flex-end; height: 32px; margin-bottom: 10px; }
+
+/* Sidebar: favorites, recent, tags */
+#session-list li.section { color: var(--muted); }
+#session-list li.section .session-name { font-weight: 600; }
+.section-glyph { width: 16px; text-align: center; }
+.fav-star { color: var(--warn, #e5c07b); font-size: 11px; }
+.tag { font-size: 10px; padding: 0 5px; border-radius: 8px; background: var(--bg-3); color: var(--muted); cursor: pointer; }
+.tag:hover { color: var(--fg); }
+.fav-check { align-self: end; white-space: nowrap; }
+
+/* Edit-locally conflict: diff of the server's copy and yours */
+#conflict-dialog { width: min(720px, 94vw); }
+.diff { max-height: 50vh; overflow: auto; margin: 8px 0; padding: 6px 0; background: var(--bg-3); border-radius: 4px; font: 12px/1.5 var(--mono, monospace); white-space: pre; }
+.diff > div { padding: 0 10px; }
+.diff .add { background: color-mix(in srgb, var(--ok) 22%, transparent); }
+.diff .del { background: color-mix(in srgb, var(--danger) 22%, transparent); }
+.diff .gap { color: var(--muted); font-style: italic; }
+
+/* Local pane: this computer under the server's files */
+.sftp.with-local .sftp-list { flex: 1 1 0; min-height: 80px; }
+.local-pane { flex: 1 1 0; min-height: 80px; display: flex; flex-direction: column; border-top: 2px solid var(--border); }
+.local-pane .sftp-header { padding-top: 4px; }
+.local-list { flex: 1; overflow: auto; padding: 4px 0; }
+.sftp-header button.icon.on { color: var(--accent); }
+.tree-row.drop-over, .sftp-list.drop-over, .local-list.drop-over { background: color-mix(in srgb, var(--accent) 30%, transparent); }
+.local-pane > .sftp-status { padding: 4px 12px; }
+
+/* Results of a snippet run on several servers */
+#results-dialog { width: min(760px, 94vw); }
+.results-command { display: block; margin: 4px 0 8px; padding: 4px 8px; background: var(--bg-3); border-radius: 4px; white-space: pre-wrap; overflow-wrap: anywhere; }
+#results-list { max-height: 55vh; overflow: auto; }
+.result { border: 1px solid var(--border); border-radius: 4px; margin-bottom: 4px; }
+.result > summary { display: flex; gap: 8px; padding: 5px 8px; cursor: pointer; }
+.result-name { flex: 1; font-weight: 600; }
+.result-status { color: var(--ok); font-size: 12px; }
+.result.running .result-status { color: var(--muted); }
+.result.failed .result-status { color: var(--danger); }
+.result-output { margin: 0; padding: 6px 10px; max-height: 260px; overflow: auto; background: var(--bg-3); font: 12px/1.45 ui-monospace, "Cascadia Mono", Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }

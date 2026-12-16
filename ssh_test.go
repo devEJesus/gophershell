@@ -242,6 +242,21 @@ func (srv *testServer) handleSession(sc *ssh.ServerConn, ch ssh.Channel, reqs <-
 		case "shell":
 			req.Reply(true, nil)
 			go echoShell(ch)
+		case "exec":
+			req.Reply(true, nil)
+			var cmd struct{ Command string }
+			ssh.Unmarshal(req.Payload, &cmd)
+			go func() {
+				defer ch.Close()
+				status := uint32(0)
+				if cmd.Command == "fail" {
+					ch.Stderr().Write([]byte("boom"))
+					status = 3
+				} else {
+					ch.Write([]byte("ran: " + cmd.Command))
+				}
+				ch.SendRequest("exit-status", false, ssh.Marshal(struct{ Status uint32 }{status}))
+			}()
 		case "subsystem":
 			if len(req.Payload) > 4 && string(req.Payload[4:]) == "sftp" {
 				req.Reply(true, nil)

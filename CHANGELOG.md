@@ -5,6 +5,18 @@ downloads are on the [Releases page](https://github.com/devEJesus/gophershell/re
 
 ## Unreleased
 
+### Added
+- Favorites, tags and recent sessions: mark a session as a favorite, give it tags, and find both
+  at the top of the sidebar. Search tags with `#tag`. The five most recently used sessions
+  appear under *Recent*.
+- Conflict diff for locally edited files: when the server's copy changed, the dialog shows the
+  differing lines before you choose to overwrite or keep the server's version.
+- Local pane in the files panel: show this computer's folders under the server's and drag
+  files in either direction to upload or download, or use the ↑ button and the right-click menu.
+- Collect results: tick *Collect the output in a results list* in the snippets palette to run a
+  snippet on one or all server tabs in the background and see each server's output, exit
+  status and time in one list, without typing into the terminals.
+
 ## 0.10.0 — 2026-12-11
 
 ### Added

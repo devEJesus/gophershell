@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 )
 
 // Session is a saved connection profile. Passwords and passphrases are never stored.
@@ -31,6 +32,34 @@ type Session struct {
 	ForwardAgent bool `json:"forwardAgent"`
 	// Color marks the session's tabs and sidebar entry: one of sessionColors, or "".
 	Color string `json:"color"`
+	// Favorite pins the session to the top of the sidebar.
+	Favorite bool `json:"favorite"`
+	// Tags are free labels the sidebar search matches, as "#tag".
+	Tags []string `json:"tags"`
+	// LastUsed is the Unix time of the last connection, 0 if never. Set by TouchSession only.
+	LastUsed int64 `json:"lastUsed"`
+}
+
+// cleanTags trims tags, drops a leading "#", empty and repeated ones (case-insensitive)
+// and keeps at most maxTags.
+func cleanTags(tags []string) []string {
+	const maxTags, maxLen = 10, 30
+	out := []string{}
+	seen := map[string]bool{}
+	for _, t := range tags {
+		t = strings.TrimSpace(strings.TrimLeft(strings.TrimSpace(t), "#"))
+		t = strings.Join(strings.Fields(t), "-")
+		if r := []rune(t); len(r) > maxLen {
+			t = string(r[:maxLen])
+		}
+		key := strings.ToLower(t)
+		if t == "" || seen[key] || len(out) >= maxTags {
+			continue
+		}
+		seen[key] = true
+		out = append(out, t)
+	}
+	return out
 }
 
 // sessionColors are the colours a session can be marked with.
@@ -114,6 +143,7 @@ func (a *App) SaveSession(s Session) (Session, error) {
 	if !sessionColors[s.Color] {
 		s.Color = ""
 	}
+	s.Tags = cleanTags(s.Tags)
 	switch s.AuthType {
 	case "password", "agent", "auto":
 	case "key":
@@ -135,6 +165,7 @@ func (a *App) SaveSession(s Session) (Session, error) {
 	if s.ID != "" {
 		for i := range list {
 			if list[i].ID == s.ID {
+				s.LastUsed = list[i].LastUsed
 				list[i] = s
 				replaced = true
 				break
@@ -173,5 +204,23 @@ func (a *App) DeleteSession(id string) error {
 		return err
 	}
 	_ = a.ForgetSecret(id)
+	return nil
+}
+
+// TouchSession records that the session was just used to connect.
+func (a *App) TouchSession(id string) error {
+	a.store.mu.Lock()
+	defer a.store.mu.Unlock()
+
+	list, err := a.store.load()
+	if err != nil {
+		return err
+	}
+	for i := range list {
+		if list[i].ID == id {
+			list[i].LastUsed = time.Now().Unix()
+			return a.store.save(list)
+		}
+	}
 	return nil
 }

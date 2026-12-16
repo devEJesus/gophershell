@@ -38,7 +38,7 @@ function paletteItems(snippets) {
         items.push({ group: 'Tab', label: t.label.textContent, detail: t.session.local ? 'local shell' : `${t.session.user}@${t.session.host}`, run: () => activate(t) });
     }
     for (const s of allSessions) {
-        items.push({ group: 'Connect', label: s.name, detail: `${s.user}@${s.host}${s.port === 22 ? '' : `:${s.port}`}`, words: s.folder, color: s.color, run: () => openSession(s) });
+        items.push({ group: 'Connect', label: s.name, detail: `${s.user}@${s.host}${s.port === 22 ? '' : `:${s.port}`}`, words: `${s.folder} ${(s.tags ?? []).join(' ')}`, color: s.color, run: () => openSession(s) });
     }
     const action = (label, run, extra = {}) => items.push({ group: 'Action', label, run, ...extra });
     action('New session…', () => editSession(null));

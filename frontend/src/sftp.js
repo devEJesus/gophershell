@@ -1,12 +1,13 @@
 // The files panel of a tab, with its transfers.
 
-import { EditRemoteFile, StopEdit, ResolveEdit, SftpRename, Write, SftpHome, SftpList, SftpMkdir, SftpRemove, StartDownload, StartUpload, UploadPaths, CancelTransfer } from '../wailsjs/go/main/App';
+import { EditRemoteFile, EditDiff, StopEdit, ResolveEdit, SftpRename, Write, SftpHome, SftpList, SftpMkdir, SftpRemove, StartDownload, DownloadInto, StartUpload, UploadPaths, CancelTransfer } from '../wailsjs/go/main/App';
 import { EventsOn, ClipboardSetText } from '../wailsjs/runtime/runtime';
 import { $, el, errText, formatSize, icon, joinPath, parentPath, shellQuote } from './util.js';
 import { settings, tabs } from './state.js';
-import { confirmBox, promptBox } from './dialogs.js';
+import { confirmBox, promptBox, showDialog } from './dialogs.js';
 import { menuFromEvent } from './menu.js';
 import { saveSettings } from './settings.js';
+import { buildLocalPane, LOCAL_DRAG, REMOTE_DRAG } from './localpane.js';
 import { pageTransfers, uploadFromPage } from './dragdrop.js';
 
 // The files panel width is shared by all tabs and remembered between runs.
@@ -38,6 +39,8 @@ function startResize(e) {
     handle.addEventListener('pointerup', up, { once: true });
 }
 
+const LOCAL_PANE_KEY = 'gophershell.localPane';
+
 // The SFTP panel is a lazy directory tree. Folders load their children on first expand;
 // `cache` maps a directory path to its entries, `expanded` holds the open folders.
 export function buildSftpPanel(tab) {
@@ -48,6 +51,15 @@ export function buildSftpPanel(tab) {
     const transfersEl = el('div', { class: 'transfers' });
     const status = el('div', { class: 'sftp-status' });
     const panel = { root: null, path: null };
+    // The local pane shows this computer's folders; items are dragged (or sent with ↑) between the two lists.
+    const local = buildLocalPane({
+        upload: (paths) => run(async () => { await UploadPaths(tab.connId, targetDir(), paths); }),
+        download: (remotePath, isDir, dir) => run(async () => {
+            await DownloadInto(tab.connId, remotePath, isDir, dir);
+            local.refresh();
+        }),
+        remoteDir: () => panel.path,
+    });
     let cache = new Map();
     let expanded = new Set();
     let selected = null; // { path, isDir }
@@ -140,9 +152,40 @@ export function buildSftpPanel(tab) {
             actions,
         );
         // Folders are drop targets: files dropped on one are uploaded into it.
-        if (entry.isDir) row.style.setProperty('--wails-drop-target', 'drop');
+        if (entry.isDir) {
+            row.style.setProperty('--wails-drop-target', 'drop');
+            acceptLocal(row, full);
+        }
+        row.draggable = true;
+        row.addEventListener('dragstart', (e) => {
+            e.dataTransfer.setData(REMOTE_DRAG, JSON.stringify({ path: full, isDir: entry.isDir }));
+            e.dataTransfer.effectAllowed = 'copy';
+        });
         return row;
     };
+
+    // A local item dropped on a folder row, or on the list, is uploaded there.
+    function acceptLocal(node, dir) {
+        node.addEventListener('dragover', (e) => {
+            if (!e.dataTransfer.types.includes(LOCAL_DRAG)) return;
+            e.preventDefault();
+            e.stopPropagation();
+            node.classList.add('drop-over');
+        });
+        node.addEventListener('dragleave', () => node.classList.remove('drop-over'));
+        node.addEventListener('drop', (e) => {
+            const raw = e.dataTransfer.getData(LOCAL_DRAG);
+            node.classList.remove('drop-over');
+            if (!raw) return;
+            e.preventDefault();
+            e.stopPropagation();
+            const { path } = JSON.parse(raw);
+            run(async () => {
+                await UploadPaths(tab.connId, dir ?? targetDir(), [path]);
+            });
+        });
+    }
+    acceptLocal(listEl, null);
 
     const toggle = (dir) => run(async () => {
         if (expanded.has(dir)) {
@@ -233,10 +276,19 @@ export function buildSftpPanel(tab) {
 
     const copyPath = (path) => ClipboardSetText(path);
 
+    // "Download to this computer's folder" appears while the local pane is open.
+    const toLocalItem = (path, isDir) => (local.path && !local.root.classList.contains('hidden')
+        ? [{ label: 'Download to local pane', hint: local.currentDir(), action: () => local.root && run(async () => {
+            await DownloadInto(tab.connId, path, isDir, local.currentDir());
+            local.refresh();
+        }) }]
+        : []);
+
     const fileMenu = (path) => [
         { label: 'Edit locally', hint: settings.localEditor || 'default app', action: () => editLocally(path) },
         { label: 'Open in terminal editor', hint: settings.editorCommand, action: () => openInEditor(path) },
         { label: 'Download…', action: () => download(path, false) },
+        ...toLocalItem(path, false),
         '-',
         { label: 'Rename…', action: () => rename(path) },
         { label: 'Copy path', action: () => copyPath(path) },
@@ -251,6 +303,7 @@ export function buildSftpPanel(tab) {
         { label: 'Upload folder here…', action: () => upload(path, true) },
         { label: 'New folder here…', action: () => newFolderIn(path) },
         { label: 'Download folder…', action: () => download(path, true) },
+        ...toLocalItem(path, true),
         '-',
         { label: 'Rename…', action: () => rename(path) },
         { label: 'Copy path', action: () => copyPath(path) },
@@ -294,6 +347,7 @@ export function buildSftpPanel(tab) {
             button('upload', 'Upload files to selected folder (or drop files here)', () => upload(targetDir(), false)),
             button('uploadFolder', 'Upload a folder to selected folder', () => upload(targetDir(), true)),
             button('newFolder', 'New folder in selected folder', () => newFolderIn(targetDir())),
+            button('local', 'Show this computer next to the server (drag files between them)', () => toggleLocal()),
             button('close', 'Hide files panel', () => showSftp(tab, false)),
         ),
         el('div', { class: 'sftp-path' },
@@ -301,12 +355,28 @@ export function buildSftpPanel(tab) {
             pathInput,
         ),
         listEl,
+        local.root,
         transfersEl,
         el('div', { class: 'sftp-footer' },
             el('label', { class: 'follow', title: 'Show the folder the terminal is in (bash/zsh)' }, followBox, 'Follow terminal folder'),
             status,
         ),
     );
+
+    const toggleLocal = async () => {
+        const show = local.root.classList.contains('hidden');
+        await local.show(show);
+        panel.root.classList.toggle('with-local', show);
+        panel.root.querySelector('.sftp-header .icon[title^="Show this"]')?.classList.toggle('on', show);
+        try {
+            localStorage.setItem(LOCAL_PANE_KEY, show ? '1' : '0');
+        } catch {}
+    };
+    panel.showLocalIfWanted = () => {
+        try {
+            if (localStorage.getItem(LOCAL_PANE_KEY) === '1' && local.root.classList.contains('hidden')) toggleLocal();
+        } catch {}
+    };
 
     const visible = () => !panel.root.classList.contains('hidden') && tab.state === 'connected';
 
@@ -429,11 +499,7 @@ export function buildSftpPanel(tab) {
             }
         }
         if (ed.state === 'conflict') {
-            const ok = await confirmBox(
-                `${ed.name} changed on the server`,
-                `Someone or something changed ${ed.path} on the server after you opened it. Overwrite the server's version with yours?`,
-                { okLabel: 'Overwrite', risky: true },
-            );
+            const ok = await askOverwrite(ed);
             ResolveEdit(ed.id, ok);
         }
     };
@@ -469,6 +535,31 @@ export function buildSftpPanel(tab) {
     return panel;
 }
 
+// Asks whether to overwrite the server's changed copy, showing the differences.
+// Returns true to overwrite.
+async function askOverwrite(ed) {
+    let diff = [];
+    let problem = '';
+    try {
+        diff = await EditDiff(ed.id);
+    } catch (err) {
+        problem = `Cannot show the differences: ${errText(err)}.`;
+    }
+    const { action } = await showDialog($('#conflict-dialog'), {
+        setup: () => {
+            $('#conflict-title').textContent = `${ed.name} changed on the server`;
+            $('#conflict-message').textContent = problem
+                || (diff.length ? 'Red lines are on the server now, green lines are in your copy.' : 'The server\'s copy now has the same text as yours.');
+            $('#conflict-diff').replaceChildren(...diff.map((l) => el('div', {
+                class: { '+': 'add', '-': 'del', '…': 'gap' }[l.op] ?? '',
+            }, l.op === '…' ? `… ${l.text}` : `${l.op === ' ' ? ' ' : l.op} ${l.text}`)));
+            $('#conflict-diff').classList.toggle('hidden', diff.length === 0);
+            requestAnimationFrame(() => $('#conflict-keep').focus());
+        },
+    });
+    return action === 'overwrite';
+}
+
 // Local editing news goes to the files panel of the tab that owns the connection.
 EventsOn('edit:update', (ed) => {
     for (const tab of tabs) {
@@ -487,7 +578,10 @@ export function showSftp(tab, show) {
     if (tab.state !== 'connected') return;
     tab.sftp.root.classList.toggle('hidden', !show);
     tab.sftpBtn.classList.toggle('on', show);
-    if (show) tab.sftp.open();
+    if (show) {
+        tab.sftp.open();
+        tab.sftp.showLocalIfWanted();
+    }
     requestAnimationFrame(() => tab.fit.fit());
 }
 

@@ -16,6 +16,14 @@ test('loads with sessions in folders and no errors', async () => {
   await page.close();
 });
 
+test('a #tag search lists only sessions with that tag', async () => {
+  const page = await app.open();
+  await page.type('#session-search', '#pro');
+  const names = await page.$$eval('#session-list li.session .session-name', (n) => n.map((x) => x.textContent));
+  assert.deepEqual(names.sort(), ['db-primary', 'web-01', 'web-02']);
+  await page.close();
+});
+
 test('connects, runs a command and opens the files panel', async () => {
   const page = await app.open();
   await connect(page, 'web-01');
@@ -57,6 +65,24 @@ test('a snippet goes to every open tab', async () => {
   await page.close();
 });
 
+test('a snippet can collect its output from every server in a list', async () => {
+  const page = await app.open({ noFiles: true });
+  await connect(page, 'web-01');
+  await waitForText(page, 'web-01:~$');
+  await combo(page, 'KeyS');
+  await waitFor(page, () => document.querySelector('#snippets-dialog[open]'));
+  await page.keyboard.type('disk');
+  await page.click('#snippet-collect');
+  await page.keyboard.press('Enter');
+  await waitFor(page, () => document.querySelector('#results-dialog[open] .result:not(.running)'));
+  assert.match(await page.$eval('.result-output', (n) => n.textContent), /ran df -h/);
+  assert.match(await page.$eval('#results-list p', (n) => n.textContent), /1 of 1 succeeded/);
+  assert.equal(await page.evaluate(() => window.__calls.filter((c) => c[0] === 'Write' && String(c[2]).includes('df -h')).length), 0, 'nothing typed into the terminal');
+  await page.keyboard.press('Escape');
+  assert.deepEqual(page.errors, []);
+  await page.close();
+});
+
 test('snippet variables come from each session, questions are asked once', async () => {
   const page = await app.open({ noFiles: true });
   await connect(page, 'web-01');
@@ -95,12 +121,26 @@ test('a file edited locally shows its saves and asks on a conflict', async () =>
   await page.evaluate((connId) => window.__emit('edit:update', { id: 'e1', connId, path: '/home/deploy/deploy.sh', name: 'deploy.sh', state: 'saved', error: '', saved: Date.now() }), connId);
   await waitFor(page, () => document.querySelector('.transfer.edit .transfer-text')?.textContent.startsWith('Saved to the server'));
   await page.evaluate((connId) => window.__emit('edit:update', { id: 'e1', connId, path: '/home/deploy/deploy.sh', name: 'deploy.sh', state: 'conflict', error: '', saved: 0 }), connId);
-  await waitFor(page, () => document.querySelector('#confirm-dialog[open]'));
-  assert.equal(await page.evaluate(() => document.activeElement?.id), 'confirm-cancel');
-  await page.click('#confirm-ok');
+  await waitFor(page, () => document.querySelector('#conflict-dialog[open]'));
+  assert.equal(await page.evaluate(() => document.activeElement?.id), 'conflict-keep');
+  assert.deepEqual(await page.$$eval('#conflict-diff .del, #conflict-diff .add', (n) => n.map((x) => x.textContent)), ['- port=8080', '+ port=9090']);
+  await page.click('#conflict-overwrite');
   await waitFor(page, () => window.__calls.some((c) => c[0] === 'ResolveEdit' && c[2] === true));
   await page.click('.transfer.edit button');
   await waitFor(page, () => window.__calls.some((c) => c[0] === 'StopEdit'));
+  assert.deepEqual(page.errors, []);
+  await page.close();
+});
+
+test('the local pane lists this computer and uploads from it', async () => {
+  const page = await app.open();
+  await connect(page, 'web-01');
+  await waitFor(page, () => [...document.querySelectorAll('.sftp-list .tree-name')].some((n) => n.textContent === 'deploy.sh'));
+  await page.click('.sftp-header button[title^="Show this computer"]');
+  await waitFor(page, () => [...document.querySelectorAll('.local-list .tree-name')].some((n) => n.textContent === 'notes.txt'));
+  await page.hover('.local-list .tree-row.file');
+  await page.click('.local-list .tree-row.file .row-actions button');
+  await waitFor(page, () => window.__calls.some((c) => c[0] === 'UploadPaths' && c[3][0] === '/home/me/notes.txt'));
   assert.deepEqual(page.errors, []);
   await page.close();
 });

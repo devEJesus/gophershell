@@ -123,6 +123,11 @@ func TestEditRemoteFileConflict(t *testing.T) {
 		t.Fatalf("remote overwritten before asking: %q", got)
 	}
 
+	diff, err := a.EditDiff(e.ID)
+	if err != nil || !reflect.DeepEqual(diff, []DiffLine{{"-", "changed on the server"}, {"+", "mine"}}) {
+		t.Errorf("EditDiff = %v, %v", diff, err)
+	}
+
 	a.ResolveEdit(e.ID, false)
 	waitEditState(t, events, "open")
 	time.Sleep(100 * time.Millisecond)

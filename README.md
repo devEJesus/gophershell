@@ -13,6 +13,7 @@ Built with Go, [Wails](https://wails.io) and [xterm.js](https://xtermjs.org).
 **Sessions**
 - Saved sessions in nested folders, with search; drag sessions between folders
 - Right-click menus on sessions, folders and files
+- Favorites, tags and recent sessions: a ★ puts a session at the top; search tags as `#prod`
 - Quick connect: type `user@host`, `host:port` or an `~/.ssh/config` alias and press Enter
 - Jump hosts (ProxyJump), also chained, and local, remote or SOCKS port forwards per session
 - Agent forwarding (`ssh -A`) per session, through ssh-agent or the Windows OpenSSH agent
@@ -26,6 +27,7 @@ Built with Go, [Wails](https://wails.io) and [xterm.js](https://xtermjs.org).
 **Terminal**
 - Tabs; duplicate a tab to get a second shell on the same connection without logging in again
 - Split view: two shells side by side, with a draggable divider
+- Collect results: run a snippet on all servers in the background and read each output in one list
 - Snippets: saved commands you send to the current tab or to every open tab at once, with
   variables filled in from each session (`{{host}}`, `{{user}}`) or asked for (`{{?branch}}`)
 - Local shell tabs next to your SSH tabs: PowerShell on Windows, your login shell on Linux
@@ -41,6 +43,7 @@ Built with Go, [Wails](https://wails.io) and [xterm.js](https://xtermjs.org).
 **Files panel**
 - Directory tree that loads folders as you open them
 - Upload and download files or whole folders in the background, with progress, speed and cancel
+- Local pane: this computer's folders under the server's, with drag and drop between them
 - Edit remote files in a local editor (VS Code, Sublime, Notepad++ or the system default): every save is uploaded
 - Double-click a file to download it, edit it locally or open it in your terminal editor (`vim` by default, configurable)
 - Rename, delete, copy path and `cd` here from the right-click menu
@@ -97,6 +100,11 @@ connect. A quick-connect tab shows a ☆ button to save it as a session.
 tab bar. Type a few letters of a session, an open tab, an action, a settings page or a snippet
 and press Enter. Letters may be left out: `homlab` finds *homelab*. Open tabs come before
 connecting the same session again.
+
+**Favorites, tags and recent.** Tick *Favorite* in the session dialog, or choose *Add to favorites*
+in a session's right-click menu, to list it under *Favorites* at the top of the sidebar. Add tags
+(separated by commas) and search them with `#`, for example `#prod`; click a tag in the list to
+search it. The five sessions you connected to last are listed under *Recent*.
 
 **Colours.** Pick a colour in the session dialog. Its tabs then get a stripe in that colour, the
 terminal a line along its top, and the session a mark in the sidebar, so a production server
@@ -167,6 +175,12 @@ next to the file or close the tab; then the local copy is deleted. Files over 32
 downloaded instead. File types the system would run rather than open (`.bat`, `.js` on Windows,
 `.desktop` on Linux) need a local editor set.
 
+**Local pane.** Click the monitor button in the files panel header to show this computer's
+folders below the server's files. Drag a file or folder from one list onto a folder (or the
+empty part) of the other to upload or download it, or use the ↑ button and the right-click
+menu. If the server's copy of an edited file changed, the conflict dialog lists the differing
+lines.
+
 **Edit files in the terminal.** Set *Double-clicking a file* to *Opens it in the terminal editor*.
 Gophershell then types `vim '<file>'` (or your terminal editor) into the session's terminal, so
 you edit the file directly on the server.
@@ -184,7 +198,12 @@ to run it on every connected server at once. A snippet can span several lines an
 Snippets can contain variables. `{{host}}`, `{{user}}`, `{{port}}` and `{{name}}` become the
 session's host, user, port and name, separately for each tab, so `ssh-copy-id {{user}}@{{host}}`
 works everywhere. `{{?branch}}` asks for a value before sending, once for all tabs, and
-`{{?branch:main}}` fills in `main` as a suggestion. Other text in double braces, such as
+`{{?branch:main}}` fills in `main` as a suggestion. Tick *Collect the output in a results list* to run the snippet in the background on the active
+server tab, or on every server tab with *Send to all open tabs*. A results list shows each
+server's output, exit status and time, and *Copy all* puts everything on the clipboard. Nothing
+is typed into the terminals, and local shell tabs are skipped.
+
+Other text in double braces, such as
 `docker ps --format '{{.Names}}'`, is sent unchanged.
 
 **Follow the terminal folder.** Tick *Follow terminal folder* at the bottom of the

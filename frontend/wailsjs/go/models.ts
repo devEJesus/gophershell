@@ -98,6 +98,9 @@ export namespace main {
 	    forwards: Forward[];
 	    forwardAgent: boolean;
 	    color: string;
+	    favorite: boolean;
+	    tags: string[];
+	    lastUsed: number;
 	
 	    static createFrom(source: any = {}) {
 	        return new Session(source);
@@ -118,6 +121,9 @@ export namespace main {
 	        this.forwards = this.convertValues(source["forwards"], Forward);
 	        this.forwardAgent = source["forwardAgent"];
 	        this.color = source["color"];
+	        this.favorite = source["favorite"];
+	        this.tags = source["tags"];
+	        this.lastUsed = source["lastUsed"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -183,6 +189,42 @@ export namespace main {
 		    }
 		    return a;
 		}
+	}
+	export class DiffLine {
+	    op: string;
+	    text: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new DiffLine(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.op = source["op"];
+	        this.text = source["text"];
+	    }
+	}
+	export class ExecResult {
+	    stdout: string;
+	    stderr: string;
+	    exit: number;
+	    error: string;
+	    truncated: boolean;
+	    millis: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new ExecResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.stdout = source["stdout"];
+	        this.stderr = source["stderr"];
+	        this.exit = source["exit"];
+	        this.error = source["error"];
+	        this.truncated = source["truncated"];
+	        this.millis = source["millis"];
+	    }
 	}
 	export class FileEntry {
 	    name: string;

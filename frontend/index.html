@@ -51,6 +51,10 @@
             <label class="grow">Folder <input name="folder" list="folder-list" placeholder="optional"></label>
         </div>
         <datalist id="folder-list"></datalist>
+        <div class="row">
+            <label class="grow">Tags <input name="tags" placeholder="prod, db — search them as #prod" spellcheck="false"></label>
+            <label class="check fav-check"><input name="favorite" type="checkbox"> ★ Favorite</label>
+        </div>
         <label>Host <input name="host" required></label>
         <div class="row">
             <label class="grow">User <input name="user" required></label>
@@ -328,10 +332,23 @@
         <ul id="snippet-list"></ul>
         <p id="snippet-empty" class="muted hidden">No snippets yet. Save a command you use often with <b>New snippet</b>.</p>
         <label class="check"><input id="snippet-all" type="checkbox"> Send to all open tabs</label>
+        <label class="check"><input id="snippet-collect" type="checkbox"> Collect the output in a results list instead of typing it (servers only)</label>
         <p class="muted hint">Enter or click sends the snippet. ↑ ↓ choose.</p>
         <menu>
             <button type="button" id="snippet-new" class="left">New snippet</button>
             <button type="button" data-cancel>Close</button>
+        </menu>
+    </form>
+</dialog>
+
+<dialog id="results-dialog" class="results">
+    <form method="dialog">
+        <h2 id="results-title"></h2>
+        <code id="results-command" class="results-command"></code>
+        <div id="results-list"></div>
+        <menu>
+            <button type="button" id="results-copy" class="left">Copy all</button>
+            <button value="close" class="primary">Close</button>
         </menu>
     </form>
 </dialog>
@@ -392,6 +409,18 @@
         <button type="button" id="update-toast-notes">Release notes</button>
     </div>
 </div>
+
+<dialog id="conflict-dialog">
+    <form method="dialog">
+        <h2 id="conflict-title"></h2>
+        <p id="conflict-message" class="muted"></p>
+        <pre id="conflict-diff" class="diff" tabindex="0"></pre>
+        <menu>
+            <button type="button" data-cancel id="conflict-keep">Keep the server's</button>
+            <button value="overwrite" class="primary" id="conflict-overwrite">Overwrite</button>
+        </menu>
+    </form>
+</dialog>
 
 <dialog id="confirm-dialog">
     <form method="dialog">

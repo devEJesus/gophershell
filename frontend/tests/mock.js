@@ -29,9 +29,9 @@
   const base = { port: 22, forwards: [], jumpHost: '' };
   const sessions = [
     { ...base, id: 's1', name: 'homelab', host: '192.168.1.20', user: 'pi', authType: 'auto', folder: '' },
-    { ...base, id: 's2', name: 'web-01', host: 'web-01.acme.example', user: 'deploy', authType: 'agent', folder: 'Acme / Production', color: 'red' },
-    { ...base, id: 's3', name: 'web-02', host: 'web-02.acme.example', user: 'deploy', authType: 'agent', folder: 'Acme / Production', color: 'red' },
-    { ...base, id: 's4', name: 'db-primary', host: '10.0.2.15', user: 'deploy', authType: 'agent', folder: 'Acme / Production',
+    { ...base, id: 's2', name: 'web-01', tags: ['prod'], host: 'web-01.acme.example', user: 'deploy', authType: 'agent', folder: 'Acme / Production', color: 'red' },
+    { ...base, id: 's3', name: 'web-02', tags: ['prod'], host: 'web-02.acme.example', user: 'deploy', authType: 'agent', folder: 'Acme / Production', color: 'red' },
+    { ...base, id: 's4', name: 'db-primary', tags: ['prod'], host: '10.0.2.15', user: 'deploy', authType: 'agent', folder: 'Acme / Production',
       jumpHost: 'deploy@bastion.acme.example:22', color: 'red', forwardAgent: true,
       forwards: [{ type: 'local', listenPort: 5432, host: 'localhost', port: 5432 }, { type: 'remote', listenPort: 9000, host: 'localhost', port: 3000 }] },
     { ...base, id: 's5', name: 'staging', host: 'staging.acme.example', user: 'deploy', authType: 'agent', folder: 'Acme / Staging', color: 'yellow' },
@@ -94,6 +94,7 @@
     DefaultSettings: async () => ({ ...settings }),
     SaveSettings: async (s) => { calls.push(['SaveSettings', s]); return Object.assign(settings, s); },
     StartLog: async (id, name) => { calls.push(['StartLog', id, name]); return `/home/me/.config/gophershell/logs/${name}_2026-12-11_14-32-07.log`; },
+    TouchSession: async (id) => { calls.push(['TouchSession', id]); },
     SaveSession: async (s) => { calls.push(['SaveSession', s]); return s; },
     ScanImports: async () => opts.importScan ?? { candidates: [], sources: [] },
     Version: async () => 'v0.8.0',
@@ -104,6 +105,19 @@
       calls.push(['EditRemoteFile', connId, path]);
       return { id: 'e1', connId, path, name: path.split('/').pop(), state: 'open', error: '', saved: 0 };
     },
+    UploadPaths: async (connId, dir, paths) => { calls.push(['UploadPaths', connId, dir, paths]); return 't0'; },
+    RunCommand: async (connId, command) => {
+      calls.push(['RunCommand', connId, command]);
+      return { stdout: `ran ${command}\n`, stderr: '', exit: 0, error: '', truncated: false, millis: 120 };
+    },
+    LocalHome: async () => '/home/me',
+    LocalList: async (dir) => (dir === '/home/me' ? [
+      { name: 'Documents', size: 0, mode: 'drwxr-xr-x', modTime: 0, isDir: true },
+      { name: 'notes.txt', size: 120, mode: '-rw-r--r--', modTime: 0, isDir: false },
+    ] : []),
+    LocalMkdir: async () => {},
+    DownloadInto: async (connId, path, isDir, dir) => { calls.push(['DownloadInto', connId, path, isDir, dir]); return 't1'; },
+    EditDiff: async () => [{ op: ' ', text: 'set -e' }, { op: '-', text: 'port=8080' }, { op: '+', text: 'port=9090' }, { op: '…', text: '4 unchanged lines' }],
     ResolveEdit: async (id, overwrite) => { calls.push(['ResolveEdit', id, overwrite]); },
     StopEdit: async (id) => { calls.push(['StopEdit', id]); },
     // Real installed fonts on this machine and on CI, plus a proportional one and one that does not exist.

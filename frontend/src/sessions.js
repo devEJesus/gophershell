@@ -1,6 +1,6 @@
 // The sidebar: saved sessions, folders, the session dialog and importing.
 
-import { ListSessions, SaveSession, DeleteSession, ScanImports, ImportFile, ImportSessions, ListFolders, CreateFolder, RenameFolder, DeleteFolder, ParseQuickConnect } from '../wailsjs/go/main/App';
+import { ListSessions, SaveSession, TouchSession, DeleteSession, ScanImports, ImportFile, ImportSessions, ListFolders, CreateFolder, RenameFolder, DeleteFolder, ParseQuickConnect } from '../wailsjs/go/main/App';
 import { ClipboardSetText } from '../wailsjs/runtime/runtime';
 import { $, el, errText, icon } from './util.js';
 import { tabs } from './state.js';
@@ -45,6 +45,17 @@ export async function refreshSessions() {
     return allSessions;
 }
 
+// Called when a session connects: remembers the time for the Recent section.
+export function noteSessionUsed(id) {
+    const s = allSessions.find((x) => x.id === id);
+    if (!s) return;
+    s.lastUsed = Math.floor(Date.now() / 1000);
+    renderSessions();
+    TouchSession(id).catch(() => {});
+}
+
+const RECENT_COUNT = 5;
+
 const parentFolder = (folder) => folder.includes(' / ') ? folder.slice(0, folder.lastIndexOf(' / ')) : '';
 const folderName = (folder) => (folder.includes(' / ') ? folder.slice(folder.lastIndexOf(' / ') + 3) : folder);
 
@@ -54,6 +65,15 @@ async function moveSession(session, folder) {
         await refreshSessions();
     } catch (err) {
         await alertBox('Could not move session', errText(err));
+    }
+}
+
+async function setFavorite(session, favorite) {
+    try {
+        await SaveSession({ ...session, favorite });
+        await refreshSessions();
+    } catch (err) {
+        await alertBox('Could not change favorite', errText(err));
     }
 }
 
@@ -101,6 +121,7 @@ function sessionMenu(s) {
     return [
         { label: 'Connect', action: () => openSession(s) },
         '-',
+        { label: s.favorite ? 'Remove from favorites' : 'Add to favorites', action: () => setFavorite(s, !s.favorite) },
         { label: 'Edit…', action: () => editSession(s) },
         { label: 'Duplicate', action: () => editSession({ ...s, id: '', name: `${s.name} (copy)` }) },
         { label: 'Move to', items: targets },
@@ -150,13 +171,15 @@ function dropTarget(node, folder) {
     });
 }
 
-// Words in the search box must all appear in the name, folder, user or host.
+// Words in the search box must all appear in the name, folder, user, host or tags.
+// A word like "#prod" matches tags only.
 function matchingSessions() {
     const words = $('#session-search').value.toLowerCase().split(/\s+/).filter(Boolean);
     if (!words.length) return allSessions;
     return allSessions.filter((s) => {
-        const text = `${s.name} ${s.folder} ${s.user}@${s.host}:${s.port}`.toLowerCase();
-        return words.every((w) => text.includes(w));
+        const tags = (s.tags ?? []).map((t) => t.toLowerCase());
+        const text = `${s.name} ${s.folder} ${s.user}@${s.host}:${s.port} ${tags.join(' ')}`.toLowerCase();
+        return words.every((w) => (w.startsWith('#') ? w.length > 1 && tags.some((t) => t.startsWith(w.slice(1))) : text.includes(w)));
     });
 }
 
@@ -182,6 +205,8 @@ export function renderSessions() {
         },
             icon('server'),
             el('span', { class: 'session-name' }, s.name),
+            ...(s.tags ?? []).slice(0, 2).map((t) => el('span', { class: 'tag', title: `Search #${t}`, onclick: (e) => { e.stopPropagation(); searchFor(`#${t}`); } }, t)),
+            ...(s.favorite ? [el('span', { class: 'fav-star', title: 'Favorite' }, '★')] : []),
             el('span', { class: 'live-dot' }),
             el('span', { class: 'session-actions' },
                 el('button', { class: 'icon', title: 'Connect', onclick: (e) => { e.stopPropagation(); openSession(s); } }, '▶'),
@@ -203,6 +228,34 @@ export function renderSessions() {
     const countIn = (folder) => sessions.filter((s) => s.folder && (s.folder === folder || s.folder.startsWith(`${folder} / `))).length;
 
     const rows = [];
+    // Favorites and recent sessions come first; they are shortcuts, the sessions stay in their folders.
+    const addSection = (key, title, glyph, items) => {
+        if (!items.length) return;
+        const open = !collapsedFolders.has(key);
+        rows.push(el('li', {
+            class: 'folder section',
+            style: 'padding-left: 4px',
+            onclick: () => {
+                if (open) collapsedFolders.add(key);
+                else collapsedFolders.delete(key);
+                saveCollapsedFolders();
+                renderSessions();
+            },
+        },
+            el('span', { class: `twisty${open ? ' open' : ''}` }, '›'),
+            el('span', { class: 'tree-icon section-glyph' }, glyph),
+            el('span', { class: 'session-name' }, title),
+            el('span', { class: 'folder-count' }, String(items.length)),
+        ));
+        if (open) rows.push(...items.map((s) => sessionRow(s, 1)));
+    };
+    if (!searching) {
+        const favorites = allSessions.filter((s) => s.favorite);
+        addSection('@favorites', 'Favorites', '★', favorites);
+        const recent = allSessions.filter((s) => !s.favorite && s.lastUsed)
+            .sort((a, b) => b.lastUsed - a.lastUsed).slice(0, RECENT_COUNT);
+        addSection('@recent', 'Recent', '↺', recent);
+    }
     const addFolder = (folder, depth) => {
         const open = searching || !collapsedFolders.has(folder);
         const row = el('li', {
@@ -239,6 +292,11 @@ export function renderSessions() {
     } else if (sessions.length === 0) {
         list.append(el('li', { class: 'hint' }, `No match. Press Enter to connect to "${$('#session-search').value.trim()}".`));
     }
+}
+
+function searchFor(text) {
+    $('#session-search').value = text;
+    renderSessions();
 }
 
 // Right-click on the empty part of the list, and dropping a session there moves it to the top level.
@@ -335,6 +393,8 @@ export async function editSession(session) {
                 }
                 form.elements.savePassword.checked = Boolean(session.savePassword);
                 form.elements.forwardAgent.checked = Boolean(session.forwardAgent);
+                form.elements.favorite.checked = Boolean(session.favorite);
+                form.elements.tags.value = (session.tags ?? []).join(', ');
             }
             const forwards = session?.forwards ?? [];
             $('#forward-list').replaceChildren(...forwards.map((f) => forwardRow(f)));
@@ -356,6 +416,8 @@ export async function editSession(session) {
             forwards: collectForwards(),
             forwardAgent: form.elements.forwardAgent.checked,
             color: form.elements.color.value,
+            favorite: form.elements.favorite.checked,
+            tags: form.elements.tags.value.split(',').map((t) => t.trim()).filter(Boolean),
             savePassword: form.elements.savePassword.checked && form.elements.authType.value !== 'agent',
         }),
     });

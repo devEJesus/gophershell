@@ -5,11 +5,13 @@ import { $, el, errText } from './util.js';
 import { tabs } from './state.js';
 import { alertBox, confirmBox, showDialog } from './dialogs.js';
 import { activeTab } from './tabs.js';
+import { runAndCollect } from './results.js';
 
 // The palette lists saved commands; Enter or a click types the chosen one into
 // the active tab, or every connected tab with "Send to all open tabs". Editing
 // and deleting close the palette first (dialogs open one at a time), then reopen it.
 let snippetsToAll = false;
+let snippetsCollect = false;
 
 export async function openSnippets() {
     for (;;) {
@@ -25,13 +27,16 @@ export async function openSnippets() {
                 chosen = c;
                 $('#snippets-dialog').close('done');
             }),
-            collect: () => { snippetsToAll = $('#snippet-all').checked; },
+            collect: () => {
+                snippetsToAll = $('#snippet-all').checked;
+                snippetsCollect = $('#snippet-collect').checked;
+            },
         });
         if (!chosen) {
             activeTab?.term.focus();
             return;
         }
-        if (chosen.kind === 'send') return sendSnippet(chosen.snippet, snippetsToAll);
+        if (chosen.kind === 'send') return sendSnippet(chosen.snippet, snippetsToAll, snippetsCollect);
         if (chosen.kind === 'edit') await editSnippet(chosen.snippet);
         if (chosen.kind === 'delete' && await confirmBox('Delete snippet?', chosen.snippet.name, { okLabel: 'Delete' })) {
             await DeleteSnippet(chosen.snippet.id).catch((err) => alertBox('Could not delete the snippet', errText(err)));
@@ -82,6 +87,8 @@ function setupSnippetPalette(list, choose) {
     $('#snippet-new').onclick = () => choose({ kind: 'edit', snippet: null });
     $('#snippet-all').checked = snippetsToAll;
     $('#snippet-all').onchange = () => search.focus();
+    $('#snippet-collect').checked = snippetsCollect;
+    $('#snippet-collect').onchange = () => search.focus();
     render();
     requestAnimationFrame(() => search.focus());
 }
@@ -165,7 +172,7 @@ async function askQuestions(snippet, questions) {
 
 // Types a snippet as if from the keyboard: each line ends with Enter, and the
 // last one too when the snippet runs.
-export async function sendSnippet(snippet, toAll) {
+export async function sendSnippet(snippet, toAll, collect = false) {
     const targets = toAll ? [...tabs].filter((t) => t.state === 'connected') : [activeTab].filter((t) => t?.state === 'connected');
     if (!targets.length) return alertBox('No open terminal', 'Connect a session or open a local shell first.');
     const questions = snippetQuestions(snippet.command);
@@ -176,6 +183,16 @@ export async function sendSnippet(snippet, toAll) {
             activeTab?.term.focus();
             return;
         }
+    }
+    if (collect) {
+        const servers = targets.filter((t) => !t.session.local);
+        if (!servers.length) return alertBox('No server tab', 'Collecting output needs a connected server tab, not a local shell.');
+        activeTab?.term.focus();
+        return runAndCollect(snippet.name, servers.map((t) => ({
+            label: t.label.textContent,
+            connId: t.connId,
+            command: fillSnippet(snippet.command, t.session, answers),
+        })));
     }
     for (const t of targets) {
         if (t.state !== 'connected') continue;

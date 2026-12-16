@@ -45,6 +45,9 @@ and runs the terminals with xterm.js. The two sides talk in two ways:
 | `keys.go` | Reading private keys: OpenSSH/PEM and PuTTY `.ppk` |
 | `backup.go` | Backup export and restore (`ExportBackup`, `OpenBackup`, `RestoreBackup`) |
 | `remoteedit.go` | Editing remote files locally: download to a temporary folder, open the editor, upload each save, detect server-side changes |
+| `editdiff.go` | `EditDiff`: line diff of the server's and the local copy of an edited file, for the conflict dialog |
+| `localfs.go` | The local pane: `LocalHome`, `LocalList`, `LocalMkdir`, and `DownloadInto` (download without a dialog) |
+| `exec.go` | `RunCommand`: runs a command in a separate SSH session and returns stdout, stderr and the exit status (snippet results list) |
 | `snippets.go` | Saved commands (`snippets.json`): `ListSnippets`, `SaveSnippet`, `DeleteSnippet` |
 | `update.go` | Update check against GitHub releases; self-update (download, SHA-256 check, replace binary, restart) |
 

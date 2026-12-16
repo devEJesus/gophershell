@@ -26,7 +26,11 @@ export function DeleteSnippet(arg1:string):Promise<void>;
 
 export function Disconnect(arg1:string):Promise<void>;
 
+export function DownloadInto(arg1:string,arg2:string,arg3:boolean,arg4:string):Promise<string>;
+
 export function Duplicate(arg1:string):Promise<string>;
+
+export function EditDiff(arg1:string):Promise<Array<main.DiffLine>>;
 
 export function EditRemoteFile(arg1:string,arg2:string):Promise<main.RemoteEdit>;
 
@@ -52,6 +56,12 @@ export function ListSessions():Promise<Array<main.Session>>;
 
 export function ListSnippets():Promise<Array<main.Snippet>>;
 
+export function LocalHome():Promise<string>;
+
+export function LocalList(arg1:string):Promise<Array<main.FileEntry>>;
+
+export function LocalMkdir(arg1:string):Promise<void>;
+
 export function OpenBackup():Promise<main.Backup>;
 
 export function OpenConfigFolder():Promise<void>;
@@ -75,6 +85,8 @@ export function ResolveEdit(arg1:string,arg2:boolean):Promise<void>;
 export function RestartApp():Promise<void>;
 
 export function RestoreBackup(arg1:main.Backup,arg2:boolean):Promise<main.RestoreResult>;
+
+export function RunCommand(arg1:string,arg2:string):Promise<main.ExecResult>;
 
 export function SaveSession(arg1:main.Session):Promise<main.Session>;
 
@@ -111,6 +123,8 @@ export function StartUpload(arg1:string,arg2:string,arg3:boolean):Promise<string
 export function StopEdit(arg1:string):Promise<void>;
 
 export function TakeNotices(arg1:string):Promise<Array<string>>;
+
+export function TouchSession(arg1:string):Promise<void>;
 
 export function TrustChangedHostKey(arg1:string):Promise<void>;
 

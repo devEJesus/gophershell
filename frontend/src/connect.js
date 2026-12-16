@@ -5,7 +5,7 @@ import { EventsOn } from '../wailsjs/runtime/runtime';
 import { $, el, errText } from './util.js';
 import { settings } from './state.js';
 import { alertBox, confirmBox, promptSecret, showDialog } from './dialogs.js';
-import { refreshSessions } from './sessions.js';
+import { refreshSessions, noteSessionUsed } from './sessions.js';
 import { activate, activeTab, createTab, markClosed, setState } from './tabs.js';
 import { pairTabs } from './split.js';
 import { scheduleFollowSetup, writeOutput } from './follow.js';
@@ -39,6 +39,7 @@ async function connectWithPrompts(tab) {
         try {
             const id = await Connect(s, secret);
             if (secret) tab.secret = secret;
+            if (s.id) noteSessionUsed(s.id);
             if (prompted && s.id) await updateSavedSecret(s, prompted);
             return id;
         } catch (err) {
