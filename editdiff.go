@@ -18,8 +18,8 @@ type DiffLine struct {
 }
 
 const (
-	maxDiffSize  = 1 << 20 // bytes read from each side
-	maxDiffCells = 4_000_000
+	maxDiffSize  = 1 << 20   // bytes read from each side
+	maxDiffCells = 1_000_000 // 4 MB of table
 	diffContext  = 3
 )
 
@@ -60,6 +60,7 @@ func (a *App) EditDiff(id string) ([]DiffLine, error) {
 	if !utf8.Valid(remote) || !utf8.Valid(local) || bytes.IndexByte(remote, 0) >= 0 || bytes.IndexByte(local, 0) >= 0 {
 		return nil, errNotText
 	}
+	defer trimMemory()
 	return diffText(string(remote), string(local))
 }
 

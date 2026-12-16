@@ -7,6 +7,7 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/options"
 	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
 	"github.com/wailsapp/wails/v2/pkg/options/linux"
+	"github.com/wailsapp/wails/v2/pkg/options/windows"
 )
 
 //go:embed all:frontend/dist
@@ -21,6 +22,7 @@ var icon []byte
 var version = "dev"
 
 func main() {
+	tuneMemory()
 	app := NewApp()
 
 	err := wails.Run(&options.App{
@@ -44,6 +46,11 @@ func main() {
 		},
 		Bind: []interface{}{
 			app,
+		},
+		Windows: &windows.Options{
+			// Without the GPU process, WebView2 uses less memory. Read before the window
+			// exists, so changing it in Settings needs a restart.
+			WebviewGpuIsDisabled: !startupSettings().HardwareAcceleration,
 		},
 		Linux: &linux.Options{
 			Icon: icon,

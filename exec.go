@@ -11,7 +11,7 @@ import (
 
 const (
 	execTimeout   = 2 * time.Minute
-	execOutputMax = 1 << 20 // bytes kept per stream
+	execOutputMax = 256 << 10 // bytes kept per stream; many servers run at once
 )
 
 // ExecResult is what a command printed on a server, collected without a terminal.
@@ -20,7 +20,7 @@ type ExecResult struct {
 	Stderr    string `json:"stderr"`
 	Exit      int    `json:"exit"`      // exit status; -1 when the command did not finish
 	Error     string `json:"error"`     // why it did not finish, "" when it did
-	Truncated bool   `json:"truncated"` // output beyond 1 MB was dropped
+	Truncated bool   `json:"truncated"` // output beyond 256 KB was dropped
 	Millis    int64  `json:"millis"`
 }
 
@@ -56,6 +56,7 @@ func (a *App) RunCommand(connID, command string) (ExecResult, error) {
 		return ExecResult{Exit: -1, Error: err.Error()}, nil
 	}
 	defer session.Close()
+	defer trimMemory()
 	var stdout, stderr limitedBuffer
 	session.Stdout, session.Stderr = &stdout, &stderr
 

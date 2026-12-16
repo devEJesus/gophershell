@@ -39,7 +39,8 @@ export function colorValue(name) {
 }
 
 // The rules in force: the user's first, then the enabled presets. Invalid patterns are left out.
-export function activeRules() {
+// Compiling is not free, so the scanner uses cachedRules(), which refreshHighlights() resets.
+export function compileRules() {
     const rules = [];
     const add = (pattern, flags, color) => {
         try {
@@ -52,6 +53,9 @@ export function activeRules() {
     }
     return rules;
 }
+
+let rulesCache = null;
+const cachedRules = () => (rulesCache ??= compileRules());
 
 const MAX_MATCHES_PER_LINE = 30;
 
@@ -94,6 +98,19 @@ export function attachHighlighter(tab) {
     });
 }
 
+// Called when a tab closes: no scan may run for it afterwards.
+export function detachHighlighter(tab) {
+    cancelAnimationFrame(tab.hl.frame);
+    tab.hl.frame = 0;
+    tab.hl.closed = true;
+    clearHighlights(tab);
+}
+
+// Called when a tab's pane becomes visible: lines that arrived meanwhile get their colours.
+export function highlightShown(tab) {
+    scheduleScan(tab);
+}
+
 export function clearHighlights(tab) {
     for (const e of tab.hl.entries) disposeEntry(e);
     tab.hl.entries = [];
@@ -106,6 +123,7 @@ function disposeEntry(e) {
 
 // Called when the rules, the setting or the theme changed.
 export function refreshHighlights() {
+    rulesCache = null;
     for (const tab of tabs) {
         clearHighlights(tab);
         scheduleScan(tab);
@@ -113,7 +131,7 @@ export function refreshHighlights() {
 }
 
 function scheduleScan(tab) {
-    if (tab.hl.frame) return;
+    if (tab.hl.frame || tab.hl.closed) return;
     tab.hl.frame = requestAnimationFrame(() => {
         tab.hl.frame = 0;
         scan(tab);
@@ -144,6 +162,8 @@ function readLine(line, cols) {
 }
 
 function scan(tab) {
+    // A hidden tab is scanned when it is shown again (highlightShown).
+    if (tab.pane.classList.contains('hidden')) return;
     const { term } = tab;
     const buf = term.buffer.active;
     // Full-screen programs (vim, htop, less) draw their own colours.
@@ -151,7 +171,7 @@ function scan(tab) {
         clearHighlights(tab);
         return;
     }
-    const rules = activeRules();
+    const rules = cachedRules();
     const live = new Map();
     const kept = [];
     for (const e of tab.hl.entries) {
@@ -165,17 +185,23 @@ function scan(tab) {
         const line = buf.getLine(lineNo);
         if (!line) continue;
         const old = live.get(lineNo);
-        const data = readLine(line, term.cols);
-        if (!data?.text) {
+        const text = line.translateToString(true);
+        if (!text) {
             if (old) {
                 disposeEntry(old);
                 kept.splice(kept.indexOf(old), 1);
             }
             continue;
         }
-        if (old && old.text === data.text) continue;
-        const matches = findMatches(data.text, rules)
-            .filter((m) => !data.custom.slice(m.start, m.end).some(Boolean));
+        if (old && old.text === text) continue;
+        // Most lines have no match: the cell by cell read is only done for those that do.
+        let matches = findMatches(text, rules);
+        let data = null;
+        if (matches.length) {
+            data = readLine(line, term.cols);
+            if (!data) continue;
+            matches = matches.filter((m) => !data.custom.slice(m.start, m.end).some(Boolean));
+        }
         if (old) disposeEntry(old);
         if (!matches.length) {
             if (old) kept.splice(kept.indexOf(old), 1);
@@ -195,7 +221,7 @@ function scan(tab) {
             });
             if (decoration) decorations.push(decoration);
         }
-        const entry = { marker, text: data.text, decorations };
+        const entry = { marker, text, decorations };
         if (old) kept.splice(kept.indexOf(old), 1, entry);
         else kept.push(entry);
     }

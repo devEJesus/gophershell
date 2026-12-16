@@ -102,6 +102,7 @@ func (a *App) startTransfer(info Transfer, fn func(ctx context.Context, t *trans
 		a.transfersMu.Lock()
 		delete(a.transfers, info.ID)
 		a.transfersMu.Unlock()
+		trimMemory()
 	}()
 	return info.ID
 }
@@ -114,6 +115,11 @@ func (a *App) CancelTransfer(id string) {
 		t.cancel()
 	}
 }
+
+// uploadConcurrency is how many 32 KB write requests an upload keeps in flight
+// (pkg/sftp's default is 64, which holds 2 MB per file). 16 is 512 KB, still about
+// 5 MB/s on a 100 ms link.
+const uploadConcurrency = 16
 
 // StartDownload asks where to save a remote file or folder and downloads it in
 // the background. It returns the transfer ID, or "" when the user cancels.
@@ -246,7 +252,7 @@ func uploadOne(ctx context.Context, client *sftp.Client, localPath, remotePath s
 	if err != nil {
 		return err
 	}
-	_, err = dst.ReadFromWithConcurrency(&progressReader{ctx: ctx, r: src, add: add}, 0)
+	_, err = dst.ReadFromWithConcurrency(&progressReader{ctx: ctx, r: src, add: add}, uploadConcurrency)
 	if cerr := dst.Close(); err == nil {
 		err = cerr
 	}

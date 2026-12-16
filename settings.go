@@ -18,12 +18,15 @@ type Settings struct {
 	CursorStyle string `json:"cursorStyle"` // "block", "bar" or "underline"
 	CursorBlink bool   `json:"cursorBlink"`
 
-	Renderer       string `json:"renderer"` // "dom" (default) or "webgl"
-	FontFamily     string `json:"fontFamily"`
-	FontSize       int    `json:"fontSize"`
-	Scrollback     int    `json:"scrollback"`
-	FilesOnConnect bool   `json:"filesOnConnect"`
-	CopyOnSelect   bool   `json:"copyOnSelect"`
+	Renderer string `json:"renderer"` // "dom" (default) or "webgl"
+	// HardwareAcceleration lets the webview use the GPU. Turning it off saves
+	// memory on Windows (no GPU process) but needs a restart and draws in software.
+	HardwareAcceleration bool   `json:"hardwareAcceleration"`
+	FontFamily           string `json:"fontFamily"`
+	FontSize             int    `json:"fontSize"`
+	Scrollback           int    `json:"scrollback"`
+	FilesOnConnect       bool   `json:"filesOnConnect"`
+	CopyOnSelect         bool   `json:"copyOnSelect"`
 	// FollowTerminal makes the files panel track the shell's folder (OSC 7).
 	FollowTerminal bool `json:"followTerminal"`
 	// FileOpen is what double-clicking a file in the files panel does:
@@ -68,6 +71,9 @@ type HighlightRule struct {
 	IgnoreCase bool   `json:"ignoreCase"`
 }
 
+// maxScrollback limits the terminal history per tab: xterm.js keeps about 2 KB for each line.
+const maxScrollback = 20000
+
 const maxHighlightRules = 50
 
 var highlightColor = regexp.MustCompile(`^(red|green|yellow|blue|magenta|cyan|gray|#[0-9a-fA-F]{6})$`)
@@ -85,16 +91,17 @@ func defaultSettings() Settings {
 		CursorStyle: "block",
 		CursorBlink: true,
 		// WebGL makes typing laggy under WebKitGTK on Linux, so the DOM renderer is the default.
-		Renderer:       "dom",
-		FontFamily:     defaultFontFamily,
-		FontSize:       14,
-		Scrollback:     3000,
-		FilesOnConnect: true,
-		CopyOnSelect:   false,
-		FollowTerminal: false,
-		FileOpen:       "download",
-		EditorCommand:  "vim",
-		CtrlVPaste:     false,
+		Renderer:             "dom",
+		HardwareAcceleration: true,
+		FontFamily:           defaultFontFamily,
+		FontSize:             14,
+		Scrollback:           3000,
+		FilesOnConnect:       true,
+		CopyOnSelect:         false,
+		FollowTerminal:       false,
+		FileOpen:             "download",
+		EditorCommand:        "vim",
+		CtrlVPaste:           false,
 
 		ConfirmMultilinePaste: true,
 		CheckUpdates:          true,
@@ -155,7 +162,7 @@ func (s Settings) normalize() Settings {
 		s.MinContrast = 21
 	}
 	s.FontSize = clamp(s.FontSize, 8, 32, d.FontSize)
-	s.Scrollback = clamp(s.Scrollback, 100, 100000, d.Scrollback)
+	s.Scrollback = clamp(s.Scrollback, 100, maxScrollback, d.Scrollback)
 	return s
 }
 

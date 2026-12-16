@@ -6,8 +6,8 @@ import { $, el, errText } from './util.js';
 import { settings, tabs } from './state.js';
 import { alertBox, showDialog } from './dialogs.js';
 import { refreshSessions } from './sessions.js';
-import { paneShown, setRenderer } from './tabs.js';
-import { PRESETS, activeRules, colorValue, findMatches, refreshHighlights } from './highlight.js';
+import { paneShown, syncRenderer } from './tabs.js';
+import { PRESETS, compileRules, colorValue, findMatches, refreshHighlights } from './highlight.js';
 
 export async function loadSettings() {
     try {
@@ -37,7 +37,7 @@ function applySettings() {
         tab.term.options.fontSize = settings.fontSize;
         tab.term.options.scrollback = settings.scrollback;
         tab.term.options.minimumContrastRatio = settings.minContrast || 1;
-        setRenderer(tab, settings.renderer);
+        syncRenderer(tab);
         tab.sftp.syncFollow();
         if (paneShown(tab)) requestAnimationFrame(() => tab.fit.fit());
     }
@@ -45,7 +45,7 @@ function applySettings() {
 }
 
 const VALUE_FIELDS = ['theme', 'cursorStyle', 'renderer', 'fontFamily', 'fontSize', 'scrollback', 'minContrast', 'fileOpen', 'editorCommand', 'localEditor', 'logFolder'];
-const CHECK_FIELDS = ['cursorBlink', 'filesOnConnect', 'copyOnSelect', 'followTerminal', 'ctrlVPaste', 'confirmMultilinePaste', 'checkUpdates', 'autoReconnect', 'logSessions', 'highlight'];
+const CHECK_FIELDS = ['cursorBlink', 'filesOnConnect', 'copyOnSelect', 'followTerminal', 'ctrlVPaste', 'confirmMultilinePaste', 'checkUpdates', 'autoReconnect', 'logSessions', 'highlight', 'hardwareAcceleration'];
 
 function fillSettingsForm(form, values) {
     for (const key of VALUE_FIELDS) form.elements[key].value = values[key];
@@ -53,6 +53,7 @@ function fillSettingsForm(form, values) {
     renderThemeGrid(values.theme);
     syncFontPicker();
     renderHighlightForm(values);
+    syncScrollbackHint();
 }
 
 // ---------- Highlighting ----------
@@ -126,7 +127,7 @@ function renderHighlightPreview() {
     box.style.color = t.foreground;
     const saved = { highlightPresets: settings.highlightPresets, highlightRules: settings.highlightRules };
     Object.assign(settings, readHighlightForm());
-    const rules = form.elements.highlight.checked ? activeRules() : [];
+    const rules = form.elements.highlight.checked ? compileRules() : [];
     Object.assign(settings, saved);
     const lines = [
         '2026-12-16 09:41:07 INFO  listening on 10.0.2.15:8080',
@@ -150,7 +151,14 @@ function renderHighlightPreview() {
 const PREVIEW_ANSI = { red: 'red', green: 'green', yellow: 'yellow', blue: 'blue', magenta: 'magenta', cyan: 'cyan', gray: 'brightBlack' };
 const resolveColor = (name, term) => (name.startsWith('#') ? name : term[PREVIEW_ANSI[name]] ?? term.foreground);
 
+// xterm.js keeps about 2 KB per scrollback line, in every open tab.
+function syncScrollbackHint() {
+    const lines = Number($('#settings-dialog form').elements.scrollback.value) || 0;
+    $('#scrollback-hint').textContent = `About ${Math.max(1, Math.round(lines * 2 / 1024))} MB of memory per tab when full. Applies to open tabs at once.`;
+}
+
 function onSettingsEdited() {
+    syncScrollbackHint();
     renderHighlightPreview();
     updateSettingsDirty();
 }

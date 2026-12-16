@@ -3,7 +3,6 @@
 import { resolveTheme } from './themes.js';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
-import { WebglAddon } from '@xterm/addon-webgl';
 import { Unicode11Addon } from '@xterm/addon-unicode11';
 import { SearchAddon } from '@xterm/addon-search';
 import { WebLinksAddon } from '@xterm/addon-web-links';
@@ -18,7 +17,7 @@ import { layoutSplit, toggleSplit, unsplit } from './split.js';
 import { broadcast, broadcastInput, setBroadcast } from './broadcast.js';
 import { connectTab, duplicateTab, openLocalShell } from './connect.js';
 import { parseOsc7 } from './follow.js';
-import { attachHighlighter } from './highlight.js';
+import { attachHighlighter, detachHighlighter, highlightShown } from './highlight.js';
 import { buildSftpPanel, toggleSftp } from './sftp.js';
 import { openSnippets } from './snippets.js';
 
@@ -127,7 +126,6 @@ export function createTab(session) {
         }
         return true;
     });
-    setRenderer(tab, settings.renderer);
     attachHighlighter(tab);
     term.onSelectionChange(() => {
         const selection = term.getSelection();
@@ -240,21 +238,33 @@ export function setTabColor(tab, color) {
 }
 
 // "webgl" draws on the GPU; "dom" is xterm's default renderer. WebGL falls back
-// to DOM when it is unavailable or its GPU context is lost.
-export function setRenderer(tab, renderer) {
-    if (renderer === 'webgl' && !tab.webgl) {
+// to DOM when it is unavailable or its GPU context is lost. The addon is loaded on
+// first use, and only a tab that is shown keeps a context (see syncRenderer).
+export async function setRenderer(tab, renderer) {
+    if (renderer === 'webgl' && !tab.webgl && !tab.webglLoading) {
+        tab.webglLoading = true;
         try {
+            const { WebglAddon } = await import('@xterm/addon-webgl');
+            // The tab may have been closed or hidden while the module loaded.
+            if (tab.state === 'disposed' || !paneShown(tab) || settings.renderer !== 'webgl') return;
             const webgl = new WebglAddon();
             webgl.onContextLoss(() => setRenderer(tab, 'dom'));
             tab.term.loadAddon(webgl);
             tab.webgl = webgl;
         } catch (err) {
             console.warn('WebGL renderer unavailable, using DOM renderer:', err);
+        } finally {
+            tab.webglLoading = false;
         }
     } else if (renderer !== 'webgl' && tab.webgl) {
         tab.webgl.dispose();
         tab.webgl = null;
     }
+}
+
+// The setting says "webgl": give a context to the tabs on screen, free it in the others.
+export function syncRenderer(tab) {
+    return setRenderer(tab, settings.renderer === 'webgl' && paneShown(tab) ? 'webgl' : 'dom');
 }
 
 const searchDecorations = {
@@ -364,6 +374,8 @@ export function activate(tab, { focus = true } = {}) {
         t.header.classList.toggle('split-shown', shown && t !== tab);
         t.pane.classList.toggle('hidden', !shown);
         t.pane.classList.toggle('focused', pair !== null && t === tab);
+        syncRenderer(t);
+        if (shown) highlightShown(t);
     }
     layoutSplit(pair);
     $('#empty').classList.toggle('hidden', tabs.size > 0);
@@ -456,6 +468,7 @@ export function closeTab(tab) {
     tab.state = 'disposed';
     tab.resizeObserver.disconnect();
     clearTimeout(tab.followIdle);
+    detachHighlighter(tab);
     tab.term.dispose();
     const partner = tab.split && (tab.split.left === tab ? tab.split.right : tab.split.left);
     if (tab.split) unsplit(tab.split);

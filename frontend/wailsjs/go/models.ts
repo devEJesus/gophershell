@@ -23,6 +23,7 @@ export namespace main {
 	    cursorStyle: string;
 	    cursorBlink: boolean;
 	    renderer: string;
+	    hardwareAcceleration: boolean;
 	    fontFamily: string;
 	    fontSize: number;
 	    scrollback: number;
@@ -53,6 +54,7 @@ export namespace main {
 	        this.cursorStyle = source["cursorStyle"];
 	        this.cursorBlink = source["cursorBlink"];
 	        this.renderer = source["renderer"];
+	        this.hardwareAcceleration = source["hardwareAcceleration"];
 	        this.fontFamily = source["fontFamily"];
 	        this.fontSize = source["fontSize"];
 	        this.scrollback = source["scrollback"];

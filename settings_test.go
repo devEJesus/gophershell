@@ -34,7 +34,7 @@ func TestSettingsSaveNormalizesAndRoundTrips(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := Settings{Theme: "gopher-dark", CursorStyle: "block", Renderer: "dom", FontFamily: defaultFontFamily, FontSize: 32, Scrollback: 100, CopyOnSelect: true, FileOpen: "download", EditorCommand: "vim", HighlightPresets: []string{}, HighlightRules: []HighlightRule{}, MinContrast: 1}
+	want := Settings{Theme: "gopher-dark", CursorStyle: "block", Renderer: "dom", HardwareAcceleration: false, FontFamily: defaultFontFamily, FontSize: 32, Scrollback: 100, CopyOnSelect: true, FileOpen: "download", EditorCommand: "vim", HighlightPresets: []string{}, HighlightRules: []HighlightRule{}, MinContrast: 1}
 	if !reflect.DeepEqual(saved, want) {
 		t.Errorf("saved %+v, want %+v", saved, want)
 	}

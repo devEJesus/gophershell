@@ -28,18 +28,18 @@ export async function runAndCollect(snippetName, jobs) {
     };
 
     const finish = (row, result) => {
-        row.result = result;
+        row.result = { exit: result.exit, error: result.error }; // the text lives only in the page
         const failed = result.exit !== 0 || result.error;
         const text = outputOf(result);
         row.box.classList.remove('running');
         row.box.classList.toggle('failed', Boolean(failed));
         row.status.textContent = result.error ? result.error : `exit ${result.exit} · ${(result.millis / 1000).toFixed(1)} s`;
-        row.out.textContent = (text || '(no output)') + (result.truncated ? '\n… output cut at 1 MB' : '');
+        row.out.textContent = (text || '(no output)') + (result.truncated ? '\n… output cut at 256 KB' : '');
         row.box.open = Boolean(failed) || rows.length === 1;
         updateSummary();
     };
 
-    const text = () => rows.map((r) => `=== ${r.job.label}${r.result ? ` (exit ${r.result.exit}${r.result.error ? `: ${r.result.error}` : ''})` : ' (running)'} ===\n${r.result ? outputOf(r.result) : ''}`).join('\n\n');
+    const text = () => rows.map((r) => `=== ${r.job.label}${r.result ? ` (exit ${r.result.exit}${r.result.error ? `: ${r.result.error}` : ''})` : ' (running)'} ===\n${r.result ? r.out.textContent : ''}`).join('\n\n');
 
     const shown = showDialog($('#results-dialog'), {
         setup: () => {
@@ -50,13 +50,20 @@ export async function runAndCollect(snippetName, jobs) {
             $('#results-copy').onclick = () => ClipboardSetText(text());
         },
     });
-    // Servers run in parallel; each one's answer lands in its row.
-    await Promise.all(rows.map(async (row) => {
-        try {
-            finish(row, await RunCommand(row.job.connId, row.job.command));
-        } catch (err) {
-            finish(row, { stdout: '', stderr: '', exit: -1, error: errText(err), millis: 0, truncated: false });
+    // A few servers at a time: each answer can be up to 256 KB, in Go and in the page.
+    const queue = [...rows];
+    const worker = async () => {
+        for (let row; (row = queue.shift());) {
+            try {
+                finish(row, await RunCommand(row.job.connId, row.job.command));
+            } catch (err) {
+                finish(row, { stdout: '', stderr: '', exit: -1, error: errText(err), millis: 0, truncated: false });
+            }
         }
-    }));
+    };
+    await Promise.all(Array.from({ length: Math.min(4, rows.length) }, worker));
     await shown;
+    // Closed: let go of the output.
+    $('#results-list').replaceChildren();
+    $('#results-copy').onclick = null;
 }

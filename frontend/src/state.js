@@ -6,6 +6,7 @@ export const settings = {
     cursorStyle: 'block',
     cursorBlink: true,
     renderer: 'dom',
+    hardwareAcceleration: true,
     fontFamily: 'monospace',
     fontSize: 14,
     scrollback: 3000,

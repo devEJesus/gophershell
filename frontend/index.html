@@ -179,7 +179,8 @@
 
                 <section data-section="terminal" class="hidden">
                     <h3>Scrollback and selection</h3>
-                    <label>Scrollback lines <input name="scrollback" type="number" min="100" max="100000" step="100"></label>
+                    <label>Scrollback lines <input name="scrollback" type="number" min="100" max="20000" step="100"></label>
+                    <p class="hint" id="scrollback-hint"></p>
                     <label class="check"><input name="copyOnSelect" type="checkbox"> Copy selected text automatically</label>
                     <h3>Paste</h3>
                     <label class="check"><input name="ctrlVPaste" type="checkbox"> Ctrl+V pastes</label>
@@ -193,6 +194,8 @@
                             <option value="webgl">WebGL (GPU): faster with heavy output</option>
                         </select>
                     </label>
+                    <label class="check"><input name="hardwareAcceleration" type="checkbox"> Use the graphics card (needs a restart)</label>
+                    <p class="hint">Turn off to save memory, mostly on Windows: the web view then runs without its GPU process (roughly 30 to 100 MB less) and draws in software. If scrolling gets less smooth, turn it back on.</p>
                 </section>
 
                 <section data-section="highlight" class="hidden">

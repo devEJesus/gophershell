@@ -47,7 +47,7 @@
     { id: 'n5', name: 'Deploy a branch', command: 'git checkout {{?branch:main}} # on {{host}} as {{user}}', run: true },
   ];
   const settings = {
-    theme: 'gopher-dark', cursorStyle: 'block', cursorBlink: false, renderer: 'dom',
+    theme: 'gopher-dark', cursorStyle: 'block', cursorBlink: false, renderer: 'dom', hardwareAcceleration: true,
     fontFamily: '"JetBrains Mono", "DejaVu Sans Mono", monospace', fontSize: 14, scrollback: 3000,
     filesOnConnect: !opts.noFiles, copyOnSelect: false, followTerminal: false, fileOpen: 'download', editorCommand: 'vim',
     ctrlVPaste: false, confirmMultilinePaste: true, checkUpdates: true,

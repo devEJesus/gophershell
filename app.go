@@ -78,6 +78,7 @@ func (a *App) startup(ctx context.Context) {
 	a.store = &sessionStore{path: filepath.Join(dir, "sessions.json")}
 	a.settings = &settingsStore{path: filepath.Join(dir, "settings.json")}
 	a.snippets = &snippetStore{path: filepath.Join(dir, "snippets.json")}
+	startMemoryDebug(dir)
 	removeOldExecutable() // left behind by a Windows self-update
 	a.knownHostsPath = filepath.Join(dir, "known_hosts")
 	if home, err := os.UserHomeDir(); err == nil {
@@ -170,4 +171,16 @@ func newID() string {
 	b := make([]byte, 8)
 	_, _ = rand.Read(b)
 	return hex.EncodeToString(b)
+}
+
+// startupSettings reads the saved settings before the app (and its window) starts,
+// for options that cannot change later. Failing to read them gives the defaults.
+func startupSettings() Settings {
+	dir, err := configDir()
+	if err != nil {
+		return defaultSettings()
+	}
+	a := &App{settings: &settingsStore{path: filepath.Join(dir, "settings.json")}}
+	s, _ := a.GetSettings()
+	return s
 }
