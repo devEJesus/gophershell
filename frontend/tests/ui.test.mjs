@@ -197,6 +197,7 @@ test('a folder with 30,000 files builds only the visible rows and scrolls', asyn
   assert.ok(await page.$$eval('.sftp-list .tree-row', (r) => r.length) < 100);
   // Closing the folder gives its listing back.
   await page.$eval('.sftp-list', (n) => { n.scrollTop = 0; });
+  await waitFor(page, () => [...document.querySelectorAll('.sftp-list .tree-name')].some((n) => n.textContent === 'huge'));
   await clickHuge();
   await waitFor(page, () => ![...document.querySelectorAll('.sftp-list .tree-name')].some((n) => n.textContent.startsWith('file-')));
   assert.deepEqual(page.errors, []);
