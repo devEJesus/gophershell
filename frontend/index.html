@@ -131,6 +131,7 @@
                 <input id="settings-search" type="search" placeholder="Search settings" spellcheck="false" autocomplete="off">
                 <button type="button" data-section="appearance" class="active">Appearance</button>
                 <button type="button" data-section="terminal">Terminal</button>
+                <button type="button" data-section="highlight">Highlighting</button>
                 <button type="button" data-section="connections">Connections</button>
                 <button type="button" data-section="files">Files</button>
                 <button type="button" data-section="hosts">Known hosts</button>
@@ -192,6 +193,30 @@
                             <option value="webgl">WebGL (GPU): faster with heavy output</option>
                         </select>
                     </label>
+                </section>
+
+                <section data-section="highlight" class="hidden">
+                    <h3>Highlighting</h3>
+                    <label class="check"><input name="highlight" type="checkbox"> Colour errors, warnings and other words in the output</label>
+                    <p class="hint">Only the colours change, never the text, so copying and searching work as before. Programs that use their own colours, and full-screen programs such as vim, are left alone.</p>
+                    <h3>Built-in rules</h3>
+                    <div id="highlight-presets" class="highlight-presets"></div>
+                    <h3>Your rules</h3>
+                    <p class="hint">Checked before the built-in rules. A pattern is a regular expression, for example <code>\bOOM\b</code> or <code>user=\w+</code>; if it has a group, only the group is coloured.</p>
+                    <div id="highlight-rules"></div>
+                    <div class="forwards-head"><span></span><button type="button" id="add-highlight-rule">+ Add rule</button></div>
+                    <h3>Preview</h3>
+                    <div id="highlight-preview" class="font-preview"></div>
+                    <h3>Readability</h3>
+                    <label>Minimum contrast
+                        <select name="minContrast">
+                            <option value="1">Off: use the theme's colours as they are</option>
+                            <option value="3">Subtle (3:1)</option>
+                            <option value="4.5">Readable (4.5:1)</option>
+                            <option value="7">High (7:1)</option>
+                        </select>
+                    </label>
+                    <p class="hint">Lightens or darkens text the theme makes hard to read, such as dark blue on black.</p>
                 </section>
 
                 <section data-section="connections" class="hidden">

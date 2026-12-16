@@ -52,6 +52,7 @@
     filesOnConnect: !opts.noFiles, copyOnSelect: false, followTerminal: false, fileOpen: 'download', editorCommand: 'vim',
     ctrlVPaste: false, confirmMultilinePaste: true, checkUpdates: true,
     autoReconnect: true, logSessions: Boolean(opts.logSessions), logFolder: '',
+    highlight: true, highlightPresets: ['errors', 'warnings', 'success', 'levels', 'timestamps'], highlightRules: [], minContrast: 1,
   };
   const knownHosts = [
     { hosts: '(hashed)', keyType: 'ssh-ed25519', fingerprint: 'SHA256:q3bX0m8nLqv2F1pM0x7c2YzR2V9eWb1n4Jt8kQe3h5s', file: '/home/me/.ssh/known_hosts', line: 1, removable: false },
@@ -69,6 +70,7 @@
   const commands = {
     'ls -la': () => `total 32\r\ndrwxr-xr-x 6 deploy deploy 4096 Dec 10 14:02 ${B}.${D}\r\n-rw-r--r-- 1 deploy deploy  807 Dec  1 09:12 .profile\r\ndrwxr-xr-x 3 deploy deploy 4096 Dec 10 13:40 ${B}app${D}\r\ndrwxr-xr-x 2 deploy deploy 4096 Dec  9 18:21 ${B}backups${D}\r\n-rwxr-xr-x 1 deploy deploy 2318 Dec  8 11:05 ${G}deploy.sh${D}\r\ndrwxr-xr-x 2 deploy deploy 4096 Dec  9 18:21 ${B}logs${D}\r\n`,
     'df -h /': (c) => { const d = disk[c.s.name] ?? ['32G', '11G', '20G', '35%']; return `Filesystem      Size  Used Avail Use% Mounted on\r\n/dev/sda1        ${d[0].padEnd(4)}  ${d[1].padEnd(4)}  ${d[2].padEnd(4)} ${d[3].padStart(3)} /\r\n`; },
+    'tail app.log': () => '2026-12-16 09:41:07 INFO listening on :8080\r\n2026-12-16 09:41:10 ERROR connection refused\r\nall fine here\r\n',
     'uptime': () => ' 14:32:07 up 41 days,  3:12,  1 user,  load average: 0.08, 0.11, 0.09\r\n',
     'git log --oneline -3': () => `\x1b[33m4f2a1c9${D} Cache product images\r\n\x1b[33m91be03d${D} Fix checkout total rounding\r\n\x1b[33m0c7d5e2${D} Upgrade to Go 1.27\r\n`,
   };

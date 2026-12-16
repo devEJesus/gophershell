@@ -7,6 +7,7 @@ import { settings, tabs } from './state.js';
 import { alertBox, showDialog } from './dialogs.js';
 import { refreshSessions } from './sessions.js';
 import { paneShown, setRenderer } from './tabs.js';
+import { PRESETS, activeRules, colorValue, findMatches, refreshHighlights } from './highlight.js';
 
 export async function loadSettings() {
     try {
@@ -35,20 +36,123 @@ function applySettings() {
         tab.term.options.fontFamily = settings.fontFamily;
         tab.term.options.fontSize = settings.fontSize;
         tab.term.options.scrollback = settings.scrollback;
+        tab.term.options.minimumContrastRatio = settings.minContrast || 1;
         setRenderer(tab, settings.renderer);
         tab.sftp.syncFollow();
         if (paneShown(tab)) requestAnimationFrame(() => tab.fit.fit());
     }
+    refreshHighlights();
 }
 
-const VALUE_FIELDS = ['theme', 'cursorStyle', 'renderer', 'fontFamily', 'fontSize', 'scrollback', 'fileOpen', 'editorCommand', 'localEditor', 'logFolder'];
-const CHECK_FIELDS = ['cursorBlink', 'filesOnConnect', 'copyOnSelect', 'followTerminal', 'ctrlVPaste', 'confirmMultilinePaste', 'checkUpdates', 'autoReconnect', 'logSessions'];
+const VALUE_FIELDS = ['theme', 'cursorStyle', 'renderer', 'fontFamily', 'fontSize', 'scrollback', 'minContrast', 'fileOpen', 'editorCommand', 'localEditor', 'logFolder'];
+const CHECK_FIELDS = ['cursorBlink', 'filesOnConnect', 'copyOnSelect', 'followTerminal', 'ctrlVPaste', 'confirmMultilinePaste', 'checkUpdates', 'autoReconnect', 'logSessions', 'highlight'];
 
 function fillSettingsForm(form, values) {
     for (const key of VALUE_FIELDS) form.elements[key].value = values[key];
     for (const key of CHECK_FIELDS) form.elements[key].checked = values[key];
     renderThemeGrid(values.theme);
     syncFontPicker();
+    renderHighlightForm(values);
+}
+
+// ---------- Highlighting ----------
+
+const HIGHLIGHT_COLORS = ['red', 'yellow', 'green', 'cyan', 'blue', 'magenta', 'gray'];
+
+function renderHighlightForm(values) {
+    $('#highlight-presets').replaceChildren(...PRESETS.map((p) => {
+        const box = el('input', { type: 'checkbox', 'data-preset': p.id });
+        box.checked = (values.highlightPresets ?? []).includes(p.id);
+        return el('label', { class: 'check' }, box, el('span', { class: 'swatch-dot', style: `background:${colorValue(p.color)}` }), p.name,
+            el('span', { class: 'muted preset-sample' }, p.sample));
+    }));
+    $('#highlight-rules').replaceChildren(...(values.highlightRules ?? []).map(ruleRow));
+    renderHighlightPreview();
+}
+
+function ruleRow(rule = { name: '', pattern: '', color: 'red', ignoreCase: false }) {
+    const color = el('select', { class: 'rule-color', title: 'Colour' },
+        ...HIGHLIGHT_COLORS.map((c) => el('option', { value: c }, c)),
+        ...(HIGHLIGHT_COLORS.includes(rule.color) ? [] : [el('option', { value: rule.color }, rule.color)]));
+    color.value = rule.color;
+    const pattern = el('input', { class: 'rule-pattern', placeholder: 'regular expression', spellcheck: 'false', title: 'Pattern' });
+    pattern.value = rule.pattern;
+    const ignoreCase = el('input', { type: 'checkbox', class: 'rule-ignore' });
+    ignoreCase.checked = Boolean(rule.ignoreCase);
+    const row = el('div', { class: 'forward-row rule-row' },
+        pattern, color,
+        el('label', { class: 'check', title: 'Ignore upper and lower case' }, ignoreCase, 'Aa'),
+        el('button', { type: 'button', class: 'icon', title: 'Remove', onclick: () => { row.remove(); onSettingsEdited(); } }, '✕'),
+    );
+    pattern.addEventListener('input', () => {
+        try {
+            new RegExp(pattern.value);
+            pattern.classList.remove('invalid');
+        } catch {
+            pattern.classList.add('invalid');
+        }
+    });
+    return row;
+}
+
+$('#add-highlight-rule').addEventListener('click', () => {
+    const row = ruleRow();
+    $('#highlight-rules').append(row);
+    row.querySelector('.rule-pattern').focus();
+});
+
+// What the form's rules would colour; rules with a pattern that does not compile are left out.
+function readHighlightForm() {
+    const form = $('#settings-dialog form');
+    return {
+        highlightPresets: [...document.querySelectorAll('#highlight-presets input:checked')].map((b) => b.dataset.preset),
+        highlightRules: [...document.querySelectorAll('#highlight-rules .rule-row')].map((row) => ({
+            name: '',
+            pattern: row.querySelector('.rule-pattern').value.trim(),
+            color: row.querySelector('.rule-color').value,
+            ignoreCase: row.querySelector('.rule-ignore').checked,
+        })).filter((r) => r.pattern),
+        highlight: form.elements.highlight.checked,
+    };
+}
+
+function renderHighlightPreview() {
+    const form = $('#settings-dialog form');
+    const t = resolveTheme(form.elements.theme.value).term;
+    const box = $('#highlight-preview');
+    box.style.fontFamily = form.elements.fontFamily.value || defaultFontStack;
+    box.style.fontSize = `${Number(form.elements.fontSize.value) || 14}px`;
+    box.style.background = t.background;
+    box.style.color = t.foreground;
+    const saved = { highlightPresets: settings.highlightPresets, highlightRules: settings.highlightRules };
+    Object.assign(settings, readHighlightForm());
+    const rules = form.elements.highlight.checked ? activeRules() : [];
+    Object.assign(settings, saved);
+    const lines = [
+        '2026-12-16 09:41:07 INFO  listening on 10.0.2.15:8080',
+        '2026-12-16 09:41:09 WARN  request timed out, retrying',
+        '2026-12-16 09:41:10 ERROR connection refused: db.example',
+        'tests passed. See https://example.com/docs and /var/log/app/app.log',
+    ];
+    box.replaceChildren(...lines.flatMap((text) => {
+        const parts = [];
+        let at = 0;
+        for (const m of findMatches(text, rules)) {
+            parts.push(text.slice(at, m.start), el('span', { style: `color:${resolveColor(m.color, t)}` }, text.slice(m.start, m.end)));
+            at = m.end;
+        }
+        parts.push(`${text.slice(at)}\n`);
+        return parts;
+    }));
+}
+
+// colorValue reads the saved theme; the preview follows the theme chosen in the form.
+const PREVIEW_ANSI = { red: 'red', green: 'green', yellow: 'yellow', blue: 'blue', magenta: 'magenta', cyan: 'cyan', gray: 'brightBlack' };
+const resolveColor = (name, term) => (name.startsWith('#') ? name : term[PREVIEW_ANSI[name]] ?? term.foreground);
+
+function onSettingsEdited() {
+    renderHighlightPreview();
+    updateSettingsDirty();
 }
 
 // ---------- Font picker ----------
@@ -406,17 +510,19 @@ function readSettingsForm() {
         autoReconnect: form.elements.autoReconnect.checked,
         logSessions: form.elements.logSessions.checked,
         logFolder: form.elements.logFolder.value,
+        minContrast: Number(form.elements.minContrast.value) || 1,
+        ...readHighlightForm(),
     };
 }
 
 // "Unsaved changes" shows while the form differs from the saved settings.
 function updateSettingsDirty() {
     const shown = readSettingsForm();
-    const dirty = Object.keys(shown).some((k) => String(shown[k]) !== String(settings[k]));
+    const dirty = Object.keys(shown).some((k) => JSON.stringify(shown[k]) !== JSON.stringify(settings[k]));
     $('#settings-dirty').classList.toggle('hidden', !dirty);
 }
-$('#settings-dialog form').addEventListener('input', updateSettingsDirty);
-$('#settings-dialog form').addEventListener('change', updateSettingsDirty);
+$('#settings-dialog form').addEventListener('input', onSettingsEdited);
+$('#settings-dialog form').addEventListener('change', onSettingsEdited);
 
 // Opens the settings window at `section` (a data-section name).
 export async function openSettings(section = 'appearance') {

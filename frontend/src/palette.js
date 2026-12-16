@@ -3,10 +3,10 @@
 
 import { ListSnippets, OpenConfigFolder, OpenLogFolder, ExportBackup } from '../wailsjs/go/main/App';
 import { $, el, errText } from './util.js';
-import { tabs } from './state.js';
+import { settings, tabs } from './state.js';
 import { alertBox, showDialog } from './dialogs.js';
 import { allSessions, editSession, importSessions, newFolder } from './sessions.js';
-import { openSettings } from './settings.js';
+import { openSettings, saveSettings } from './settings.js';
 import { activate, activeTab, closeTab, zoomFont } from './tabs.js';
 import { connectTab, duplicateTab, openLocalShell, openSession } from './connect.js';
 import { toggleSplit } from './split.js';
@@ -18,6 +18,7 @@ import { checkForUpdate } from './update.js';
 const SETTINGS_PAGES = [
     ['appearance', 'Appearance', 'theme font cursor'],
     ['terminal', 'Terminal', 'paste scrollback copy'],
+    ['highlight', 'Highlighting', 'colors errors warnings regex contrast'],
     ['connections', 'Connections', 'reconnect logs updates'],
     ['files', 'Files', 'editor download follow'],
     ['hosts', 'Known hosts', 'host keys fingerprints'],
@@ -55,6 +56,7 @@ function paletteItems(snippets) {
         action('Close tab', () => closeTab(tab));
     }
     if (tabs.size > 1) action(broadcast ? 'Stop typing in all tabs' : 'Type in all tabs', () => setBroadcast(!broadcast), { keys: 'Ctrl+Shift+B', words: 'broadcast' });
+    action(settings.highlight ? 'Turn highlighting off' : 'Turn highlighting on', () => saveSettings({ ...settings, highlight: !settings.highlight }), { words: 'colors errors' });
     action('Bigger font', () => zoomFont(1), { keys: 'Ctrl+=', words: 'zoom' });
     action('Smaller font', () => zoomFont(-1), { keys: 'Ctrl+-', words: 'zoom' });
     action('Default font size', () => zoomFont(0), { keys: 'Ctrl+0', words: 'zoom reset' });

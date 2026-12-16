@@ -145,6 +145,43 @@ test('the local pane lists this computer and uploads from it', async () => {
   await page.close();
 });
 
+test('errors and warnings in the output get their own colour, the text stays', async () => {
+  const page = await app.open({ noFiles: true });
+  await connect(page, 'web-01');
+  await waitForText(page, 'web-01:~$');
+  await page.keyboard.type('tail app.log');
+  await page.keyboard.press('Enter');
+  await waitForText(page, 'all fine here');
+  await sleep(300);
+  // The DOM renderer draws a coloured match as one span per character.
+  const colors = await page.$$eval('.xterm-rows > div', (rows) => {
+    const colorOf = (row, text) => [...row.querySelectorAll('span')].find((x) => x.textContent === text && x.style.color)?.style.color ?? null;
+    const error = rows.find((r) => r.textContent.includes('ERROR connection'));
+    const plain = rows.find((r) => r.textContent.includes('all fine here'));
+    return { error: colorOf(error, 'E'), refused: colorOf(error, 'f'), plain: colorOf(plain, 'a'), text: error.textContent };
+  });
+  assert.ok(colors.error && colors.refused, JSON.stringify(colors));
+  assert.equal(colors.plain, null);
+  assert.match(colors.text, /ERROR connection refused/);
+  assert.deepEqual(page.errors, []);
+  await page.close();
+});
+
+test('highlight settings: a custom rule shows in the preview', async () => {
+  const page = await app.open({ noFiles: true });
+  await page.click('#open-settings');
+  await waitFor(page, () => document.querySelector('#settings-dialog[open]'));
+  await clickText(page, '.settings-nav button', 'Highlighting');
+  await page.click('#add-highlight-rule');
+  await page.type('.rule-pattern', 'listening');
+  const colored = await page.$$eval('#highlight-preview span', (s) => s.map((x) => x.textContent));
+  assert.ok(colored.includes('listening'), colored.join('|'));
+  assert.ok(colored.includes('ERROR'));
+  assert.equal(await page.$eval('#settings-dirty', (n) => n.classList.contains('hidden')), false);
+  assert.deepEqual(page.errors, []);
+  await page.close();
+});
+
 test('pasting several lines asks first', async () => {
   const page = await app.open({ noFiles: true });
   await connect(page, 'web-01');

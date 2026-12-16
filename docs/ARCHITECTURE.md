@@ -176,6 +176,7 @@ starts the app.
 | `follow.js` | Follow terminal folder (OSC 7) |
 | `sftp.js`, `dragdrop.js` | Files panel and transfers; uploads of dropped files |
 | `snippets.js`, `update.js` | Snippets palette; the update popup |
+| `highlight.js` | Output highlighting: built-in rules, the line matcher and the scanner that adds xterm.js decorations to the visible lines (never changes the text) |
 | `palette.js` | Command palette: one fuzzy search over tabs, sessions, actions, settings, snippets |
 
 Modules import each other in cycles (tabs need sessions and the other way round). That

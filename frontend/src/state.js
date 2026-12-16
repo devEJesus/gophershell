@@ -21,6 +21,10 @@ export const settings = {
     autoReconnect: true,
     logSessions: false,
     logFolder: '',
+    highlight: true,
+    highlightPresets: ['errors', 'warnings', 'success', 'levels', 'timestamps'],
+    highlightRules: [],
+    minContrast: 1,
 };
 
 // Every open tab, in no particular order.

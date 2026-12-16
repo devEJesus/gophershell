@@ -53,6 +53,7 @@ Built with Go, [Wails](https://wails.io) and [xterm.js](https://xtermjs.org).
 - 9 themes for the app and the terminal: Gophershell Dark and Light, System (follows your OS),
   Dracula, Nord, Gruvbox, Solarized Dark, Catppuccin Mocha and Tokyo Night, with live preview
 - Cursor shape and blink, font and size
+- Output highlighting: errors, warnings, log levels, dates, IPs and your own regular expressions get colours; minimum contrast for hard-to-read text
 
 **Security**
 - Unknown host keys must be confirmed; changed host keys are refused, with a warning and the
@@ -105,6 +106,15 @@ connecting the same session again.
 in a session's right-click menu, to list it under *Favorites* at the top of the sidebar. Add tags
 (separated by commas) and search them with `#`, for example `#prod`; click a tag in the list to
 search it. The five sessions you connected to last are listed under *Recent*.
+
+**Highlighting.** Words such as `error`, `denied`, `warning`, `INFO` and dates are coloured in the
+terminal output, on every server and shell. Settings, Highlighting turns built-in rules on and off
+(IP addresses, web addresses and absolute paths are available too), lets you add your own regular
+expressions with a colour, and shows a live preview. Only colours are added: the text stays as it
+was, so copy, search and session logs are unchanged. Text a program colours itself (`ls --color`,
+`grep --color`) and full-screen programs (vim, htop, less) are left alone. A match that wraps over
+two screen lines is not coloured. *Minimum contrast* lightens or darkens text a theme makes hard to
+read. The command palette can turn highlighting off and on.
 
 **Colours.** Pick a colour in the session dialog. Its tabs then get a stripe in that colour, the
 terminal a line along its top, and the session a mark in the sidebar, so a production server

@@ -1,5 +1,23 @@
 export namespace main {
 	
+	export class HighlightRule {
+	    name: string;
+	    pattern: string;
+	    color: string;
+	    ignoreCase: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new HighlightRule(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.pattern = source["pattern"];
+	        this.color = source["color"];
+	        this.ignoreCase = source["ignoreCase"];
+	    }
+	}
 	export class Settings {
 	    theme: string;
 	    cursorStyle: string;
@@ -20,6 +38,10 @@ export namespace main {
 	    autoReconnect: boolean;
 	    logSessions: boolean;
 	    logFolder: string;
+	    highlight: boolean;
+	    highlightPresets: string[];
+	    highlightRules: HighlightRule[];
+	    minContrast: number;
 	
 	    static createFrom(source: any = {}) {
 	        return new Settings(source);
@@ -46,7 +68,29 @@ export namespace main {
 	        this.autoReconnect = source["autoReconnect"];
 	        this.logSessions = source["logSessions"];
 	        this.logFolder = source["logFolder"];
+	        this.highlight = source["highlight"];
+	        this.highlightPresets = source["highlightPresets"];
+	        this.highlightRules = this.convertValues(source["highlightRules"], HighlightRule);
+	        this.minContrast = source["minContrast"];
 	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
 	}
 	export class Snippet {
 	    id: string;
@@ -248,6 +292,7 @@ export namespace main {
 	        this.isDir = source["isDir"];
 	    }
 	}
+	
 	
 	export class ImportCandidate {
 	    session: Session;

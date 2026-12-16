@@ -6,6 +6,10 @@ downloads are on the [Releases page](https://github.com/devEJesus/gophershell/re
 ## Unreleased
 
 ### Added
+- Highlighting: errors, warnings, success words, log levels and dates in terminal output get
+  colours (more built-in rules for IP addresses, web addresses and paths, plus your own regular
+  expressions), without changing the text. Settings, Highlighting also has a minimum-contrast
+  option for text a theme makes hard to read.
 - Proxy command (OpenSSH's `ProxyCommand`) per session, for hosts reached through AWS SSM,
   Cloudflare Access, an HTTP proxy and the like. `ProxyCommand` in `~/.ssh/config` is imported;
   the old `ssh -W %h:%p bastion` form becomes a jump host.

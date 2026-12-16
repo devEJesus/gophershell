@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"regexp"
 	"strings"
 	"sync"
 )
@@ -46,6 +47,34 @@ type Settings struct {
 	// file in LogFolder ("" means the "logs" folder next to settings.json).
 	LogSessions bool   `json:"logSessions"`
 	LogFolder   string `json:"logFolder"`
+
+	// Highlight colours matches of the highlight rules in terminal output.
+	Highlight bool `json:"highlight"`
+	// HighlightPresets are the IDs of the built-in rules that are on; the
+	// frontend owns the list of presets.
+	HighlightPresets []string `json:"highlightPresets"`
+	// HighlightRules are the user's own rules, checked before the presets.
+	HighlightRules []HighlightRule `json:"highlightRules"`
+	// MinContrast is xterm.js's minimum contrast ratio between text and its
+	// background: 1 leaves colours alone, 4.5 keeps text readable (WCAG AA).
+	MinContrast float64 `json:"minContrast"`
+}
+
+// HighlightRule colours the text a regular expression (JavaScript syntax) matches.
+type HighlightRule struct {
+	Name       string `json:"name"`
+	Pattern    string `json:"pattern"`
+	Color      string `json:"color"` // red, green, yellow, blue, magenta, cyan, gray or #rrggbb
+	IgnoreCase bool   `json:"ignoreCase"`
+}
+
+const maxHighlightRules = 50
+
+var highlightColor = regexp.MustCompile(`^(red|green|yellow|blue|magenta|cyan|gray|#[0-9a-fA-F]{6})$`)
+
+// defaultHighlightPresets are the presets that are on until the user changes them.
+func defaultHighlightPresets() []string {
+	return []string{"errors", "warnings", "success", "levels", "timestamps"}
 }
 
 const defaultFontFamily = `"JetBrainsMono Nerd Font", "JetBrains Mono", "Cascadia Mono", Consolas, "DejaVu Sans Mono", monospace`
@@ -70,6 +99,11 @@ func defaultSettings() Settings {
 		ConfirmMultilinePaste: true,
 		CheckUpdates:          true,
 		AutoReconnect:         true,
+
+		Highlight:        true,
+		HighlightPresets: defaultHighlightPresets(),
+		HighlightRules:   []HighlightRule{},
+		MinContrast:      1,
 	}
 }
 
@@ -103,6 +137,23 @@ func (s Settings) normalize() Settings {
 		s.EditorCommand = d.EditorCommand
 	}
 	s.LogFolder = strings.TrimSpace(s.LogFolder)
+	if s.HighlightPresets == nil {
+		s.HighlightPresets = []string{}
+	}
+	rules := []HighlightRule{}
+	for _, r := range s.HighlightRules {
+		r.Name, r.Pattern = strings.TrimSpace(r.Name), strings.TrimSpace(r.Pattern)
+		if r.Pattern == "" || len(r.Pattern) > 200 || !highlightColor.MatchString(r.Color) || len(rules) >= maxHighlightRules {
+			continue
+		}
+		rules = append(rules, r)
+	}
+	s.HighlightRules = rules
+	if s.MinContrast < 1 || s.MinContrast != s.MinContrast { // below 1, or NaN
+		s.MinContrast = 1
+	} else if s.MinContrast > 21 {
+		s.MinContrast = 21
+	}
 	s.FontSize = clamp(s.FontSize, 8, 32, d.FontSize)
 	s.Scrollback = clamp(s.Scrollback, 100, 100000, d.Scrollback)
 	return s

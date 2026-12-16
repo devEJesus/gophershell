@@ -654,3 +654,11 @@ dialog.palette p.hint { margin: 0; font-size: 12px; }
 .result.running .result-status { color: var(--muted); }
 .result.failed .result-status { color: var(--danger); }
 .result-output { margin: 0; padding: 6px 10px; max-height: 260px; overflow: auto; background: var(--bg-3); font: 12px/1.45 ui-monospace, "Cascadia Mono", Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* Highlighting settings */
+.highlight-presets { display: grid; gap: 2px; }
+.highlight-presets .check { align-items: center; }
+.swatch-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.preset-sample { margin-left: auto; font-size: 11px; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rule-row .rule-pattern { flex: 1; min-width: 0; font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; }
+.rule-row .rule-pattern.invalid { outline: 1px solid var(--danger); }

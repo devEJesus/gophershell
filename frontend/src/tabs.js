@@ -18,6 +18,7 @@ import { layoutSplit, toggleSplit, unsplit } from './split.js';
 import { broadcast, broadcastInput, setBroadcast } from './broadcast.js';
 import { connectTab, duplicateTab, openLocalShell } from './connect.js';
 import { parseOsc7 } from './follow.js';
+import { attachHighlighter } from './highlight.js';
 import { buildSftpPanel, toggleSftp } from './sftp.js';
 import { openSnippets } from './snippets.js';
 
@@ -51,6 +52,7 @@ export function createTab(session) {
         fontSize: settings.fontSize,
         scrollback: settings.scrollback,
         theme: resolveTheme(settings.theme).term,
+        minimumContrastRatio: settings.minContrast || 1,
         allowProposedApi: true, // needed by the unicode11 and search decoration APIs
     });
     const fit = new FitAddon();
@@ -126,6 +128,7 @@ export function createTab(session) {
         return true;
     });
     setRenderer(tab, settings.renderer);
+    attachHighlighter(tab);
     term.onSelectionChange(() => {
         const selection = term.getSelection();
         if (settings.copyOnSelect && selection) ClipboardSetText(selection);
