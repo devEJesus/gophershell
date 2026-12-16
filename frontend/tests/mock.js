@@ -77,9 +77,10 @@
   const banner = () => 'Welcome to Ubuntu 24.04.1 LTS (GNU/Linux 6.8.0-49-generic x86_64)\r\n\r\n  System load:  0.08               Processes:             131\r\n  Usage of /:   23.4% of 77.35GB   Users logged in:       0\r\n  Memory usage: 18%                IPv4 address for eth0: 203.0.113.10\r\n\r\nLast login: Thu Dec 10 09:41:22 2026 from 198.51.100.7\r\n';
   const out = (id, text) => emit(`term:data:${id}`, b64(text));
   const files = {
-    '/home/deploy': [['app', 0, true], ['backups', 0, true], ['logs', 0, true], ['.profile', 807], ['deploy.sh', 2318]],
+    '/home/deploy': [['app', 0, true], ['backups', 0, true], ['logs', 0, true], ['huge', 0, true], ['.profile', 807], ['deploy.sh', 2318]],
     '/home/deploy/app': [['releases', 0, true], ['shared', 0, true], ['current', 0, true], ['.env', 512], ['config.yml', 1843]],
     '/home/deploy/app/releases': [['2026-12-09', 0, true], ['2026-12-10', 0, true]],
+    '/home/deploy/huge': Array.from({ length: 30000 }, (_, i) => [`file-${String(i).padStart(5, '0')}.dat`, 1024 + i]),
     '/home/deploy/logs': [['access.log', 48234112], ['app.log', 1288421], ['error.log', 20480]],
   };
 

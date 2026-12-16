@@ -105,3 +105,18 @@ and a full `wails build`, and uploads the binaries as workflow artifacts.
 - Never store secrets in JSON files; use `secrets.go`.
 - Insert server-provided text into the page with `textContent`, never `innerHTML`.
 - New backend behaviour gets a test, using the in-process test server where it touches SSH.
+
+## Measuring memory
+
+Memory use on Windows is mostly the web view (`msedgewebview2.exe` processes), so measure the whole
+tree, not just `gophershell.exe`: in Process Explorer, add the *Private Bytes* of
+`gophershell.exe` and all its `msedgewebview2.exe` children.
+
+- `GOPHERSHELL_DEBUG=1 gophershell` starts pprof on `127.0.0.1:6060` (for example
+  `go tool pprof http://127.0.0.1:6060/debug/pprof/heap`) and appends `HeapAlloc`, `HeapInuse`,
+  `HeapSys` and more to `memstats.csv` in the config folder every 10 seconds.
+- To look at the page's heap, start with `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9222`
+  and open `edge://inspect`.
+- Scenarios worth comparing, three runs each: idle with no tabs; one tab; five tabs; five tabs after
+  `cat` of a 100 MB file; a folder with 100,000 files (`seq 1 100000 | xargs touch`); ten
+  transfers at once; the window minimised for ten minutes; and *Use the graphics card* on and off.

@@ -8,6 +8,7 @@ import { confirmBox, promptBox, showDialog } from './dialogs.js';
 import { menuFromEvent } from './menu.js';
 import { saveSettings } from './settings.js';
 import { buildLocalPane, LOCAL_DRAG, REMOTE_DRAG } from './localpane.js';
+import { virtualList } from './virtual.js';
 import { pageTransfers, uploadFromPage } from './dragdrop.js';
 
 // The files panel width is shared by all tabs and remembered between runs.
@@ -97,22 +98,27 @@ export function buildSftpPanel(tab) {
         return selected.isDir ? selected.path : parentPath(selected.path);
     };
 
+    // Only the rows on screen are built, so a folder with 100,000 files stays light.
+    const list = virtualList(listEl, tree, (item) => (item.note
+        ? el('div', { class: 'tree-row muted', style: indent(item.depth) }, item.note)
+        : treeRow(item.entry, item.full, item.depth, item.open)));
+
     const render = () => {
-        const rows = [];
+        const items = [];
         const walk = (dir, depth) => {
             for (const entry of cache.get(dir) ?? []) {
                 const full = joinPath(dir, entry.name);
                 const open = entry.isDir && expanded.has(full);
-                rows.push(treeRow(entry, full, depth, open));
+                items.push({ entry, full, depth, open });
                 if (open) {
                     if (cache.has(full)) walk(full, depth + 1);
-                    else rows.push(el('div', { class: 'tree-row muted', style: indent(depth + 1) }, 'Loading…'));
+                    else items.push({ note: 'Loading…', depth: depth + 1 });
                 }
             }
         };
         walk(panel.path, 0);
-        if (rows.length === 0) rows.push(el('div', { class: 'tree-row muted', style: indent(0) }, 'Empty folder'));
-        tree.replaceChildren(...rows);
+        if (items.length === 0) items.push({ note: 'Empty folder', depth: 0 });
+        list.set(items);
     };
 
     const indent = (depth) => `padding-left: ${8 + depth * 16 + 16}px`;
@@ -187,9 +193,22 @@ export function buildSftpPanel(tab) {
     }
     acceptLocal(listEl, null);
 
+    // A closed folder gives its listings back; a big one is read again when it is reopened.
+    const forgetBelow = (dir) => {
+        const prefix = joinPath(dir, '');
+        for (const d of [...cache.keys()]) {
+            if (d.startsWith(prefix)) cache.delete(d);
+        }
+        for (const d of [...expanded]) {
+            if (d.startsWith(prefix)) expanded.delete(d);
+        }
+        if ((cache.get(dir)?.length ?? 0) > 2000) cache.delete(dir);
+    };
+
     const toggle = (dir) => run(async () => {
         if (expanded.has(dir)) {
             expanded.delete(dir);
+            forgetBelow(dir);
             render();
             return;
         }
@@ -412,6 +431,14 @@ export function buildSftpPanel(tab) {
             );
             rows.set(tr.id, r);
             transfersEl.append(r.row);
+            // Finished transfers that nobody dismissed do not pile up.
+            for (const [id, old] of rows) {
+                if (rows.size <= 20) break;
+                if (old.finished) {
+                    old.row.remove();
+                    rows.delete(id);
+                }
+            }
         }
 
         // Speed: smoothed bytes per second between updates.
@@ -529,9 +556,11 @@ export function buildSftpPanel(tab) {
         cache = new Map();
         expanded = new Set();
         selected = null;
-        tree.replaceChildren();
+        list.set([]);
         setStatus('');
     };
+    // The panel is hidden: its rows leave the page; showing it loads the folder again.
+    panel.release = () => list.release();
     return panel;
 }
 
@@ -578,6 +607,7 @@ export function showSftp(tab, show) {
     if (tab.state !== 'connected') return;
     tab.sftp.root.classList.toggle('hidden', !show);
     tab.sftpBtn.classList.toggle('on', show);
+    if (!show) tab.sftp.release();
     if (show) {
         tab.sftp.open();
         tab.sftp.showLocalIfWanted();

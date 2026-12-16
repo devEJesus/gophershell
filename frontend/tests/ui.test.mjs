@@ -182,6 +182,27 @@ test('highlight settings: a custom rule shows in the preview', async () => {
   await page.close();
 });
 
+test('a folder with 30,000 files builds only the visible rows and scrolls', async () => {
+  const page = await app.open();
+  await connect(page, 'web-01');
+  await waitFor(page, () => [...document.querySelectorAll('.sftp-list .tree-name')].some((n) => n.textContent === 'huge'));
+  // The list redraws as the panel settles, so click through the page, not a stale handle.
+  const clickHuge = () => page.evaluate(() => [...document.querySelectorAll('.sftp-list .tree-name')].find((n) => n.textContent === 'huge')?.closest('.tree-row').click());
+  await clickHuge();
+  await waitFor(page, () => [...document.querySelectorAll('.sftp-list .tree-name')].some((n) => n.textContent === 'file-00000.dat'));
+  const rows = await page.$$eval('.sftp-list .tree-row', (r) => r.length);
+  assert.ok(rows < 100, `${rows} rows in the page`);
+  await page.$eval('.sftp-list', (n) => { n.scrollTop = 24 * 20000; });
+  await waitFor(page, () => [...document.querySelectorAll('.sftp-list .tree-name')].some((n) => n.textContent === 'file-19999.dat'));
+  assert.ok(await page.$$eval('.sftp-list .tree-row', (r) => r.length) < 100);
+  // Closing the folder gives its listing back.
+  await page.$eval('.sftp-list', (n) => { n.scrollTop = 0; });
+  await clickHuge();
+  await waitFor(page, () => ![...document.querySelectorAll('.sftp-list .tree-name')].some((n) => n.textContent.startsWith('file-')));
+  assert.deepEqual(page.errors, []);
+  await page.close();
+});
+
 test('pasting several lines asks first', async () => {
   const page = await app.open({ noFiles: true });
   await connect(page, 'web-01');

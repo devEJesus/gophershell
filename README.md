@@ -309,7 +309,8 @@ moves saved passwords to the new keyring name the first time each session connec
   work yet; use the upload buttons.
 - No X11, RDP or VNC yet.
 - Gophershell runs inside a system webview, so it uses more memory than a native terminal
-  (roughly 150–300 MB).
+  (roughly 150–300 MB; not measured since the memory work in the changelog). Settings, Terminal
+  has *Use the graphics card*: turn it off to save memory on Windows.
 
 ## Documentation
 

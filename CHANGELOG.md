@@ -5,6 +5,19 @@ downloads are on the [Releases page](https://github.com/devEJesus/gophershell/re
 
 ## Unreleased
 
+### Changed
+- Less memory: terminal output is sent in chunks the page acknowledges, so a flood such as
+  `cat bigfile` no longer piles up; the files list and the local pane build only the rows on
+  screen, so folders with 100,000 files stay light; closed folders and the highlighter on hidden
+  tabs give their memory back; WebGL is only held by the visible tab; the scrollback limit is
+  20,000 lines (about 2 KB per line per tab); command output collected from servers is cut at
+  256 KB each, four servers at a time; the Go side collects garbage sooner and returns free
+  memory after bursts of work.
+- Settings, Terminal: *Use the graphics card*. Turn it off to run the web view without its GPU
+  process, which should save memory on Windows (needs a restart).
+- `GOPHERSHELL_DEBUG=1` serves pprof on 127.0.0.1:6060 and logs memory use to `memstats.csv` in
+  the config folder every 10 seconds, to measure what Gophershell uses.
+
 ### Added
 - Highlighting: errors, warnings, success words, log levels and dates in terminal output get
   colours (more built-in rules for IP addresses, web addresses and paths, plus your own regular
