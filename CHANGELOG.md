@@ -5,6 +5,8 @@ downloads are on the [Releases page](https://github.com/devEJesus/gophershell/re
 
 ## Unreleased
 
+## 0.11.0 — 2026-12-16
+
 ### Changed
 - Less memory: terminal output is sent in chunks the page acknowledges, so a flood such as
   `cat bigfile` no longer piles up; the files list and the local pane build only the rows on
