@@ -84,10 +84,12 @@
             <span class="muted">Marks the tabs, for example red for production.</span>
         </div>
         <details id="session-advanced">
-            <summary>Jump host, port forwards and agent</summary>
+            <summary>Jump host, proxy command, port forwards and agent</summary>
             <label>Jump host <input name="jumpHost" list="jump-list" spellcheck="false" placeholder="user@bastion:22 — several separated by commas"></label>
             <datalist id="jump-list"></datalist>
             <p class="muted hint">A jump host that is also a saved session logs in like that session. Others use ssh-agent and default keys, then ask for a password.</p>
+            <label>Proxy command <input name="proxyCommand" spellcheck="false" placeholder="e.g. aws ssm start-session --target %h --document-name AWS-StartSSHSession --parameters portNumber=%p"></label>
+            <p class="muted hint">Instead of a direct connection, runs this command and talks SSH through its input and output (OpenSSH's ProxyCommand, for AWS SSM, Cloudflare Access, HTTP proxies and the like). <code>%h</code>, <code>%p</code> and <code>%r</code> become the host, port and user. The command runs on this computer when you connect; use it only for commands you trust. Not together with a jump host.</p>
             <div class="forwards-head">
                 <span>Port forwards</span>
                 <button type="button" id="add-forward">+ Add</button>

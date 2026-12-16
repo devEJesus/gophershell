@@ -5,6 +5,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"regexp"
 	goruntime "runtime"
 	"strconv"
 	"strings"
@@ -117,16 +118,36 @@ func candidateFor(cfg *ssh_config.Config, alias, defaultUser string, hasAgent bo
 			unsupported = append(unsupported, "DynamicForward "+v)
 		}
 	}
-	for _, key := range []string{"ProxyCommand"} {
-		if get(key) != "" {
-			unsupported = append(unsupported, key)
+	var notes []string
+	// ProxyJump wins over ProxyCommand, as in OpenSSH.
+	if proxy := get("ProxyCommand"); proxy != "" && !strings.EqualFold(proxy, "none") && s.JumpHost == "" {
+		if hop, ok := bastionOf(proxy); ok {
+			// "ssh -W %h:%p bastion" is the old way to write ProxyJump.
+			s.JumpHost = resolveJumpAliases(cfg, hop, defaultUser)
+		} else {
+			s.ProxyCommand = proxy
+			notes = append(notes, "runs on connect: "+proxy)
 		}
 	}
 	c := ImportCandidate{Session: s, Source: "OpenSSH"}
 	if len(unsupported) > 0 {
-		c.Note = "ignored: " + strings.Join(unsupported, ", ")
+		notes = append(notes, "ignored: "+strings.Join(unsupported, ", "))
 	}
+	c.Note = strings.Join(notes, "; ")
 	return c
+}
+
+// bastionRe matches the pre-ProxyJump way to hop through a host:
+// "ssh -W %h:%p bastion", with optional -q and a -p port or user@ on the bastion.
+var bastionRe = regexp.MustCompile(`^ssh(?:\s+-q)?\s+-W\s+%h:%p\s+(\S+)$`)
+
+// bastionOf returns the host of such a command, and whether it is one.
+func bastionOf(proxy string) (string, bool) {
+	m := bastionRe.FindStringSubmatch(strings.TrimSpace(proxy))
+	if m == nil {
+		return "", false
+	}
+	return m[1], true
 }
 
 // resolveJumpAliases turns ProxyJump hops that name Host aliases into

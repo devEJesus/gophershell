@@ -95,6 +95,7 @@ export namespace main {
 	    folder: string;
 	    savePassword: boolean;
 	    jumpHost: string;
+	    proxyCommand: string;
 	    forwards: Forward[];
 	    forwardAgent: boolean;
 	    color: string;
@@ -118,6 +119,7 @@ export namespace main {
 	        this.folder = source["folder"];
 	        this.savePassword = source["savePassword"];
 	        this.jumpHost = source["jumpHost"];
+	        this.proxyCommand = source["proxyCommand"];
 	        this.forwards = this.convertValues(source["forwards"], Forward);
 	        this.forwardAgent = source["forwardAgent"];
 	        this.color = source["color"];

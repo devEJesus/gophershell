@@ -26,6 +26,10 @@ type Session struct {
 	// JumpHost is an OpenSSH ProxyJump list: "[user@]host[:port]", several hops
 	// separated by commas, connected in order. Empty means a direct connection.
 	JumpHost string `json:"jumpHost"`
+	// ProxyCommand is a shell command whose input and output carry the
+	// connection instead of a TCP socket (OpenSSH's ProxyCommand). %h, %p and %r
+	// stand for the host, port and user. Not used together with JumpHost.
+	ProxyCommand string `json:"proxyCommand"`
 	// Forwards are port forwards opened with the connection.
 	Forwards []Forward `json:"forwards"`
 	// ForwardAgent lets the server use the local ssh-agent (ssh -A).
@@ -134,6 +138,10 @@ func (a *App) SaveSession(s Session) (Session, error) {
 	s.JumpHost = strings.TrimSpace(s.JumpHost)
 	if _, err := parseJumpHosts(s.JumpHost, s.User); err != nil {
 		return s, err
+	}
+	s.ProxyCommand = strings.TrimSpace(s.ProxyCommand)
+	if s.ProxyCommand != "" && s.JumpHost != "" {
+		return s, errors.New("use either a jump host or a proxy command, not both")
 	}
 	forwards, err := cleanForwards(s.Forwards)
 	if err != nil {

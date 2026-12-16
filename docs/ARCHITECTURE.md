@@ -37,6 +37,7 @@ and runs the terminals with xterm.js. The two sides talk in two ways:
 | `sftp.go` | Listing, creating and deleting remote files |
 | `transfers.go` | Background uploads and downloads with progress |
 | `import*.go` | Importing sessions from OpenSSH, MobaXterm and PuTTY |
+| `proxycommand.go`, `proxycommand_unix.go`, `proxycommand_windows.go` | ProxyCommand: expands `%h %p %r`, runs the command in the system shell and wraps its stdin and stdout as a `net.Conn` |
 | `forward.go` | Port forwards (local, remote, SOCKS) and parsing jump host lists |
 | `agentforward.go` | Agent forwarding: joins the server's `auth-agent@openssh.com` channels to the local agent |
 | `socks.go` | The SOCKS5 server behind dynamic forwards |

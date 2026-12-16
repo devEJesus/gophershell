@@ -388,7 +388,7 @@ export async function editSession(session) {
             form.reset();
             $('#session-dialog-title').textContent = session?.id ? 'Edit session' : 'New session';
             if (session) {
-                for (const key of ['name', 'folder', 'host', 'user', 'port', 'authType', 'keyPath', 'jumpHost', 'color']) {
+                for (const key of ['name', 'folder', 'host', 'user', 'port', 'authType', 'keyPath', 'jumpHost', 'proxyCommand', 'color']) {
                     form.elements[key].value = session[key] ?? '';
                 }
                 form.elements.savePassword.checked = Boolean(session.savePassword);
@@ -398,7 +398,7 @@ export async function editSession(session) {
             }
             const forwards = session?.forwards ?? [];
             $('#forward-list').replaceChildren(...forwards.map((f) => forwardRow(f)));
-            $('#session-advanced').open = Boolean(session?.jumpHost || forwards.length || session?.forwardAgent);
+            $('#session-advanced').open = Boolean(session?.jumpHost || session?.proxyCommand || forwards.length || session?.forwardAgent);
             $('#jump-list').replaceChildren(...allSessions
                 .filter((s) => s.id !== session?.id)
                 .map((s) => el('option', { value: `${s.user}@${s.host}:${s.port}` }, s.name)));
@@ -413,6 +413,7 @@ export async function editSession(session) {
             authType: form.elements.authType.value,
             keyPath: form.elements.keyPath.value,
             jumpHost: form.elements.jumpHost.value,
+            proxyCommand: form.elements.proxyCommand.value,
             forwards: collectForwards(),
             forwardAgent: form.elements.forwardAgent.checked,
             color: form.elements.color.value,

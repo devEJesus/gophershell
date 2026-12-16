@@ -207,6 +207,9 @@ func dialVia(via *ssh.Client, s Session, auth []ssh.AuthMethod, hostKeyCallback 
 		HostKeyCallback: hostKeyCallback,
 		Timeout:         15 * time.Second,
 	}
+	if via == nil && s.ProxyCommand != "" {
+		return dialProxyCommand(s, addr, cfg)
+	}
 	if via == nil {
 		return ssh.Dial("tcp", addr, cfg)
 	}
@@ -813,4 +816,29 @@ func (a *App) ConfirmHostKey(id string, accept bool) {
 		default:
 		}
 	}
+}
+
+// dialProxyCommand opens an SSH connection whose transport is the session's
+// ProxyCommand (see commandConn).
+func dialProxyCommand(s Session, addr string, cfg *ssh.ClientConfig) (*ssh.Client, error) {
+	port := s.Port
+	if port == 0 {
+		port = 22
+	}
+	nc, err := dialCommand(expandProxyCommand(s.ProxyCommand, s.Host, port, s.User), addr)
+	if err != nil {
+		return nil, fmt.Errorf("start the proxy command: %w", err)
+	}
+	// A command that hangs would block the handshake for good: stop it after a while.
+	stop := time.AfterFunc(proxyHandshakeTimeout, func() { nc.Close() })
+	cc, chans, reqs, err := ssh.NewClientConn(nc, addr, cfg)
+	if !stop.Stop() && err == nil {
+		nc.Close()
+		return nil, errors.New("the proxy command took too long")
+	}
+	if err != nil {
+		nc.Close()
+		return nil, nc.withProxyOutput(err)
+	}
+	return ssh.NewClient(cc, chans, reqs), nil
 }

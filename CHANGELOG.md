@@ -6,6 +6,9 @@ downloads are on the [Releases page](https://github.com/devEJesus/gophershell/re
 ## Unreleased
 
 ### Added
+- Proxy command (OpenSSH's `ProxyCommand`) per session, for hosts reached through AWS SSM,
+  Cloudflare Access, an HTTP proxy and the like. `ProxyCommand` in `~/.ssh/config` is imported;
+  the old `ssh -W %h:%p bastion` form becomes a jump host.
 - Favorites, tags and recent sessions: mark a session as a favorite, give it tags, and find both
   at the top of the sidebar. Search tags with `#tag`. The five most recently used sessions
   appear under *Recent*.

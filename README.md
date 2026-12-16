@@ -15,7 +15,7 @@ Built with Go, [Wails](https://wails.io) and [xterm.js](https://xtermjs.org).
 - Right-click menus on sessions, folders and files
 - Favorites, tags and recent sessions: a ★ puts a session at the top; search tags as `#prod`
 - Quick connect: type `user@host`, `host:port` or an `~/.ssh/config` alias and press Enter
-- Jump hosts (ProxyJump), also chained, and local, remote or SOCKS port forwards per session
+- Jump hosts (ProxyJump), also chained, and proxy commands (ProxyCommand: AWS SSM, Cloudflare Access, HTTP proxies), and local, remote or SOCKS port forwards per session
 - Agent forwarding (`ssh -A`) per session, through ssh-agent or the Windows OpenSSH agent
 - A colour per session that marks its tabs, for example red for production
 - Command palette (Ctrl+Shift+P): connect, switch tabs, run actions and open settings by typing
@@ -110,7 +110,7 @@ search it. The five sessions you connected to last are listed under *Recent*.
 terminal a line along its top, and the session a mark in the sidebar, so a production server
 stands out from a test one.
 
-**Jump hosts and port forwards.** Open *Jump host, port forwards and agent* in the session dialog.
+**Jump hosts and port forwards.** Open *Jump host, proxy command, port forwards and agent* in the session dialog.
 Enter a jump host as `user@host:port`; separate several with commas to hop through them in
 order. A jump host that is also a saved session logs in like that session (its key, agent or
 saved password); any other uses automatic login (ssh-agent, then default keys). When a jump host
@@ -119,6 +119,16 @@ needs a password or key passphrase, Gophershell asks for it and remembers it unt
 makes a port on the server reach a host from this computer (`ssh -R`), and *SOCKS* starts a
 SOCKS5 proxy that sends a browser's or any app's connections through the server (`ssh -D`).
 They listen on localhost only. The terminal shows each forward, or why one could not open.
+
+**Proxy command.** Some servers are only reachable through a helper program, such as AWS Systems
+Manager, Cloudflare Access, Google IAP or an HTTP proxy. Enter its command line in *Proxy command*
+in the same section, for example `aws ssm start-session --target %h --document-name
+AWS-StartSSHSession --parameters portNumber=%p`. Gophershell runs it when you connect and talks SSH
+through its input and output, like OpenSSH's `ProxyCommand`. `%h`, `%p` and `%r` become the host,
+port and user. The command runs on your computer with your rights, so use only commands you
+trust; the import dialog shows each one it finds. If the command fails, the error shows what it
+printed. A proxy command and a jump host cannot be combined. Importing `ssh -W %h:%p bastion`
+turns it into a jump host.
 
 **Agent forwarding.** Tick *Forward ssh-agent* in the same section to use your keys on the
 server, for example for `git pull` or to hop on to another server, without copying them there.
@@ -287,7 +297,7 @@ moves saved passwords to the new keyring name the first time each session connec
 
 - Drag and drop works through Wails on Windows. On Linux (WebKitGTK, Wayland) it does not
   work yet; use the upload buttons.
-- No ProxyCommand, X11, RDP or VNC yet.
+- No X11, RDP or VNC yet.
 - Gophershell runs inside a system webview, so it uses more memory than a native terminal
   (roughly 150–300 MB).
 

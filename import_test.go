@@ -187,3 +187,43 @@ func TestScanFileMarksSavedAndDuplicates(t *testing.T) {
 		t.Errorf("sources = %+v", scan.Sources)
 	}
 }
+
+func TestCandidateForProxyCommand(t *testing.T) {
+	cfg, err := ssh_config.Decode(strings.NewReader(`
+Host bastion
+    HostName 10.0.0.1
+    User jump
+
+Host old
+    ProxyCommand ssh -W %h:%p bastion
+
+Host i-abc
+    ProxyCommand aws ssm start-session --target %h --document-name AWS-StartSSHSession --parameters portNumber=%p
+
+Host both
+    ProxyJump bastion
+    ProxyCommand nc %h %p
+
+Host off
+    ProxyCommand none
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := candidateFor(cfg, "old", "me", false)
+	if old.Session.JumpHost != "jump@10.0.0.1:22" || old.Session.ProxyCommand != "" || old.Note != "" {
+		t.Errorf("old = %+v, note %q", old.Session, old.Note)
+	}
+	ssm := candidateFor(cfg, "i-abc", "me", false)
+	if !strings.HasPrefix(ssm.Session.ProxyCommand, "aws ssm start-session") || !strings.Contains(ssm.Note, "runs on connect") {
+		t.Errorf("ssm = %+v, note %q", ssm.Session, ssm.Note)
+	}
+	both := candidateFor(cfg, "both", "me", false)
+	if both.Session.ProxyCommand != "" || both.Session.JumpHost == "" {
+		t.Errorf("ProxyJump should win: %+v", both.Session)
+	}
+	off := candidateFor(cfg, "off", "me", false)
+	if off.Session.ProxyCommand != "" {
+		t.Errorf("none kept: %+v", off.Session)
+	}
+}
