@@ -92,3 +92,18 @@ jobs:
             gophershell-${{ github.ref_name }}-*.zip
             SHA256SUMS
           generate_release_notes: true
+
+  # Tells the website repository to rebuild, so its version number, download
+  # links and changelog follow the release. GITHUB_TOKEN cannot start a workflow
+  # in another repository, so this uses a fine-grained token limited to
+  # devEJesus/gophershell-web (Contents: Read and write). If this job fails, the
+  # release stays published and the site's weekly rebuild catches up.
+  notify-site:
+    needs: release
+    runs-on: ubuntu-24.04
+    permissions: {}
+    steps:
+      - name: Dispatch release-published to the site repository
+        env:
+          GH_TOKEN: ${{ secrets.SITE_DISPATCH_TOKEN }}
+        run: gh api repos/devEJesus/gophershell-web/dispatches -f event_type=release-published
