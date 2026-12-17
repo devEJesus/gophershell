@@ -122,6 +122,9 @@ test('a file edited locally shows its saves and asks on a conflict', async () =>
   await waitFor(page, () => document.querySelector('.transfer.edit .transfer-text')?.textContent.startsWith('Saved to the server'));
   await page.evaluate((connId) => window.__emit('edit:update', { id: 'e1', connId, path: '/home/deploy/deploy.sh', name: 'deploy.sh', state: 'conflict', error: '', saved: 0 }), connId);
   await waitFor(page, () => document.querySelector('#conflict-dialog[open]'));
+  // The dialog opens with focus on its first focusable element, and the app moves it to Keep
+  // on the next frame, so wait for that move instead of reading focus the moment it opens.
+  await waitFor(page, () => document.activeElement?.id === 'conflict-keep');
   assert.equal(await page.evaluate(() => document.activeElement?.id), 'conflict-keep');
   assert.deepEqual(await page.$$eval('#conflict-diff .del, #conflict-diff .add', (n) => n.map((x) => x.textContent)), ['- port=8080', '+ port=9090']);
   await page.click('#conflict-overwrite');
