@@ -4,6 +4,8 @@ A small, fast SSH client for Linux and Windows, in the spirit of MobaXterm:
 saved sessions, tabbed terminals and a files panel next to every terminal.
 Built with Go, [Wails](https://wails.io) and [xterm.js](https://xtermjs.org).
 
+Website: <https://gophershell.edgardev.pt>
+
 ![Gophershell demo: connect, split the tab, send a snippet to both shells, connect through a jump host with port forwards](docs/demo.gif)
 
 <sub>Demo with sample servers and data.</sub>
