@@ -90,6 +90,8 @@ export function RestoreBackup(arg1:main.Backup,arg2:boolean):Promise<main.Restor
 
 export function RunCommand(arg1:string,arg2:string):Promise<main.ExecResult>;
 
+export function ServerStats(arg1:string):Promise<main.ServerStats>;
+
 export function SaveSession(arg1:main.Session):Promise<main.Session>;
 
 export function SaveSettings(arg1:main.Settings):Promise<main.Settings>;

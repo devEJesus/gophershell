@@ -114,6 +114,15 @@
       calls.push(['RunCommand', connId, command]);
       return { stdout: `ran ${command}\n`, stderr: '', exit: 0, error: '', truncated: false, millis: 120 };
     },
+    ServerStats: async (connId) => {
+      calls.push(['ServerStats', connId]);
+      return {
+        supported: true, os: 'Linux', host: 'web-01', cores: 4, uptime: 93784, load: [0.52, 0.4, 0.31],
+        cpu: 25, memTotal: 8 * 2 ** 30, memUsed: 2 * 2 ** 30, swapTotal: 0, swapUsed: 0, netRx: 2048, netTx: 1024,
+        disks: [{ mount: '/', device: '/dev/sda1', total: 100 * 2 ** 30, used: 40 * 2 ** 30, percent: 40 }],
+        procs: [{ pid: 1234, name: 'postgres', cpu: 12.5, mem: 3.1 }], time: Date.now(),
+      };
+    },
     LocalHome: async () => '/home/me',
     LocalList: async (dir) => (dir === '/home/me' ? [
       { name: 'Documents', size: 0, mode: 'drwxr-xr-x', modTime: 0, isDir: true },

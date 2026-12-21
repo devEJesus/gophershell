@@ -456,6 +456,104 @@ export namespace main {
 	
 	
 	
+	export class DiskStat {
+	    mount: string;
+	    device: string;
+	    total: number;
+	    used: number;
+	    percent: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new DiskStat(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.mount = source["mount"];
+	        this.device = source["device"];
+	        this.total = source["total"];
+	        this.used = source["used"];
+	        this.percent = source["percent"];
+	    }
+	}
+	export class ProcStat {
+	    pid: number;
+	    name: string;
+	    cpu: number;
+	    mem: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new ProcStat(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.pid = source["pid"];
+	        this.name = source["name"];
+	        this.cpu = source["cpu"];
+	        this.mem = source["mem"];
+	    }
+	}
+	export class ServerStats {
+	    supported: boolean;
+	    os: string;
+	    host: string;
+	    cores: number;
+	    uptime: number;
+	    load: number[];
+	    cpu: number;
+	    memTotal: number;
+	    memUsed: number;
+	    swapTotal: number;
+	    swapUsed: number;
+	    netRx: number;
+	    netTx: number;
+	    disks: DiskStat[];
+	    procs: ProcStat[];
+	    time: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new ServerStats(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.supported = source["supported"];
+	        this.os = source["os"];
+	        this.host = source["host"];
+	        this.cores = source["cores"];
+	        this.uptime = source["uptime"];
+	        this.load = source["load"];
+	        this.cpu = source["cpu"];
+	        this.memTotal = source["memTotal"];
+	        this.memUsed = source["memUsed"];
+	        this.swapTotal = source["swapTotal"];
+	        this.swapUsed = source["swapUsed"];
+	        this.netRx = source["netRx"];
+	        this.netTx = source["netTx"];
+	        this.disks = this.convertValues(source["disks"], DiskStat);
+	        this.procs = this.convertValues(source["procs"], ProcStat);
+	        this.time = source["time"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	export class UpdateInfo {
 	    available: boolean;
 	    latest: string;

@@ -46,6 +46,10 @@ Website: <https://gophershell.edgardev.pt>
 - Optional session logs: each tab's output saved to a text file
 - Asks before pasting several lines that the shell would run as commands; optional Ctrl+V paste
 
+**Performance page**
+- ▤ button on a server tab: CPU, load, memory, swap, network speed, disks and busiest processes, with short graphs
+- Reads `/proc` over a separate SSH session while the page is open; nothing is installed on the server (Linux servers)
+
 **Files panel**
 - Directory tree that loads folders as you open them
 - Upload and download files or whole folders in the background, with progress, speed and cancel

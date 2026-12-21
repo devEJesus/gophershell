@@ -178,6 +178,10 @@ export function RunCommand(arg1, arg2) {
   return window['go']['main']['App']['RunCommand'](arg1, arg2);
 }
 
+export function ServerStats(arg1) {
+  return window['go']['main']['App']['ServerStats'](arg1);
+}
+
 export function SaveSession(arg1) {
   return window['go']['main']['App']['SaveSession'](arg1);
 }

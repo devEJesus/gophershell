@@ -526,3 +526,18 @@ test('settings: backup has its own page', async () => {
   assert.ok(await page.$('section[data-section="backup"]:not(.hidden) #backup-restore'));
   await page.close();
 });
+
+test('performance page shows server numbers over the terminal and goes back', async () => {
+  const page = await app.open({ noFiles: true });
+  await connect(page, 'web-01');
+  await waitForText(page, 'web-01:~$');
+  await page.click('.tab button[title^="Performance"]');
+  await waitFor(page, () => document.querySelector('.pane:not(.hidden) .perf:not(.hidden) .perf-big')?.textContent === '25%');
+  assert.match(await page.$eval('.perf-info', (n) => n.textContent), /web-01 · Linux · up 1d 2h · 4 cores/);
+  assert.equal(await page.$eval('.perf-disk-name', (n) => n.textContent), '/');
+  assert.equal(await page.$eval('.perf-procs tbody td:nth-child(2)', (n) => n.textContent), 'postgres');
+  await page.click('.perf-head button');
+  await waitFor(page, () => document.querySelector('.perf').classList.contains('hidden'));
+  assert.deepEqual(page.errors, []);
+  await page.close();
+});

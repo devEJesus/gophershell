@@ -88,6 +88,9 @@ type conn struct {
 	stdin   io.WriteCloser
 	sftp    *sftp.Client
 
+	// mon is the last reading of the performance page.
+	mon monitorState
+
 	closeOnce sync.Once
 }
 

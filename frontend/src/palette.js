@@ -12,6 +12,7 @@ import { connectTab, duplicateTab, openLocalShell, openSession } from './connect
 import { toggleSplit } from './split.js';
 import { broadcast, setBroadcast } from './broadcast.js';
 import { toggleSftp } from './sftp.js';
+import { togglePerf } from './perf.js';
 import { openSnippets, sendSnippet } from './snippets.js';
 import { checkForUpdate } from './update.js';
 
@@ -49,6 +50,7 @@ function paletteItems(snippets) {
     action('Snippets…', openSnippets, { keys: 'Ctrl+Shift+S', words: 'commands' });
     if (tab) {
         if (!tab.session.local) action(connected ? 'Toggle files panel' : 'Files panel (connect first)', () => toggleSftp(tab), { words: 'sftp' });
+        if (!tab.session.local) action(connected ? 'Toggle performance page' : 'Performance page (connect first)', () => togglePerf(tab), { words: 'cpu memory ram disk network monitor load' });
         action('Find in scrollback', () => tab.searchBar.open(), { keys: 'Ctrl+Shift+F', words: 'search' });
         action('Duplicate tab', () => duplicateTab(tab), { keys: 'Ctrl+Shift+D' });
         action(tab.split ? 'Unsplit' : 'Split view', () => toggleSplit(tab), { keys: 'Ctrl+Shift+E' });

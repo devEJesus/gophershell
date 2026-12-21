@@ -5,6 +5,12 @@ downloads are on the [Releases page](https://github.com/devEJesus/gophershell/re
 
 ## Unreleased
 
+### Added
+- Performance page: the ▤ button on a server tab (or "Toggle performance page" in the command
+  palette) shows CPU, load, memory, swap, network speed, disks and the busiest processes of the
+  server, with short graphs. It reads `/proc` over a separate SSH session while the page is open,
+  so nothing is installed on the server. Linux servers only.
+
 ## 0.11.0 — 2026-12-16
 
 ### Changed

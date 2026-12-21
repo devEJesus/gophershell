@@ -19,6 +19,7 @@ import { connectTab, duplicateTab, openLocalShell } from './connect.js';
 import { parseOsc7 } from './follow.js';
 import { attachHighlighter, detachHighlighter, highlightShown } from './highlight.js';
 import { buildSftpPanel, toggleSftp } from './sftp.js';
+import { buildPerfPanel, togglePerf } from './perf.js';
 import { openSnippets } from './snippets.js';
 
 export let activeTab = null;
@@ -87,21 +88,28 @@ export function createTab(session) {
         onclick: (e) => { e.stopPropagation(); saveTabSession(tab); },
     }, '☆');
     const tabTitle = session.local ? 'Shell on this computer' : `${session.user}@${session.host}`;
+    tab.perfBtn = el('button', {
+        class: `icon${session.local ? ' hidden' : ''}`,
+        title: 'Performance: CPU, memory, disks and network of the server',
+        onclick: (e) => { e.stopPropagation(); togglePerf(tab); },
+    }, '▤');
     tab.header = el('div', { class: 'tab', onclick: () => activate(tab), title: tabTitle },
         tab.status,
         tab.label,
         tab.saveBtn,
+        tab.perfBtn,
         tab.sftpBtn,
         tab.splitBtn = el('button', { class: 'icon', title: 'Split: open a second shell side by side (Ctrl+Shift+E)', onclick: (e) => { e.stopPropagation(); toggleSplit(tab); } }, '◫'),
         el('button', { class: 'icon', title: 'Duplicate tab, reusing the connection (Ctrl+Shift+D)', onclick: (e) => { e.stopPropagation(); duplicateTab(tab); } }, '⧉'),
         el('button', { class: 'icon', title: 'Close', onclick: (e) => { e.stopPropagation(); closeTab(tab); } }, '✕'),
     );
     tab.sftp = buildSftpPanel(tab);
+    tab.perf = buildPerfPanel(tab);
     tab.search = new SearchAddon();
     tab.searchBar = buildSearchBar(tab);
     tab.zoomHint = el('div', { class: 'zoom-hint' });
     tab.pane = el('div', { class: 'pane' },
-        el('div', { class: 'term-wrap' }, termEl, tab.searchBar.root, tab.zoomHint),
+        el('div', { class: 'term-wrap' }, termEl, tab.searchBar.root, tab.zoomHint, tab.perf.root),
         tab.sftp.root,
     );
 
@@ -398,6 +406,9 @@ export function setState(tab, state) {
     if (state !== 'connected') {
         tab.sftp.root.classList.add('hidden');
         tab.sftpBtn.classList.remove('on');
+        tab.perf.stop();
+        tab.perf.root.classList.add('hidden');
+        tab.perfBtn.classList.remove('on');
     }
 }
 
@@ -463,6 +474,7 @@ export async function zoomFont(step) {
 
 export function closeTab(tab) {
     cancelReconnect(tab);
+    tab.perf.stop();
     if (tab.connId) Disconnect(tab.connId);
     detach(tab);
     tab.state = 'disposed';
