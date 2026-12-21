@@ -1,5 +1,9 @@
 # Gophershell
 
+[![Release](https://img.shields.io/github/v/release/devEJesus/gophershell)](https://github.com/devEJesus/gophershell/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/devEJesus/gophershell/total)](https://github.com/devEJesus/gophershell/releases)
+[![License](https://img.shields.io/github/license/devEJesus/gophershell)](LICENSE)
+
 A small, fast SSH client for Linux and Windows, in the spirit of MobaXterm:
 saved sessions, tabbed terminals and a files panel next to every terminal.
 Built with Go, [Wails](https://wails.io) and [xterm.js](https://xtermjs.org).
