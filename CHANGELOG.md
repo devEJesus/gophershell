@@ -5,6 +5,8 @@ downloads are on the [Releases page](https://github.com/devEJesus/gophershell/re
 
 ## Unreleased
 
+## 0.12.0 — 2026-12-21
+
 ### Added
 - Performance page: the ▤ button on a server tab (or "Toggle performance page" in the command
   palette) shows CPU, load, memory, swap, network speed, disks and the busiest processes of the
