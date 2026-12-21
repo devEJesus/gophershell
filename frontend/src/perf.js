@@ -3,8 +3,10 @@
 
 import { ServerStats } from '../wailsjs/go/main/App';
 import { el, errText, formatSize } from './util.js';
+import { settings } from './state.js';
 
-const INTERVAL = 2000;
+const PAGE_INTERVAL = 2000; // while the page is open
+const CHIP_INTERVAL = 5000; // for the tab header only
 const HISTORY = 60; // readings kept for the graphs
 
 const SVG = 'http://www.w3.org/2000/svg';
@@ -83,6 +85,7 @@ export function buildPerfPanel(tab) {
         if (list.length > HISTORY) list.shift();
     };
     let timer = null;
+    let timerMs = 0;
     let busy = false;
     let gen = 0; // bumps on every stop, so a late answer from an earlier run is dropped
 
@@ -135,15 +138,34 @@ export function buildPerfPanel(tab) {
         )));
     }
 
+    const pageOpen = () => !root.classList.contains('hidden');
+    const tabShown = () => !tab.pane.classList.contains('hidden');
+
+    function renderChip(st) {
+        const chip = tab.statsChip;
+        if (!st?.supported || st.cpu < 0) {
+            chip.classList.add('hidden');
+            return;
+        }
+        const memPct = st.memTotal > 0 ? (st.memUsed * 100) / st.memTotal : 0;
+        chip.textContent = `cpu ${st.cpu.toFixed(0)} · ram ${memPct.toFixed(0)}`;
+        chip.title = `CPU ${st.cpu.toFixed(0)}%, memory ${memPct.toFixed(0)}% of ${formatSize(st.memTotal)}`;
+        const worst = Math.max(st.cpu, memPct);
+        chip.dataset.level = worst >= 90 ? 'high' : worst >= 70 ? 'mid' : 'ok';
+        chip.classList.remove('hidden');
+    }
+
     async function poll() {
-        if (busy || tab.state !== 'connected' || document.hidden) return;
+        if (busy || tab.state !== 'connected' || document.hidden || !tabShown()) return;
         busy = true;
         const mine = gen;
         try {
             const st = await ServerStats(tab.connId);
-            if (mine === gen) render(st);
+            if (mine !== gen) return;
+            renderChip(st);
+            if (pageOpen()) render(st);
         } catch (err) {
-            if (mine === gen) {
+            if (mine === gen && pageOpen()) {
                 body.classList.add('hidden');
                 error.classList.remove('hidden');
                 error.textContent = `Could not read the server: ${errText(err)}`;
@@ -153,19 +175,40 @@ export function buildPerfPanel(tab) {
         }
     }
 
-    return {
-        root,
-        start() {
-            if (timer) return;
-            history.cpu.length = history.mem.length = history.rx.length = history.tx.length = 0;
-            poll();
-            timer = setInterval(poll, INTERVAL);
-        },
-        stop() {
+    function stop() {
+        clearInterval(timer);
+        timer = null;
+        timerMs = 0;
+        gen++;
+        tab.statsChip.classList.add('hidden');
+    }
+
+    // sync starts, retimes or stops the polling to match what is shown: fast while
+    // the page is open, slow for the tab header when that setting is on.
+    function sync() {
+        const want = tab.state === 'connected' && !tab.session.local && (pageOpen() || settings.tabStats);
+        const ms = want ? (pageOpen() ? PAGE_INTERVAL : CHIP_INTERVAL) : 0;
+        if (!tabShown()) tab.statsChip.classList.add('hidden'); // a hidden tab is not polled, so its numbers would go stale
+        if (ms === timerMs) return;
+        const wasRunning = timer !== null;
+        if (wasRunning) {
             clearInterval(timer);
             timer = null;
-            gen++;
-        },
+        }
+        timerMs = ms;
+        if (ms === 0) {
+            stop();
+            return;
+        }
+        if (!wasRunning) history.cpu.length = history.mem.length = history.rx.length = history.tx.length = 0;
+        poll();
+        timer = setInterval(poll, ms);
+    }
+
+    return {
+        root,
+        sync,
+        stop,
     };
 }
 
@@ -173,11 +216,8 @@ export function showPerf(tab, show) {
     if (show && tab.state !== 'connected') return;
     tab.perf.root.classList.toggle('hidden', !show);
     tab.perfBtn.classList.toggle('on', show);
-    if (show) tab.perf.start();
-    else {
-        tab.perf.stop();
-        tab.term.focus();
-    }
+    tab.perf.sync();
+    if (!show) tab.term.focus();
 }
 
 export function togglePerf(tab) {

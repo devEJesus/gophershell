@@ -29,6 +29,8 @@ type Settings struct {
 	CopyOnSelect         bool   `json:"copyOnSelect"`
 	// FollowTerminal makes the files panel track the shell's folder (OSC 7).
 	FollowTerminal bool `json:"followTerminal"`
+	// TabStats shows CPU and memory of a server in its tab, read every few seconds.
+	TabStats bool `json:"tabStats"`
 	// FileOpen is what double-clicking a file in the files panel does:
 	// "download", "editor" (run EditorCommand on it in the tab's shell) or
 	// "local" (edit it in LocalEditor, uploading each save).

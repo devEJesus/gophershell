@@ -30,6 +30,7 @@ export namespace main {
 	    filesOnConnect: boolean;
 	    copyOnSelect: boolean;
 	    followTerminal: boolean;
+	    tabStats: boolean;
 	    fileOpen: string;
 	    editorCommand: string;
 	    localEditor: string;
@@ -61,6 +62,7 @@ export namespace main {
 	        this.filesOnConnect = source["filesOnConnect"];
 	        this.copyOnSelect = source["copyOnSelect"];
 	        this.followTerminal = source["followTerminal"];
+	        this.tabStats = source["tabStats"];
 	        this.fileOpen = source["fileOpen"];
 	        this.editorCommand = source["editorCommand"];
 	        this.localEditor = source["localEditor"];

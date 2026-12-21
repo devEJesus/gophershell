@@ -224,6 +224,9 @@ body.broadcasting .pane::before { content: ''; position: absolute; inset: 0; bor
 .tab-status.connected { background: var(--ok); }
 .tab-status.closed { background: var(--danger); }
 .tab button.icon { padding: 0 4px; }
+.tab-stats { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tab-stats[data-level="mid"] { color: var(--warn); }
+.tab-stats[data-level="high"] { color: var(--danger); }
 .tab button.icon.on { color: var(--accent); }
 
 #panes { position: relative; flex: 1; min-height: 0; }

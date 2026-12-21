@@ -10,6 +10,8 @@ downloads are on the [Releases page](https://github.com/devEJesus/gophershell/re
   palette) shows CPU, load, memory, swap, network speed, disks and the busiest processes of the
   server, with short graphs. It reads `/proc` over a separate SSH session while the page is open,
   so nothing is installed on the server. Linux servers only.
+- Optional CPU and memory readout in the tab of the server you are looking at (Settings, Connections,
+  "Show CPU and memory of the server in its tab"); off by default.
 
 ## 0.11.0 — 2026-12-16
 

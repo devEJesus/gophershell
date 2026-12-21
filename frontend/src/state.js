@@ -13,6 +13,7 @@ export const settings = {
     filesOnConnect: true,
     copyOnSelect: false,
     followTerminal: false,
+    tabStats: false,
     fileOpen: 'download',
     editorCommand: 'vim',
     localEditor: '',

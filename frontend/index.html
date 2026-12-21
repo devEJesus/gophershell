@@ -226,6 +226,9 @@
                     <h3>Reconnect</h3>
                     <label class="check"><input name="autoReconnect" type="checkbox"> Reconnect automatically when a connection drops</label>
                     <p class="hint">Retries after 2, 5, 10, 20 and 30 seconds; Esc in the tab stops it. A shell you exit is not reconnected.</p>
+                    <h3>Server load in tabs</h3>
+                    <label class="check"><input name="tabStats" type="checkbox"> Show CPU and memory of the server in its tab</label>
+                    <p class="hint">Reads the numbers every 5 seconds over a separate SSH session, only for the tab you are looking at. The Performance page (▤) works without this.</p>
                     <h3>Session logs</h3>
                     <label class="check"><input name="logSessions" type="checkbox"> Save each tab's output to a log file</label>
                     <div class="row">

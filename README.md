@@ -49,6 +49,7 @@ Website: <https://gophershell.edgardev.pt>
 **Performance page**
 - ▤ button on a server tab: CPU, load, memory, swap, network speed, disks and busiest processes, with short graphs
 - Reads `/proc` over a separate SSH session while the page is open; nothing is installed on the server (Linux servers)
+- Optional CPU and memory readout in the tab header (Settings, Connections)
 
 **Files panel**
 - Directory tree that loads folders as you open them

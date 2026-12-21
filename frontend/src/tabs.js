@@ -77,6 +77,7 @@ export function createTab(session) {
         onclick: (e) => { e.stopPropagation(); toggleSftp(tab); },
     }, '⇅');
     tab.label = el('span', { class: 'tab-label', title: 'Double-click to rename' }, session.name);
+    tab.statsChip = el('span', { class: 'tab-stats hidden' });
     tab.label.addEventListener('dblclick', (e) => {
         e.stopPropagation();
         renameTab(tab);
@@ -96,6 +97,7 @@ export function createTab(session) {
     tab.header = el('div', { class: 'tab', onclick: () => activate(tab), title: tabTitle },
         tab.status,
         tab.label,
+        tab.statsChip,
         tab.saveBtn,
         tab.perfBtn,
         tab.sftpBtn,
@@ -383,6 +385,7 @@ export function activate(tab, { focus = true } = {}) {
         t.pane.classList.toggle('hidden', !shown);
         t.pane.classList.toggle('focused', pair !== null && t === tab);
         syncRenderer(t);
+        t.perf.sync();
         if (shown) highlightShown(t);
     }
     layoutSplit(pair);
@@ -410,6 +413,7 @@ export function setState(tab, state) {
         tab.perf.root.classList.add('hidden');
         tab.perfBtn.classList.remove('on');
     }
+    tab.perf.sync();
 }
 
 function detach(tab) {

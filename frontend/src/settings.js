@@ -39,13 +39,14 @@ function applySettings() {
         tab.term.options.minimumContrastRatio = settings.minContrast || 1;
         syncRenderer(tab);
         tab.sftp.syncFollow();
+        tab.perf.sync();
         if (paneShown(tab)) requestAnimationFrame(() => tab.fit.fit());
     }
     refreshHighlights();
 }
 
 const VALUE_FIELDS = ['theme', 'cursorStyle', 'renderer', 'fontFamily', 'fontSize', 'scrollback', 'minContrast', 'fileOpen', 'editorCommand', 'localEditor', 'logFolder'];
-const CHECK_FIELDS = ['cursorBlink', 'filesOnConnect', 'copyOnSelect', 'followTerminal', 'ctrlVPaste', 'confirmMultilinePaste', 'checkUpdates', 'autoReconnect', 'logSessions', 'highlight', 'hardwareAcceleration'];
+const CHECK_FIELDS = ['cursorBlink', 'filesOnConnect', 'copyOnSelect', 'followTerminal', 'tabStats', 'ctrlVPaste', 'confirmMultilinePaste', 'checkUpdates', 'autoReconnect', 'logSessions', 'highlight', 'hardwareAcceleration'];
 
 function fillSettingsForm(form, values) {
     for (const key of VALUE_FIELDS) form.elements[key].value = values[key];
@@ -509,6 +510,7 @@ function readSettingsForm() {
         filesOnConnect: form.elements.filesOnConnect.checked,
         copyOnSelect: form.elements.copyOnSelect.checked,
         followTerminal: form.elements.followTerminal.checked,
+        tabStats: form.elements.tabStats.checked,
         fileOpen: form.elements.fileOpen.value,
         editorCommand: form.elements.editorCommand.value,
         localEditor: form.elements.localEditor.value,

@@ -541,3 +541,20 @@ test('performance page shows server numbers over the terminal and goes back', as
   assert.deepEqual(page.errors, []);
   await page.close();
 });
+
+test('tab header shows CPU and memory only when the setting is on', async () => {
+  const off = await app.open({ noFiles: true });
+  await connect(off, 'web-01');
+  await waitForText(off, 'web-01:~$');
+  await sleep(400);
+  assert.equal(await off.$eval('.tab-stats', (n) => n.classList.contains('hidden')), true);
+  assert.equal(await off.evaluate(() => window.__calls?.some?.((c) => c[0] === 'ServerStats') ?? false), false);
+  await off.close();
+
+  const on = await app.open({ noFiles: true, tabStats: true });
+  await connect(on, 'web-01');
+  await waitForText(on, 'web-01:~$');
+  await waitFor(on, () => document.querySelector('.tab-stats')?.textContent === 'cpu 25 · ram 25');
+  assert.deepEqual(on.errors, []);
+  await on.close();
+});
