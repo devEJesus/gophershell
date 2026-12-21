@@ -5,6 +5,8 @@
 //   update: what CheckUpdate returns
 //   importScan: what ScanImports returns (shows the import dialog at startup)
 //   logSessions: turn session logs on
+//   tabStats: show server load in tabs
+//   wiggle: make the ServerStats numbers move, for screenshots
 // window.__drop(id) ends a connection as if the network broke.
 // window.__calls records backend calls that tests check.
 (() => {
@@ -116,11 +118,17 @@
     },
     ServerStats: async (connId) => {
       calls.push(['ServerStats', connId]);
+      const n = calls.length;
+      const w = opts.wiggle ? (Math.sin(n * 0.7) + Math.sin(n * 0.23) * 0.6) : 0;
       return {
         supported: true, os: 'Linux', host: 'web-01', cores: 4, uptime: 93784, load: [0.52, 0.4, 0.31],
-        cpu: 25, memTotal: 8 * 2 ** 30, memUsed: 2 * 2 ** 30, swapTotal: 0, swapUsed: 0, netRx: 2048, netTx: 1024,
-        disks: [{ mount: '/', device: '/dev/sda1', total: 100 * 2 ** 30, used: 40 * 2 ** 30, percent: 40 }],
-        procs: [{ pid: 1234, name: 'postgres', cpu: 12.5, mem: 3.1 }], time: Date.now(),
+        cpu: 25 + w * 12, memTotal: 8 * 2 ** 30, memUsed: (opts.wiggle ? 3.4 + w * 0.2 : 2) * 2 ** 30, swapTotal: opts.wiggle ? 2 * 2 ** 30 : 0, swapUsed: opts.wiggle ? 2 ** 28 : 0,
+        netRx: 2048 + (opts.wiggle ? (w + 1.6) * 90000 : 0), netTx: 1024 + (opts.wiggle ? (w + 1.6) * 30000 : 0),
+        disks: [
+          { mount: '/', device: '/dev/sda1', total: 100 * 2 ** 30, used: 40 * 2 ** 30, percent: 40 },
+          ...(opts.wiggle ? [{ mount: '/var/lib/postgresql', device: '/dev/sdb1', total: 500 * 2 ** 30, used: 436 * 2 ** 30, percent: 87.2 }] : []),
+        ],
+        procs: [{ pid: 1234, name: 'postgres', cpu: 12.5, mem: 3.1 }, ...(opts.wiggle ? [{ pid: 2210, name: 'node', cpu: 8.2, mem: 6.4 }, { pid: 988, name: 'nginx', cpu: 1.4, mem: 0.6 }] : [])], time: Date.now(),
       };
     },
     LocalHome: async () => '/home/me',

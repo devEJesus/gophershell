@@ -143,7 +143,7 @@ export function buildPerfPanel(tab) {
 
     function renderChip(st) {
         const chip = tab.statsChip;
-        if (!st?.supported || st.cpu < 0) {
+        if (!settings.tabStats || !st?.supported || st.cpu < 0) {
             chip.classList.add('hidden');
             return;
         }

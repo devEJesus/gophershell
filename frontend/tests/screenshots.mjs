@@ -118,5 +118,14 @@ const app = await start();
   await shot(page, 'search');
   await page.close();
 }
+{ // The performance page.
+  const page = await app.open({ noFiles: true, wiggle: true });
+  await connect(page, 'web-01');
+  await waitForText(page, 'web-01:~$');
+  await page.click('.tab button[title^="Performance"]');
+  await sleep(40000);
+  await shot(page, 'performance');
+  await page.close();
+}
 await app.stop();
 console.log(`screenshots written to ${out}`);

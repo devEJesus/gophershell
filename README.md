@@ -80,6 +80,7 @@ Website: <https://gophershell.edgardev.pt>
 | ![Settings and themes](docs/screenshots/settings.png) | ![Import dialog](docs/screenshots/import.png) |
 | ![Find in scrollback](docs/screenshots/search.png) | ![Second factor during login](docs/screenshots/two-factor.png) |
 | ![Trusted host keys](docs/screenshots/known-hosts.png) | ![Command palette](docs/screenshots/palette.png) |
+| ![Performance page: CPU, memory, network, disks and processes of a server](docs/screenshots/performance.png) | |
 
 ## Install
 
