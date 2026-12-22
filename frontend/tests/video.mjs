@@ -146,6 +146,7 @@ const drawtexts = (captions, { size, y, maxChars }) => captions.map((c, i) => {
 const encode = (name, ...extra) => ['-c:v', 'libx264', '-crf', '18', '-pix_fmt', 'yuv420p', '-r', '30', '-an', ...extra, path.join(out, name)];
 
 const wide = await take(false);
+fs.writeFileSync(path.join(out, 'captions.json'), JSON.stringify(wide.captions.map((c) => ({ from: +c.from.toFixed(1), to: +c.to.toFixed(1), text: c.text })), null, 2));
 ff(['-f', 'concat', '-safe', '0', '-i', wide.list, '-vf',
   `fps=30,scale=1920:1080:flags=lanczos,${drawtexts(wide.captions, { size: 54, y: 'h-th-60', maxChars: 60 })}`, ...encode('gophershell.mp4')]);
 fs.rmSync(wide.framesDir, { recursive: true });
