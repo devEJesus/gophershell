@@ -1,0 +1,25 @@
+# Maintainer: Edgar Jesus
+pkgname=gophershell-bin
+pkgver=0.12.0
+pkgrel=1
+pkgdesc='SSH client with tabbed terminals, saved sessions and a files panel (prebuilt binary)'
+arch=('x86_64')
+url='https://gophershell.edgardev.pt'
+license=('MIT')
+depends=('gtk3' 'webkit2gtk-4.1')
+provides=('gophershell')
+conflicts=('gophershell')
+options=('!strip')
+source=("gophershell-v$pkgver-linux-amd64.tar.gz::https://github.com/devEJesus/gophershell/releases/download/v$pkgver/gophershell-v$pkgver-linux-amd64.tar.gz"
+        "LICENSE-$pkgver::https://raw.githubusercontent.com/devEJesus/gophershell/v$pkgver/LICENSE")
+sha256sums=('3390dfc572060ccb7b16d4ed095f65c700431939900dfabd9b03feb7b15fde96'
+            'fa68819225a41d7f5f292687655eae03826b7ccd61a49b78a1ce5104325eb6ac')
+
+package() {
+  cd "gophershell-v$pkgver-linux-amd64"
+  install -Dm755 gophershell "$pkgdir/usr/bin/gophershell"
+  install -Dm644 gophershell.desktop "$pkgdir/usr/share/applications/gophershell.desktop"
+  install -Dm644 gophershell.png "$pkgdir/usr/share/icons/hicolor/256x256/apps/gophershell.png"
+  install -Dm644 gophershell.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/gophershell.svg"
+  install -Dm644 "$srcdir/LICENSE-$pkgver" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}
