@@ -96,6 +96,14 @@ Download the latest build from the [Releases page](https://github.com/devEJesus/
   directly without installing.
   Needs GTK 3 and WebKitGTK 4.1 (`webkit2gtk-4.1` on Arch, `libwebkit2gtk-4.1-0` on Debian/Ubuntu).
 
+- **Windows with Scoop**: `scoop bucket add gophershell https://github.com/devEJesus/scoop-gophershell`,
+  then `scoop install gophershell`. Update with `scoop update gophershell`.
+- **Arch Linux**: build the package from the recipe in this repository (an AUR package will follow):
+  ```sh
+  curl -O https://raw.githubusercontent.com/devEJesus/gophershell/main/packaging/aur/gophershell-bin/PKGBUILD
+  makepkg -si
+  ```
+
 To build it yourself, see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
 ## Usage

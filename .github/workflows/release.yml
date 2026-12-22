@@ -62,6 +62,15 @@ jobs:
           tar -czf "$dir.tar.gz" "$dir"
           rm -rf "$dir" # keep only the archive for the artifact glob below
 
+      - name: Package .deb and .rpm (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.49.2
+          for kind in deb rpm; do
+            VERSION="${GITHUB_REF_NAME#v}" "$(go env GOPATH)/bin/nfpm" package -f packaging/nfpm.yaml \
+              -p "$kind" -t "gophershell-${GITHUB_REF_NAME}-linux-amd64.$kind"
+          done
+
       - name: Package (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
@@ -83,13 +92,15 @@ jobs:
 
       # Self-update (update.go) refuses an archive that is not listed here.
       - name: Checksums
-        run: sha256sum gophershell-${{ github.ref_name }}-*.tar.gz gophershell-${{ github.ref_name }}-*.zip > SHA256SUMS
+        run: sha256sum gophershell-${{ github.ref_name }}-*.tar.gz gophershell-${{ github.ref_name }}-*.zip gophershell-${{ github.ref_name }}-*.deb gophershell-${{ github.ref_name }}-*.rpm > SHA256SUMS
 
       - uses: softprops/action-gh-release@v3
         with:
           files: |
             gophershell-${{ github.ref_name }}-*.tar.gz
             gophershell-${{ github.ref_name }}-*.zip
+            gophershell-${{ github.ref_name }}-*.deb
+            gophershell-${{ github.ref_name }}-*.rpm
             SHA256SUMS
           generate_release_notes: true
 
