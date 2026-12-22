@@ -12,7 +12,7 @@ Website: <https://gophershell.edgardev.pt>
 
 ![Gophershell demo: connect, split the tab, send a snippet to both shells, connect through a jump host with port forwards](docs/demo.gif)
 
-<sub>Demo with sample servers and data.</sub>
+<sub>Demo with sample servers and data. [Watch the 30 second video on YouTube](https://www.youtube.com/watch?v=DBOOzrCWRYE), or the [vertical Short](https://www.youtube.com/shorts/InX1mBi5vOc).</sub>
 
 ## Features
 
