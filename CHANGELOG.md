@@ -5,6 +5,8 @@ downloads are on the [Releases page](https://github.com/devEJesus/gophershell/re
 
 ## Unreleased
 
+## 0.13.0 — 2026-12-23
+
 ### Added
 - Tunnels window (sidebar, or *Tunnels…* in the command palette): the port forwards of every open
   connection with start, stop and remove, a message when a port could not open, and a form to add
