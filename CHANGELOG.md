@@ -5,6 +5,9 @@ downloads are on the [Releases page](https://github.com/devEJesus/gophershell/re
 
 ## Unreleased
 
+### Changed
+- Settings, About: a line asking for a GitHub star if the app saves you time.
+
 ## 0.14.0 — 2026-12-23
 
 ### Added

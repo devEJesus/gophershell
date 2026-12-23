@@ -10,6 +10,9 @@ Built with Go, [Wails](https://wails.io) and [xterm.js](https://xtermjs.org).
 
 Website: <https://gophershell.edgardev.pt>
 
+[![GitHub stars](https://img.shields.io/github/stars/devEJesus/gophershell?style=social)](https://github.com/devEJesus/gophershell)
+Free and open source. If Gophershell saves you time, a ⭐ on GitHub helps other people find it.
+
 ![Gophershell demo: connect, split the tab, send a snippet to both shells, connect through a jump host with port forwards](docs/demo.gif)
 
 <sub>Demo with sample servers and data. [Watch the 30 second video on YouTube](https://www.youtube.com/watch?v=DBOOzrCWRYE), or the [vertical Short](https://www.youtube.com/shorts/InX1mBi5vOc).</sub>
