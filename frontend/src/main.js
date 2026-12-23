@@ -11,6 +11,7 @@ import './broadcast.js';
 import './dragdrop.js';
 import './snippets.js';
 import './tunnels.js';
+import './keys.js';
 import './palette.js';
 
 activate(null);

@@ -15,6 +15,7 @@ import { toggleSftp } from './sftp.js';
 import { togglePerf } from './perf.js';
 import { openSnippets, sendSnippet } from './snippets.js';
 import { openTunnels } from './tunnels.js';
+import { openKeys } from './keys.js';
 import { checkForUpdate } from './update.js';
 
 const SETTINGS_PAGES = [
@@ -49,6 +50,7 @@ function paletteItems(snippets) {
     action('Local shell', openLocalShell, { keys: 'Ctrl+Shift+T', words: 'terminal powershell bash' });
     action('Import sessions…', () => importSessions(), { words: 'ssh config putty mobaxterm' });
     action('Snippets…', openSnippets, { keys: 'Ctrl+Shift+S', words: 'commands' });
+    action('SSH keys…', openKeys, { words: 'key generate create ssh-keygen ssh-copy-id authorized_keys public private ed25519 rsa' });
     action('Tunnels…', openTunnels, { words: 'port forward ssh socks proxy local remote' });
     if (tab) {
         if (!tab.session.local) action(connected ? 'Toggle files panel' : 'Files panel (connect first)', () => toggleSftp(tab), { words: 'sftp' });

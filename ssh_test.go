@@ -10,6 +10,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -54,6 +55,9 @@ type testServer struct {
 	// channel, sends an X connection setup with the cookie it was given, and
 	// reports the request and the first byte the client answers.
 	x11 chan x11Result
+	// shellHome, when set, makes "sh -c ..." commands really run, with HOME set
+	// to this folder, as a server's shell would.
+	shellHome string
 }
 
 func startTestServer(t *testing.T, ignoreKeepalive bool) *testServer {
@@ -262,7 +266,15 @@ func (srv *testServer) handleSession(sc *ssh.ServerConn, ch ssh.Channel, reqs <-
 			go func() {
 				defer ch.Close()
 				status := uint32(0)
-				if cmd.Command == "fail" {
+				if srv.shellHome != "" && strings.HasPrefix(cmd.Command, "sh -c ") {
+					c := exec.Command("sh", "-c", cmd.Command)
+					c.Env = append(os.Environ(), "HOME="+srv.shellHome)
+					out, err := c.Output()
+					ch.Write(out)
+					if err != nil {
+						status = 1
+					}
+				} else if cmd.Command == "fail" {
 					ch.Stderr().Write([]byte("boom"))
 					status = 3
 				} else {

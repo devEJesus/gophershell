@@ -63,6 +63,8 @@
     { hosts: '[build.home.example]:2222', keyType: 'ecdsa-sha2-nistp256', fingerprint: 'SHA256:7fHc2Lk9pQ1wZ8xV3bN6mT0rY4uE5sD2aG9jK1lP0oI', file: '/home/me/.config/gophershell/known_hosts', line: 2, removable: true },
   ];
 
+  const keys = [{ path: '/home/me/.ssh/id_ed25519', name: 'id_ed25519', type: 'ed25519', fingerprint: 'SHA256:Xo1Vb8r2fQnK3m9TzL0p4sW7eYc6uJ5hG2dA8kN1qRw', comment: 'me@laptop', encrypted: false, publicKey: 'ssh-ed25519 AAAAexisting me@laptop' }];
+  const installed = new Set();
   const conns = new Map();
   // Port forwards of open connections; port 22 is "in use".
   const tunnels = [];
@@ -175,6 +177,21 @@
       conns.set(id, { s, line: '', notices });
       for (const f of s.forwards ?? []) addTunnel(s.name, f);
       return id;
+    },
+    ListKeys: async () => keys.map((k) => ({ ...k })),
+    GenerateKey: async (req) => {
+      calls.push(['GenerateKey', req]);
+      const name = req.name || `id_${req.type}`;
+      if (keys.some((k) => k.name === name)) throw `/home/me/.ssh/${name} already exists; pick another name (an existing key is never overwritten)`;
+      const key = { path: `/home/me/.ssh/${name}`, name, type: req.type, fingerprint: 'SHA256:newKeyNewKeyNewKeyNewKeyNewKeyNewKeyNewKey00', comment: req.comment || 'me@laptop', encrypted: Boolean(req.passphrase), publicKey: `ssh-${req.type} AAAAnew ${req.comment || 'me@laptop'}` };
+      keys.push(key);
+      return key;
+    },
+    InstallKey: async (connId, path) => {
+      calls.push(['InstallKey', connId, path]);
+      if (installed.has(`${connId}${path}`)) return 'present';
+      installed.add(`${connId}${path}`);
+      return 'added';
     },
     LoadOpenTabs: async () => opts.openTabs ?? [],
     SaveOpenTabs: async (list) => { calls.push(['SaveOpenTabs', list]); },

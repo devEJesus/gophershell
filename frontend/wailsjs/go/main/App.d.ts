@@ -42,11 +42,15 @@ export function ExportBackup():Promise<string>;
 
 export function ForgetSecret(arg1:string):Promise<void>;
 
+export function GenerateKey(arg1:main.KeyRequest):Promise<main.KeyInfo>;
+
 export function GetSettings():Promise<main.Settings>;
 
 export function ImportFile():Promise<main.ImportScan>;
 
 export function ImportSessions(arg1:Array<main.Session>):Promise<number>;
+
+export function InstallKey(arg1:string,arg2:string):Promise<string>;
 
 export function InstallUpdate():Promise<string>;
 
@@ -55,6 +59,8 @@ export function ListConnections():Promise<Array<main.ConnInfo>>;
 export function ListFolders():Promise<Array<string>>;
 
 export function ListFonts():Promise<Array<string>>;
+
+export function ListKeys():Promise<Array<main.KeyInfo>>;
 
 export function ListKnownHosts():Promise<Array<main.KnownHost>>;
 

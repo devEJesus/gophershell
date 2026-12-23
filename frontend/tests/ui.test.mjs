@@ -683,3 +683,72 @@ test('settings: reopening tabs is a Connections setting', async () => {
   assert.equal(saved.restoreTabs, true);
   await page.close();
 });
+
+test('the keys window lists keys, copies a public key and installs it on a server', async () => {
+  const page = await app.open({ noFiles: true });
+  await page.click('#open-keys');
+  await waitFor(page, () => document.querySelector('#keys-dialog[open]') && document.querySelectorAll('#key-list .key').length === 1);
+  assert.match(await page.$eval('#key-list .key', (k) => k.textContent), /id_ed25519.*ed25519 · SHA256:Xo1V.*me@laptop/);
+  assert.equal(await page.$eval('#key-list .key-install', (b) => b.disabled), true, 'no server to install on');
+
+  await page.click('#key-list .key-copy');
+  assert.equal(await page.evaluate(() => window.__clipboard), 'ssh-ed25519 AAAAexisting me@laptop');
+  await page.click('#keys-dialog [data-cancel]');
+
+  await connect(page, 'web-01');
+  await waitForText(page, 'web-01:~$');
+  await page.click('#open-keys');
+  await waitFor(page, () => document.querySelectorAll('#key-list .key').length === 1);
+  await page.click('#key-list .key-install');
+  await waitFor(page, () => /Added id_ed25519 to web-01/.test(document.querySelector('#key-status').textContent));
+  await page.click('#key-list .key-install');
+  await waitFor(page, () => /already has id_ed25519/.test(document.querySelector('#key-status').textContent));
+  assert.deepEqual(page.errors, []);
+  await page.close();
+});
+
+test('the keys window creates a key, checks the passphrase twice and refuses an existing name', async () => {
+  const page = await app.open({ noFiles: true });
+  await page.click('#open-keys');
+  await waitFor(page, () => document.querySelector('#keys-dialog[open]') && document.querySelectorAll('#key-list .key').length === 1);
+  await page.click('#key-new summary');
+  await page.type('#key-form input[name=name]', 'work');
+  await page.type('#key-form input[name=passphrase]', 'one');
+  await page.type('#key-form input[name=confirm]', 'two');
+  await page.click('#key-create');
+  assert.match(await page.$eval('#key-status', (n) => n.textContent), /not the same/);
+  assert.equal(await page.evaluate(() => window.__calls.filter((c) => c[0] === 'GenerateKey').length), 0);
+
+  await page.$eval('#key-form input[name=confirm]', (i) => { i.value = ''; });
+  await page.type('#key-form input[name=confirm]', 'one');
+  await page.click('#key-create');
+  await waitFor(page, () => document.querySelectorAll('#key-list .key').length === 2);
+  assert.match(await page.$eval('#key-status', (n) => n.textContent), /Created \/home\/me\/\.ssh\/work/);
+  const request = await page.evaluate(() => window.__calls.find((c) => c[0] === 'GenerateKey')[1]);
+  assert.deepEqual(request, { name: 'work', type: 'ed25519', comment: '', passphrase: 'one' });
+  assert.equal(await page.$eval('#key-list .key[data-name=work] .key-lock', (n) => n.textContent.includes('🔒')), true);
+
+  await page.type('#key-form input[name=name]', 'work');
+  await page.click('#key-create');
+  await waitFor(page, () => /already exists/.test(document.querySelector('#key-status').textContent));
+  assert.equal(await page.$eval('#key-status', (n) => n.classList.contains('failed')), true);
+  assert.equal(await page.$$eval('#key-list .key', (k) => k.length), 2);
+  await page.close();
+});
+
+test('the command palette opens the keys window and the session dialog points to it', async () => {
+  const page = await app.open({ noFiles: true });
+  await combo(page, 'KeyP');
+  await waitFor(page, () => document.querySelector('#palette-dialog[open]'));
+  await page.keyboard.type('ssh keys');
+  await page.keyboard.press('Enter');
+  await waitFor(page, () => document.querySelector('#keys-dialog[open]'));
+  await page.click('#keys-dialog [data-cancel]');
+  await page.click('#new-session');
+  await waitFor(page, () => document.querySelector('#session-dialog[open]'));
+  await page.select('#session-dialog select[name=authType]', 'key');
+  assert.equal(await page.$eval('#session-dialog p.key-only', (n) => n.classList.contains('hidden')), false);
+  await page.select('#session-dialog select[name=authType]', 'password');
+  assert.equal(await page.$eval('#session-dialog p.key-only', (n) => n.classList.contains('hidden')), true);
+  await page.close();
+});

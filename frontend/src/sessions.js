@@ -15,7 +15,7 @@ Platform().then((os) => $('#x11-option').classList.toggle('hidden', os !== 'linu
 function syncKeyField() {
     const form = $('#session-dialog form');
     const auth = form.elements.authType.value;
-    form.querySelector('.key-only').classList.toggle('hidden', auth !== 'key');
+    for (const node of form.querySelectorAll('.key-only')) node.classList.toggle('hidden', auth !== 'key');
     form.querySelector('.secret-only').classList.toggle('hidden', auth === 'agent');
 }
 $('#session-dialog select[name=authType]').addEventListener('change', syncKeyField);

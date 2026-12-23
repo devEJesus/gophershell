@@ -138,7 +138,7 @@ input[type=checkbox]:focus-visible { outline: 2px solid var(--accent); outline-o
     letter-spacing: .05em;
     color: var(--muted);
 }
-.sidebar-header button.icon { font-size: 18px; line-height: 1; }
+.sidebar-header button.icon { font-size: 18px; line-height: 1; padding: 4px 6px; }
 #session-list {
     list-style: none;
     margin: 0;
@@ -661,6 +661,19 @@ dialog.palette p.hint { margin: 0; font-size: 12px; }
 #tunnel-add > select { width: 100%; margin-bottom: 6px; }
 #tunnel-add.socks .fwd-target, #tunnel-add.socks .forward-row > span { visibility: hidden; }
 .tunnel-error { color: var(--danger); }
+
+/* SSH keys */
+.sidebar-header > span:last-child { display: flex; flex-wrap: nowrap; }
+#keys-dialog { width: min(680px, 94vw); }
+#key-list { max-height: 36vh; overflow: auto; margin-bottom: 8px; }
+.key { display: flex; gap: 8px; align-items: center; padding: 6px 8px; border: 1px solid var(--border); border-radius: 4px; margin-bottom: 4px; }
+.key-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.key-name { font-weight: 600; }
+.key-meta { font: 11px/1.4 ui-monospace, "Cascadia Mono", Consolas, monospace; overflow-wrap: anywhere; }
+#key-new { margin: 10px 0; }
+#key-new summary { cursor: pointer; margin-bottom: 8px; }
+.key-status { padding: 6px 8px; border-radius: 4px; background: var(--bg-3); overflow-wrap: anywhere; }
+.key-status.failed { color: var(--danger); }
 
 /* Results of a snippet run on several servers */
 #results-dialog { width: min(760px, 94vw); }

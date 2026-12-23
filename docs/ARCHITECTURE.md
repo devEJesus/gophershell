@@ -40,6 +40,7 @@ and runs the terminals with xterm.js. The two sides talk in two ways:
 | `proxycommand.go`, `proxycommand_unix.go`, `proxycommand_windows.go` | ProxyCommand: expands `%h %p %r`, runs the command in the system shell and wraps its stdin and stdout as a `net.Conn` |
 | `forward.go` | Port forwards (local, remote, SOCKS) as `tunnel`s on a connection, the tunnels window's methods (`ListTunnels`, `AddTunnel`, `StartTunnel`, `StopTunnel`, `RemoveTunnel`), and parsing jump host lists |
 | `agentforward.go` | Agent forwarding: joins the server's `auth-agent@openssh.com` channels to the local agent |
+| `sshkeys.go` | The keys window: `ListKeys`, `GenerateKey` (OpenSSH format, `O_EXCL` so nothing is overwritten) and `InstallKey` (adds a `.pub` from `~/.ssh` to the server's `authorized_keys` with a short `sh -c` script, over `RunCommand`) |
 | `x11.go` | X11 forwarding: `x11-req`, joining `x11` channels to the local X server, and swapping the fake X cookie for the real one |
 | `opentabs.go` | `SaveOpenTabs` and `LoadOpenTabs`: the tabs to reopen at the next start (`tabs.json`) |
 | `socks.go` | The SOCKS5 server behind dynamic forwards |
@@ -199,7 +200,7 @@ starts the app.
 | `split.js`, `broadcast.js` | Split view; typing into all tabs |
 | `follow.js` | Follow terminal folder (OSC 7) |
 | `sftp.js`, `dragdrop.js` | Files panel and transfers; uploads of dropped files |
-| `tunnels.js` | The tunnels window |
+| `tunnels.js`, `keys.js` | The tunnels window; the SSH keys window |
 | `snippets.js`, `update.js` | Snippets palette; the update popup |
 | `highlight.js` | Output highlighting: built-in rules, the line matcher and the scanner that adds xterm.js decorations to the visible lines (never changes the text) |
 | `palette.js` | Command palette: one fuzzy search over tabs, sessions, actions, settings, snippets |

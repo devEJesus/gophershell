@@ -255,6 +255,48 @@ export namespace main {
 	        this.error = source["error"];
 	    }
 	}
+	export class KeyInfo {
+	    path: string;
+	    name: string;
+	    type: string;
+	    fingerprint: string;
+	    comment: string;
+	    encrypted: boolean;
+	    publicKey: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new KeyInfo(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.path = source["path"];
+	        this.name = source["name"];
+	        this.type = source["type"];
+	        this.fingerprint = source["fingerprint"];
+	        this.comment = source["comment"];
+	        this.encrypted = source["encrypted"];
+	        this.publicKey = source["publicKey"];
+	    }
+	}
+	export class KeyRequest {
+	    name: string;
+	    type: string;
+	    comment: string;
+	    passphrase: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new KeyRequest(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.type = source["type"];
+	        this.comment = source["comment"];
+	        this.passphrase = source["passphrase"];
+	    }
+	}
 	export class Backup {
 	    format: string;
 	    version: number;

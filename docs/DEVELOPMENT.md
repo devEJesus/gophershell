@@ -59,6 +59,7 @@ The tests need no network and no real server:
 | `knownhosts_test.go` | Trusting a changed host key, listing and removing known hosts |
 | `sessionlog_test.go` | Session logs and removing terminal codes from them |
 | `x11_test.go` | `DISPLAY` parsing, reading `~/.Xauthority`, the cookie swap, and X11 forwarding through the test server to a fake X server |
+| `sshkeys_test.go` | Creating keys (modes, passphrases, no overwrite, bad names), listing them, and installing a key on the test server, whose `sh -c` commands really run against a temporary home |
 | `opentabs_test.go` | Saving and loading the tabs to reopen |
 | `update_test.go`, `backup_test.go`, `snippets_test.go` | Self-update against a fake release, backups, snippets |
 
@@ -68,7 +69,7 @@ The tests need no network and no real server:
 backend (`mock.js`) with sample servers. It covers connecting, split view, snippets, the paste
 check, the session dialog, jump host and second-factor prompts, a changed host key, known
 hosts, the update popup, font zoom, typing in all tabs, reconnecting, session logs, the tunnels
-window and reopening tabs.
+window, the SSH keys window and reopening tabs.
 
 ```sh
 cd frontend

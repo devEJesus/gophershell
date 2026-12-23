@@ -82,6 +82,10 @@ export function ForgetSecret(arg1) {
   return window['go']['main']['App']['ForgetSecret'](arg1);
 }
 
+export function GenerateKey(arg1) {
+  return window['go']['main']['App']['GenerateKey'](arg1);
+}
+
 export function GetSettings() {
   return window['go']['main']['App']['GetSettings']();
 }
@@ -92,6 +96,10 @@ export function ImportFile() {
 
 export function ImportSessions(arg1) {
   return window['go']['main']['App']['ImportSessions'](arg1);
+}
+
+export function InstallKey(arg1, arg2) {
+  return window['go']['main']['App']['InstallKey'](arg1, arg2);
 }
 
 export function InstallUpdate() {
@@ -108,6 +116,10 @@ export function ListFolders() {
 
 export function ListFonts() {
   return window['go']['main']['App']['ListFonts']();
+}
+
+export function ListKeys() {
+  return window['go']['main']['App']['ListKeys']();
 }
 
 export function ListKnownHosts() {

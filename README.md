@@ -26,6 +26,7 @@ Website: <https://gophershell.edgardev.pt>
 - X11 forwarding (`ssh -X`) per session, on Linux: windows of programs on the server open on your screen
 - Tunnels window: every port forward of your open connections in one list, with start, stop and a form to add one without editing the session
 - Optional: reopen the tabs from last time when Gophershell starts
+- SSH keys window: create an Ed25519 or RSA key pair, copy its public key, and install it on a server like `ssh-copy-id`
 - A colour per session that marks its tabs, for example red for production
 - Command palette (Ctrl+Shift+P): connect, switch tabs, run actions and open settings by typing
 - Import from OpenSSH config (including ProxyJump, port forwards and ForwardAgent), MobaXterm (`MobaXterm.ini`) and PuTTY (Windows registry)
@@ -152,6 +153,17 @@ needs a password or key passphrase, Gophershell asks for it and remembers it unt
 makes a port on the server reach a host from this computer (`ssh -R`), and *SOCKS* starts a
 SOCKS5 proxy that sends a browser's or any app's connections through the server (`ssh -D`).
 They listen on localhost only. The terminal shows each forward, or why one could not open.
+
+**SSH keys.** Click **🔑** above the session list (or *SSH keys…* in the command palette). The window
+lists the key pairs in `~/.ssh` with their fingerprints. *Create a new key* makes an Ed25519 key
+(or RSA 4096 for very old servers) with an optional passphrase and comment, saved as
+`~/.ssh/<name>` (mode 0600) and `<name>.pub`; it never overwrites an existing file. *Copy public
+key* puts the public key on the clipboard for GitHub, GitLab or a server's `authorized_keys`.
+*Install on server* adds it to the `authorized_keys` of an open connection, like `ssh-copy-id`:
+it creates `~/.ssh` with the right permissions, adds the key only if it is not there yet, and says
+whether it was added or already present. Then set the session to *Private key* with that file, or
+leave it on *Automatic*, which tries `id_ed25519`, `id_ecdsa` and `id_rsa`. The private key never
+leaves your computer.
 
 **Tunnels.** Click **⇄ Tunnels** in the sidebar (or *Tunnels…* in the command palette) to see the
 port forwards of every open connection in one list. *Stop* closes a port and keeps the entry,
