@@ -5,6 +5,8 @@ downloads are on the [Releases page](https://github.com/devEJesus/gophershell/re
 
 ## Unreleased
 
+## 0.14.0 — 2026-12-23
+
 ### Added
 - SSH keys window (🔑 above the session list, or *SSH keys…* in the command palette): lists the key
   pairs in `~/.ssh`, creates Ed25519 or RSA 4096 keys with an optional passphrase (never overwriting
