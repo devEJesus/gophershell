@@ -38,8 +38,10 @@ and runs the terminals with xterm.js. The two sides talk in two ways:
 | `transfers.go` | Background uploads and downloads with progress |
 | `import*.go` | Importing sessions from OpenSSH, MobaXterm and PuTTY |
 | `proxycommand.go`, `proxycommand_unix.go`, `proxycommand_windows.go` | ProxyCommand: expands `%h %p %r`, runs the command in the system shell and wraps its stdin and stdout as a `net.Conn` |
-| `forward.go` | Port forwards (local, remote, SOCKS) and parsing jump host lists |
+| `forward.go` | Port forwards (local, remote, SOCKS) as `tunnel`s on a connection, the tunnels window's methods (`ListTunnels`, `AddTunnel`, `StartTunnel`, `StopTunnel`, `RemoveTunnel`), and parsing jump host lists |
 | `agentforward.go` | Agent forwarding: joins the server's `auth-agent@openssh.com` channels to the local agent |
+| `x11.go` | X11 forwarding: `x11-req`, joining `x11` channels to the local X server, and swapping the fake X cookie for the real one |
+| `opentabs.go` | `SaveOpenTabs` and `LoadOpenTabs`: the tabs to reopen at the next start (`tabs.json`) |
 | `socks.go` | The SOCKS5 server behind dynamic forwards |
 | `sessionlog.go` | Session logs: one text file per tab, terminal codes removed |
 | `knownhosts.go` | Listing and removing known hosts, trusting a changed host key |
@@ -74,6 +76,28 @@ Base64 keeps multi-byte UTF-8 characters intact when a read splits them. The fir
 chunk is sent immediately, so typing echoes without delay; after that, sends are spaced
 5 ms apart, so a flood such as `cat bigfile` becomes a few large events instead of
 thousands of small ones. Keystrokes go back through `Write(id, data)`.
+
+### Tunnels
+
+Each port forward is a `tunnel` kept in `sharedClient.tunnels`. Its listener is nil while it is
+stopped, and `err` says why the last start failed, so a forward that could not open at connect
+time can be started again. `startTunnel` opens the listener and starts serving it only after the
+tunnel holds it, so a client that was released in the meantime never leaves a listener behind.
+Releasing the last reference closes every listener. `ListTunnels` and `ListConnections` list each
+SSH connection once, although tabs from *Duplicate tab* share it; `AddTunnel` takes the ID of any tab
+on the connection. Changes are announced with the `tunnels:changed` event.
+
+### X11 forwarding
+
+With `ForwardX11`, `Connect` calls `startX11`. It checks that `DISPLAY` leads to a reachable X
+server, makes a random 16-byte *fake* cookie, reads the *real* `MIT-MAGIC-COOKIE-1` from the X
+authority file, and registers a handler for `x11` channels. Each shell then sends `x11-req`
+with the fake cookie before `shell`. For every `x11` channel the server opens, `serveChannel`
+connects to the local X server and `rewriteX11Setup` reads the first packet of the X connection:
+it must carry the fake cookie (anything else is refused, so other users of the server cannot use
+the forwarding), and the real cookie goes to the X server in its place. With no real cookie the
+packet is forwarded as it is, which works when the X server allows local programs (`xhost`).
+`DISPLAY` may be a Unix display (`:0`, tried as a socket file and as an abstract socket) or TCP.
 
 ### Authentication
 
@@ -175,6 +199,7 @@ starts the app.
 | `split.js`, `broadcast.js` | Split view; typing into all tabs |
 | `follow.js` | Follow terminal folder (OSC 7) |
 | `sftp.js`, `dragdrop.js` | Files panel and transfers; uploads of dropped files |
+| `tunnels.js` | The tunnels window |
 | `snippets.js`, `update.js` | Snippets palette; the update popup |
 | `highlight.js` | Output highlighting: built-in rules, the line matcher and the scanner that adds xterm.js decorations to the visible lines (never changes the text) |
 | `palette.js` | Command palette: one fuzzy search over tabs, sessions, actions, settings, snippets |
@@ -199,6 +224,7 @@ top level must not call a function from a module it imports. A few rules hold th
 |---|---|
 | `sessions.json` | Saved sessions; never contains secrets |
 | `settings.json` | App settings; missing fields keep their defaults |
+| `tabs.json` | Saved sessions and local shells that were open, for *Reopen the tabs*; the frontend saves it half a second after each change, once the last run's tabs are reopened |
 | `known_hosts` | Host keys accepted in Gophershell |
 
 They live in `os.UserConfigDir()/gophershell`: `~/.config/gophershell` on Linux and

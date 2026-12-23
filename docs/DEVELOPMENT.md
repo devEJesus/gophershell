@@ -54,10 +54,12 @@ The tests need no network and no real server:
 | `transfers_test.go` | Folder upload and download, cancel cleanup, safe download paths, chunked upload |
 | `import_test.go` | OpenSSH, MobaXterm and PuTTY parsing, already-saved and duplicate detection |
 | `settings_test.go`, `quick_test.go` | Settings defaults and limits, quick-connect parsing |
-| `forward_test.go` | Jump hosts (with typed passwords), local, remote and SOCKS forwards |
+| `forward_test.go` | Jump hosts (with typed passwords), local, remote and SOCKS forwards, the tunnels list (add, stop, start, remove) |
 | `keys_test.go` | OpenSSH and PuTTY `.ppk` keys, passphrases |
 | `knownhosts_test.go` | Trusting a changed host key, listing and removing known hosts |
 | `sessionlog_test.go` | Session logs and removing terminal codes from them |
+| `x11_test.go` | `DISPLAY` parsing, reading `~/.Xauthority`, the cookie swap, and X11 forwarding through the test server to a fake X server |
+| `opentabs_test.go` | Saving and loading the tabs to reopen |
 | `update_test.go`, `backup_test.go`, `snippets_test.go` | Self-update against a fake release, backups, snippets |
 
 ### UI tests
@@ -65,7 +67,8 @@ The tests need no network and no real server:
 `frontend/tests/` runs the built frontend in headless Chrome or Chromium against a fake
 backend (`mock.js`) with sample servers. It covers connecting, split view, snippets, the paste
 check, the session dialog, jump host and second-factor prompts, a changed host key, known
-hosts, the update popup, font zoom, typing in all tabs, reconnecting and session logs.
+hosts, the update popup, font zoom, typing in all tabs, reconnecting, session logs, the tunnels
+window and reopening tabs.
 
 ```sh
 cd frontend

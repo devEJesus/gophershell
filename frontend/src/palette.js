@@ -14,6 +14,7 @@ import { broadcast, setBroadcast } from './broadcast.js';
 import { toggleSftp } from './sftp.js';
 import { togglePerf } from './perf.js';
 import { openSnippets, sendSnippet } from './snippets.js';
+import { openTunnels } from './tunnels.js';
 import { checkForUpdate } from './update.js';
 
 const SETTINGS_PAGES = [
@@ -48,6 +49,7 @@ function paletteItems(snippets) {
     action('Local shell', openLocalShell, { keys: 'Ctrl+Shift+T', words: 'terminal powershell bash' });
     action('Import sessions…', () => importSessions(), { words: 'ssh config putty mobaxterm' });
     action('Snippets…', openSnippets, { keys: 'Ctrl+Shift+S', words: 'commands' });
+    action('Tunnels…', openTunnels, { words: 'port forward ssh socks proxy local remote' });
     if (tab) {
         if (!tab.session.local) action(connected ? 'Toggle files panel' : 'Files panel (connect first)', () => toggleSftp(tab), { words: 'sftp' });
         if (!tab.session.local) action(connected ? 'Toggle performance page' : 'Performance page (connect first)', () => togglePerf(tab), { words: 'cpu memory ram disk network monitor load' });

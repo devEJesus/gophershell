@@ -1,6 +1,6 @@
 // The sidebar: saved sessions, folders, the session dialog and importing.
 
-import { ListSessions, SaveSession, TouchSession, DeleteSession, ScanImports, ImportFile, ImportSessions, ListFolders, CreateFolder, RenameFolder, DeleteFolder, ParseQuickConnect } from '../wailsjs/go/main/App';
+import { ListSessions, SaveSession, TouchSession, DeleteSession, ScanImports, ImportFile, ImportSessions, ListFolders, CreateFolder, RenameFolder, DeleteFolder, ParseQuickConnect, Platform } from '../wailsjs/go/main/App';
 import { ClipboardSetText } from '../wailsjs/runtime/runtime';
 import { $, el, errText, icon } from './util.js';
 import { tabs } from './state.js';
@@ -8,6 +8,9 @@ import { alertBox, confirmBox, promptBox, showDialog } from './dialogs.js';
 import { menuFromEvent } from './menu.js';
 import { openLocalShell, openSession } from './connect.js';
 import { setTabColor } from './tabs.js';
+
+// X11 forwarding needs an X server, which only Linux has.
+Platform().then((os) => $('#x11-option').classList.toggle('hidden', os !== 'linux')).catch(() => {});
 
 function syncKeyField() {
     const form = $('#session-dialog form');
@@ -393,12 +396,13 @@ export async function editSession(session) {
                 }
                 form.elements.savePassword.checked = Boolean(session.savePassword);
                 form.elements.forwardAgent.checked = Boolean(session.forwardAgent);
+                form.elements.forwardX11.checked = Boolean(session.forwardX11);
                 form.elements.favorite.checked = Boolean(session.favorite);
                 form.elements.tags.value = (session.tags ?? []).join(', ');
             }
             const forwards = session?.forwards ?? [];
             $('#forward-list').replaceChildren(...forwards.map((f) => forwardRow(f)));
-            $('#session-advanced').open = Boolean(session?.jumpHost || session?.proxyCommand || forwards.length || session?.forwardAgent);
+            $('#session-advanced').open = Boolean(session?.jumpHost || session?.proxyCommand || forwards.length || session?.forwardAgent || session?.forwardX11);
             $('#jump-list').replaceChildren(...allSessions
                 .filter((s) => s.id !== session?.id)
                 .map((s) => el('option', { value: `${s.user}@${s.host}:${s.port}` }, s.name)));
@@ -416,6 +420,7 @@ export async function editSession(session) {
             proxyCommand: form.elements.proxyCommand.value,
             forwards: collectForwards(),
             forwardAgent: form.elements.forwardAgent.checked,
+            forwardX11: form.elements.forwardX11.checked,
             color: form.elements.color.value,
             favorite: form.elements.favorite.checked,
             tags: form.elements.tags.value.split(',').map((t) => t.trim()).filter(Boolean),

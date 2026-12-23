@@ -1,12 +1,12 @@
 // Connecting tabs: logins, local shells, host keys and login questions.
 
-import { SaveSession, Duplicate, RememberSecret, StartLocalShell, StartLog, TakeNotices, SetJumpSecret, AnswerAuthPrompt, TrustChangedHostKey, Connect, StartShell, Disconnect, ConfirmHostKey } from '../wailsjs/go/main/App';
+import { SaveSession, Duplicate, LoadOpenTabs, RememberSecret, StartLocalShell, StartLog, TakeNotices, SetJumpSecret, AnswerAuthPrompt, TrustChangedHostKey, Connect, StartShell, Disconnect, ConfirmHostKey } from '../wailsjs/go/main/App';
 import { EventsOn } from '../wailsjs/runtime/runtime';
 import { $, el, errText } from './util.js';
 import { settings } from './state.js';
 import { alertBox, confirmBox, promptSecret, showDialog } from './dialogs.js';
-import { refreshSessions, noteSessionUsed } from './sessions.js';
-import { activate, activeTab, createTab, markClosed, setState } from './tabs.js';
+import { allSessions, refreshSessions, noteSessionUsed } from './sessions.js';
+import { activate, activeTab, createTab, markClosed, setState, startSavingTabs } from './tabs.js';
 import { pairTabs } from './split.js';
 import { scheduleFollowSetup, writeOutput } from './follow.js';
 import { showSftp } from './sftp.js';
@@ -111,6 +111,28 @@ export function openLocalShell() {
 }
 
 $('#open-local').addEventListener('click', openLocalShell);
+
+// Reopens the tabs that were open when the app last closed (Settings, Connections).
+// The tabs open in their old order and connect at the same time; logins that need
+// a password, a second factor or a host key confirmation ask one after another.
+export async function restoreTabs() {
+    try {
+        if (!settings.restoreTabs) return;
+        const saved = (await LoadOpenTabs().catch(() => null)) ?? [];
+        let front = null;
+        for (const entry of saved) {
+            const session = entry.local ? { ...LOCAL_SESSION } : allSessions.find((s) => s.id === entry.sessionId);
+            if (!session) continue; // deleted since
+            const tab = createTab(session);
+            if (entry.label) tab.label.textContent = entry.label;
+            if (entry.active) front = tab;
+            connectTab(tab).catch(() => {});
+        }
+        if (front) activate(front);
+    } finally {
+        startSavingTabs();
+    }
+}
 
 // Starts (or restarts, from a closed tab) a shell on this computer.
 async function startLocalTab(tab) {

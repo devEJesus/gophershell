@@ -558,3 +558,128 @@ test('tab header shows CPU and memory only when the setting is on', async () => 
   assert.deepEqual(on.errors, []);
   await on.close();
 });
+
+test('the tunnels window lists forwards, stops and starts them, and adds one', async () => {
+  const page = await app.open({ noFiles: true });
+  await page.click('#open-tunnels');
+  await waitFor(page, () => document.querySelector('#tunnels-dialog[open]'));
+  assert.match(await page.$eval('#tunnel-empty', (n) => n.textContent), /Connect to a server first/);
+  assert.equal(await page.$eval('#tunnel-add-btn', (b) => b.disabled), true, 'nothing to add to without a connection');
+  await page.click('#tunnels-dialog [data-cancel]');
+
+  await connect(page, 'db-primary');
+  // The jump host asks for its password once.
+  await waitFor(page, () => document.querySelector('#prompt-dialog[open]'));
+  await page.type('#prompt-dialog input[name=value]', 'x');
+  await page.keyboard.press('Enter');
+  await waitForText(page, 'db-primary:~$');
+
+  await page.click('#open-tunnels');
+  await waitFor(page, () => document.querySelectorAll('#tunnel-list .tunnel').length === 2);
+  const rows = await page.$$eval('#tunnel-list .tunnel', (r) => r.map((x) => x.querySelector('.tunnel-what').textContent));
+  assert.deepEqual(rows, ['localhost:5432 → localhost:5432 through the server', 'server port 9000 → localhost:3000 on this computer']);
+  assert.equal(await page.$$eval('#tunnel-list .tunnel.on', (r) => r.length), 2);
+
+  await page.click('#tunnel-list .tunnel:first-child .tunnel-toggle');
+  await waitFor(page, () => document.querySelector('#tunnel-list .tunnel:first-child.off'));
+  assert.equal(await page.$eval('#tunnel-list .tunnel:first-child .tunnel-toggle', (b) => b.textContent), 'Start');
+  await page.click('#tunnel-list .tunnel:first-child .tunnel-toggle');
+  await waitFor(page, () => document.querySelector('#tunnel-list .tunnel:first-child.on'));
+
+  await page.type('#tunnel-listen', '8080');
+  await page.type('#tunnel-target', '80');
+  await page.click('#tunnel-add-btn');
+  await waitFor(page, () => document.querySelectorAll('#tunnel-list .tunnel').length === 3);
+  const added = await page.evaluate(() => window.__calls.find((c) => c[0] === 'AddTunnel'));
+  assert.deepEqual(added[2], { type: 'local', listenPort: 8080, host: 'localhost', port: 80 });
+
+  // A port in use is explained and nothing is added.
+  await page.type('#tunnel-listen', '22');
+  await page.type('#tunnel-target', '80');
+  await page.keyboard.press('Enter');
+  await waitFor(page, () => !document.querySelector('#tunnel-error').classList.contains('hidden'));
+  assert.match(await page.$eval('#tunnel-error', (n) => n.textContent), /address already in use/);
+  assert.equal(await page.$$eval('#tunnel-list .tunnel', (r) => r.length), 3);
+
+  // SOCKS has no target.
+  await page.select('#tunnel-type', 'dynamic');
+  assert.equal(await page.$eval('#tunnel-target', (n) => getComputedStyle(n).visibility), 'hidden');
+
+  await page.click('#tunnel-list .tunnel:last-child .tunnel-remove');
+  await waitFor(page, () => document.querySelectorAll('#tunnel-list .tunnel').length === 2);
+  assert.deepEqual(page.errors, []);
+  await page.close();
+});
+
+test('the command palette opens the tunnels window', async () => {
+  const page = await app.open({ noFiles: true });
+  await combo(page, 'KeyP');
+  await waitFor(page, () => document.querySelector('#palette-dialog[open]'));
+  await page.keyboard.type('tunnels');
+  await page.keyboard.press('Enter');
+  await waitFor(page, () => document.querySelector('#tunnels-dialog[open]'));
+  await page.close();
+});
+
+test('the session dialog sets X11 forwarding', async () => {
+  const page = await app.open();
+  await clickText(page, '#session-list li.session', 'homelab', { button: 'right' });
+  await clickText(page, '.menu button, .menu li, .menu div', 'Edit');
+  await waitFor(page, () => document.querySelector('#session-dialog[open]'));
+  assert.equal(await page.$eval('#x11-option', (n) => n.classList.contains('hidden')), false);
+  await page.click('#session-advanced summary');
+  await page.click('#session-dialog input[name=forwardX11]');
+  await page.click('#session-dialog button[value=save]');
+  const saved = await waitFor(page, () => window.__calls.find((c) => c[0] === 'SaveSession')?.[1]);
+  assert.equal(saved.forwardX11, true);
+  await page.close();
+});
+
+test('tabs from last time reopen in order when the setting is on', async () => {
+  const openTabs = [
+    { sessionId: 's2', local: false, label: 'prod web', active: false },
+    { sessionId: 'deleted', local: false, label: '', active: false },
+    { sessionId: 's1', local: false, label: '', active: true },
+    { sessionId: '', local: true, label: '', active: false },
+  ];
+  const page = await app.open({ noFiles: true, restoreTabs: true, openTabs });
+  await waitFor(page, () => document.querySelectorAll('.tab').length === 3);
+  assert.deepEqual(await page.$$eval('.tab .tab-label', (t) => t.map((x) => x.textContent)), ['prod web', 'homelab', 'Local shell']);
+  assert.equal(await page.$eval('.tab.active .tab-label', (t) => t.textContent), 'homelab');
+  const connects = await page.evaluate(() => window.__calls.filter((c) => c[0] === 'Connect').map((c) => c[1]).sort());
+  assert.deepEqual(connects, ['homelab', 'web-01']);
+
+  // The next save keeps the rename and the front tab, and drops nothing that is still open.
+  const saved = await waitFor(page, () => window.__calls.filter((c) => c[0] === 'SaveOpenTabs').map((c) => c[1]).find((l) => l.length === 3), undefined, 4000);
+  assert.deepEqual(saved, [
+    { sessionId: 's2', local: false, label: 'prod web', active: false },
+    { sessionId: 's1', local: false, label: '', active: true },
+    { sessionId: '', local: true, label: '', active: false },
+  ]);
+  assert.deepEqual(page.errors, []);
+  await page.close();
+});
+
+test('tabs are not reopened unless the setting is on, and the list is still kept', async () => {
+  const page = await app.open({ noFiles: true, openTabs: [{ sessionId: 's1', local: false, label: '', active: true }] });
+  await sleep(300);
+  assert.equal(await page.$$eval('.tab', (t) => t.length), 0);
+  await connect(page, 'web-01');
+  await waitForText(page, 'web-01:~$');
+  const saved = await waitFor(page, () => window.__calls.filter((c) => c[0] === 'SaveOpenTabs').map((c) => c[1]).find((l) => l.length === 1), undefined, 4000);
+  assert.deepEqual(saved, [{ sessionId: 's2', local: false, label: '', active: true }]);
+  await page.close();
+});
+
+test('settings: reopening tabs is a Connections setting', async () => {
+  const page = await app.open();
+  await page.click('#open-settings');
+  await waitFor(page, () => document.querySelector('#settings-dialog[open]'));
+  await clickText(page, '.settings-nav button', 'Connections');
+  assert.equal(await page.$eval('input[name=restoreTabs]', (i) => i.checked), false);
+  await page.click('input[name=restoreTabs]');
+  await page.click('#settings-dialog button[value=save]');
+  const saved = await waitFor(page, () => window.__calls.find((c) => c[0] === 'SaveSettings')?.[1]);
+  assert.equal(saved.restoreTabs, true);
+  await page.close();
+});

@@ -43,9 +43,15 @@ type sharedClient struct {
 	// shell then asks for agent forwarding.
 	forwardAgent bool
 
-	mu        sync.Mutex
-	refs      int
-	listeners []net.Listener // port forwards, closed with the client
+	// name labels the connection in the tunnels window.
+	name string
+	// x11 is set when the server may open X11 channels to this computer; each
+	// shell then asks for X11 forwarding.
+	x11 *x11Forward
+
+	mu      sync.Mutex
+	refs    int
+	tunnels []*tunnel // port forwards; their listeners close with the client
 }
 
 func newSharedClient(client *ssh.Client) *sharedClient {
@@ -69,8 +75,11 @@ func (sc *sharedClient) release() {
 	sc.refs--
 	if sc.refs == 0 {
 		close(sc.done)
-		for _, ln := range sc.listeners {
-			ln.Close()
+		for _, t := range sc.tunnels {
+			if t.ln != nil {
+				t.ln.Close()
+				t.ln = nil
+			}
 		}
 		sc.Client.Close()
 	}
@@ -136,6 +145,7 @@ func (a *App) closeConn(id string) {
 	a.mu.Unlock()
 	if ok {
 		c.close()
+		a.emit("tunnels:changed")
 	}
 }
 
@@ -173,11 +183,18 @@ func (a *App) Connect(s Session, secret string) (string, error) {
 	}
 
 	shared := newSharedClient(client)
+	shared.name = s.Name
+	if shared.name == "" {
+		shared.name = fmt.Sprintf("%s@%s", s.User, s.Host)
+	}
 	go keepalive(shared, keepaliveInterval, keepaliveTimeout)
 	c := newConn(shared)
 	c.notices = shared.startForwards(s.Forwards)
 	if s.ForwardAgent {
 		c.notices = append(c.notices, shared.startAgentForwarding()...)
+	}
+	if s.ForwardX11 {
+		c.notices = append(c.notices, shared.startX11()...)
 	}
 	return a.addConn(c), nil
 }
@@ -422,6 +439,11 @@ func (a *App) StartShell(id string, cols, rows int) error {
 	var warning string
 	if c.client.forwardAgent && agent.RequestAgentForwarding(sess) != nil {
 		warning = "\x1b[33mThe server refused agent forwarding (AllowAgentForwarding).\x1b[0m\r\n"
+	}
+	if x := c.client.x11; x != nil {
+		if err := x.request(sess); err != nil {
+			warning += "\x1b[33mX11 forwarding: " + err.Error() + ".\x1b[0m\r\n"
+		}
 	}
 	if err := sess.Shell(); err != nil {
 		sess.Close()

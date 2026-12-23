@@ -5,6 +5,7 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/base64"
+	"encoding/hex"
 	"errors"
 	"io"
 	"net"
@@ -49,6 +50,10 @@ type testServer struct {
 	// agentKeys, when set, makes the server accept agent forwarding and send
 	// the keys it then lists through the forwarded agent.
 	agentKeys chan []*agent.Key
+	// x11, when set, makes the server accept X11 forwarding: it opens an x11
+	// channel, sends an X connection setup with the cookie it was given, and
+	// reports the request and the first byte the client answers.
+	x11 chan x11Result
 }
 
 func startTestServer(t *testing.T, ignoreKeepalive bool) *testServer {
@@ -237,6 +242,13 @@ func (srv *testServer) handleSession(sc *ssh.ServerConn, ch ssh.Channel, reqs <-
 			req.Reply(srv.agentKeys != nil, nil)
 			if srv.agentKeys != nil {
 				go srv.listForwardedAgent(sc)
+			}
+		case "x11-req":
+			req.Reply(srv.x11 != nil, nil)
+			if srv.x11 != nil {
+				var r x11Request
+				ssh.Unmarshal(req.Payload, &r)
+				go srv.useX11(sc, r)
 			}
 		case "pty-req", "window-change", "env":
 			req.Reply(true, nil)
@@ -713,4 +725,31 @@ func TestForwardOutputFlood(t *testing.T) {
 	if maxAhead > outputWindow+outputChunk {
 		t.Errorf("up to %d bytes were unacknowledged, window is %d", maxAhead, outputWindow)
 	}
+}
+
+type x11Result struct {
+	request x11Request
+	reply   string // what came back through the channel
+}
+
+// useX11 does what an X program on the server does: it opens an x11 channel
+// and starts an X connection with the fake cookie from the request.
+func (srv *testServer) useX11(sc *ssh.ServerConn, r x11Request) {
+	res := x11Result{request: r}
+	defer func() { srv.x11 <- res }()
+	cookie, _ := hex.DecodeString(r.AuthCookie)
+	ch, reqs, err := sc.OpenChannel("x11", ssh.Marshal(struct {
+		Addr string
+		Port uint32
+	}{"127.0.0.1", 1234}))
+	if err != nil {
+		res.reply = "open: " + err.Error()
+		return
+	}
+	go ssh.DiscardRequests(reqs)
+	defer ch.Close()
+	ch.Write(x11SetupPacket(x11AuthProtocol, cookie))
+	buf := make([]byte, 2)
+	n, _ := io.ReadFull(ch, buf)
+	res.reply = string(buf[:n])
 }

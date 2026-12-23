@@ -46,7 +46,7 @@ function applySettings() {
 }
 
 const VALUE_FIELDS = ['theme', 'cursorStyle', 'renderer', 'fontFamily', 'fontSize', 'scrollback', 'minContrast', 'fileOpen', 'editorCommand', 'localEditor', 'logFolder'];
-const CHECK_FIELDS = ['cursorBlink', 'filesOnConnect', 'copyOnSelect', 'followTerminal', 'tabStats', 'ctrlVPaste', 'confirmMultilinePaste', 'checkUpdates', 'autoReconnect', 'logSessions', 'highlight', 'hardwareAcceleration'];
+const CHECK_FIELDS = ['cursorBlink', 'filesOnConnect', 'copyOnSelect', 'followTerminal', 'tabStats', 'ctrlVPaste', 'confirmMultilinePaste', 'checkUpdates', 'restoreTabs', 'autoReconnect', 'logSessions', 'highlight', 'hardwareAcceleration'];
 
 function fillSettingsForm(form, values) {
     for (const key of VALUE_FIELDS) form.elements[key].value = values[key];
@@ -517,6 +517,7 @@ function readSettingsForm() {
         ctrlVPaste: form.elements.ctrlVPaste.checked,
         confirmMultilinePaste: form.elements.confirmMultilinePaste.checked,
         checkUpdates: form.elements.checkUpdates.checked,
+        restoreTabs: form.elements.restoreTabs.checked,
         autoReconnect: form.elements.autoReconnect.checked,
         logSessions: form.elements.logSessions.checked,
         logFolder: form.elements.logFolder.value,

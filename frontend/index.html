@@ -24,6 +24,7 @@
         <div class="sidebar-footer">
             <button id="open-settings" class="icon" title="Settings">⚙ Settings</button>
             <button id="open-snippets" class="icon" title="Snippets (Ctrl+Shift+S)">⌘ Snippets</button>
+            <button id="open-tunnels" class="icon" title="Tunnels: port forwards of open connections">⇄ Tunnels</button>
         </div>
     </aside>
     <main>
@@ -84,7 +85,7 @@
             <span class="muted">Marks the tabs, for example red for production.</span>
         </div>
         <details id="session-advanced">
-            <summary>Jump host, proxy command, port forwards and agent</summary>
+            <summary>Jump host, proxy command, port forwards, agent and X11</summary>
             <label>Jump host <input name="jumpHost" list="jump-list" spellcheck="false" placeholder="user@bastion:22 — several separated by commas"></label>
             <datalist id="jump-list"></datalist>
             <p class="muted hint">A jump host that is also a saved session logs in like that session. Others use ssh-agent and default keys, then ask for a password.</p>
@@ -98,6 +99,10 @@
             <p class="muted hint">Local: a port on this computer reaches the target through the server (ssh -L). Remote: a port on the server reaches the target from this computer (ssh -R). SOCKS: a proxy for browsers and other apps that goes through the server (ssh -D). Ports open on localhost only.</p>
             <label class="check"><input name="forwardAgent" type="checkbox"> Forward ssh-agent (ssh -A)</label>
             <p class="muted hint">Your keys work on the server too, for git or to reach other servers, without copying them there. Only for servers you trust: anyone with root on the server can use your keys while you are connected.</p>
+            <div id="x11-option">
+                <label class="check"><input name="forwardX11" type="checkbox"> Forward X11 (ssh -X)</label>
+                <p class="muted hint">Programs with a window that you start on the server open on this computer's screen. Needs <code>X11Forwarding yes</code> and <code>xauth</code> on the server, and an X server here (XWayland on Wayland). Only for servers you trust: a program on the server can then watch your keyboard and screen. Linux only.</p>
+            </div>
         </details>
         <menu>
             <button type="button" data-cancel>Cancel</button>
@@ -223,6 +228,9 @@
                 </section>
 
                 <section data-section="connections" class="hidden">
+                    <h3>Start</h3>
+                    <label class="check"><input name="restoreTabs" type="checkbox"> Reopen the tabs from last time when Gophershell starts</label>
+                    <p class="hint">Reconnects saved sessions and reopens local shells, in the same order. Servers that need a password or a second factor ask for it. Tabs opened with quick connect are not reopened.</p>
                     <h3>Reconnect</h3>
                     <label class="check"><input name="autoReconnect" type="checkbox"> Reconnect automatically when a connection drops</label>
                     <p class="hint">Retries after 2, 5, 10, 20 and 30 seconds; Esc in the tab stops it. A shell you exit is not reconnected.</p>
@@ -369,6 +377,36 @@
         <p class="muted hint">Enter or click sends the snippet. ↑ ↓ choose.</p>
         <menu>
             <button type="button" id="snippet-new" class="left">New snippet</button>
+            <button type="button" data-cancel>Close</button>
+        </menu>
+    </form>
+</dialog>
+
+<dialog id="tunnels-dialog" class="tunnels">
+    <form method="dialog">
+        <h2>Tunnels</h2>
+        <p class="muted hint">Port forwards of your open connections, from the session or added here. A tunnel ends when its connection closes. Ports open on localhost only.</p>
+        <div id="tunnel-list"></div>
+        <p id="tunnel-empty" class="muted"></p>
+        <div class="forwards-head"><span>Add a tunnel to an open connection</span></div>
+        <div id="tunnel-add">
+            <select id="tunnel-conn" title="Connection"></select>
+            <div class="forward-row">
+                <select id="tunnel-type" title="Direction">
+                    <option value="local">Local</option>
+                    <option value="remote">Remote</option>
+                    <option value="dynamic">SOCKS</option>
+                </select>
+                <input id="tunnel-listen" class="fwd-port" type="number" min="1" max="65535" placeholder="port" title="Port to listen on">
+                <span>→</span>
+                <input id="tunnel-host" class="fwd-host fwd-target" placeholder="localhost" spellcheck="false" title="Target host">
+                <input id="tunnel-target" class="fwd-port fwd-target" type="number" min="1" max="65535" placeholder="port" title="Target port">
+                <button type="button" id="tunnel-add-btn">Add</button>
+            </div>
+        </div>
+        <p id="tunnel-error" class="tunnel-error hidden"></p>
+        <p class="muted hint">Local: a port on this computer reaches the target through the server (ssh -L). Remote: a port on the server reaches the target from this computer (ssh -R). SOCKS: a proxy for browsers and other apps that goes through the server (ssh -D).</p>
+        <menu>
             <button type="button" data-cancel>Close</button>
         </menu>
     </form>

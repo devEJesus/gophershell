@@ -299,3 +299,140 @@ func TestSOCKSForward(t *testing.T) {
 		t.Errorf("CONNECT to a closed port: reply = %d, want 5", code)
 	}
 }
+
+func TestTunnelsManage(t *testing.T) {
+	srv := startTestServer(t, false)
+	a, events := newTestApp(t)
+	trustHost(t, a, srv, srv.signer.PublicKey())
+	echo := startEchoServer(t)
+	first := freePort(t)
+
+	s := srv.session()
+	s.Name = "web"
+	s.Forwards = []Forward{{Type: "local", ListenPort: first, Host: "127.0.0.1", Port: echo}}
+	id, err := a.Connect(s, testPassword)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dup, err := a.Duplicate(id) // a second tab shares the connection and its tunnels
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if conns := a.ListConnections(); len(conns) != 1 || conns[0].Name != "web" {
+		t.Fatalf("connections = %+v", conns)
+	}
+	list := a.ListTunnels()
+	if len(list) != 1 || !list[0].Running || list[0].Connection != "web" || list[0].ListenPort != first {
+		t.Fatalf("tunnels = %+v", list)
+	}
+
+	// Add a forward to the live connection, through the other tab.
+	second := freePort(t)
+	added, err := a.AddTunnel(dup, Forward{Type: "local", ListenPort: second, Host: "127.0.0.1", Port: echo})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := roundTrip(t, second, "added"); got != "echo: added" {
+		t.Errorf("added tunnel: %q", got)
+	}
+	waitEvent(t, events, func(e event) bool { return e.name == "tunnels:changed" })
+	if n := len(a.ListTunnels()); n != 2 {
+		t.Fatalf("tunnels after add = %d", n)
+	}
+
+	// A port that is taken is reported and leaves no tunnel behind.
+	if _, err := a.AddTunnel(id, Forward{Type: "local", ListenPort: first, Host: "127.0.0.1", Port: echo}); err == nil {
+		t.Error("added a tunnel on a port in use")
+	}
+	if _, err := a.AddTunnel(id, Forward{Type: "local", ListenPort: 0, Host: "127.0.0.1", Port: echo}); err == nil {
+		t.Error("added a tunnel on port 0")
+	}
+	if n := len(a.ListTunnels()); n != 2 {
+		t.Errorf("tunnels after failed adds = %d", n)
+	}
+
+	// Stop closes the port and keeps the entry; start opens it again.
+	if err := a.StopTunnel(added.ID); err != nil {
+		t.Fatal(err)
+	}
+	if c, err := net.Dial("tcp", "127.0.0.1:"+strconv.Itoa(second)); err == nil {
+		c.Close()
+		t.Error("stopped tunnel still listening")
+	}
+	for _, ti := range a.ListTunnels() {
+		if ti.ID == added.ID && ti.Running {
+			t.Error("stopped tunnel listed as running")
+		}
+	}
+	if err := a.StartTunnel(added.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := roundTrip(t, second, "again"); got != "echo: again" {
+		t.Errorf("restarted tunnel: %q", got)
+	}
+
+	// A stopped tunnel whose port was taken meanwhile says why it cannot start.
+	if err := a.StopTunnel(added.ID); err != nil {
+		t.Fatal(err)
+	}
+	busy, err := net.Listen("tcp", "127.0.0.1:"+strconv.Itoa(second))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.StartTunnel(added.ID); err == nil {
+		t.Error("started a tunnel on a port in use")
+	}
+	for _, ti := range a.ListTunnels() {
+		if ti.ID == added.ID && (ti.Running || ti.Error == "") {
+			t.Errorf("tunnel after failed start = %+v", ti)
+		}
+	}
+	busy.Close()
+
+	if err := a.RemoveTunnel(added.ID); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(a.ListTunnels()); n != 1 {
+		t.Errorf("tunnels after remove = %d", n)
+	}
+	if err := a.StopTunnel("nope"); err == nil {
+		t.Error("stopped an unknown tunnel")
+	}
+
+	// Closing the connection takes its tunnels away.
+	a.Disconnect(id)
+	a.Disconnect(dup)
+	if n := len(a.ListTunnels()) + len(a.ListConnections()); n != 0 {
+		t.Errorf("tunnels or connections left after disconnect: %d", n)
+	}
+}
+
+func TestTunnelFromFailedSessionForward(t *testing.T) {
+	srv := startTestServer(t, false)
+	a, _ := newTestApp(t)
+	trustHost(t, a, srv, srv.signer.PublicKey())
+	echo := startEchoServer(t)
+	busy, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := busy.Addr().(*net.TCPAddr).Port
+
+	s := srv.session()
+	s.Forwards = []Forward{{Type: "local", ListenPort: port, Host: "127.0.0.1", Port: echo}}
+	if _, err := a.Connect(s, testPassword); err != nil {
+		t.Fatal(err)
+	}
+	list := a.ListTunnels()
+	if len(list) != 1 || list[0].Running || list[0].Error == "" {
+		t.Fatalf("tunnels = %+v", list)
+	}
+	busy.Close()
+	if err := a.StartTunnel(list[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := roundTrip(t, port, "late"); got != "echo: late" {
+		t.Errorf("late start: %q", got)
+	}
+}

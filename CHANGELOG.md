@@ -5,6 +5,17 @@ downloads are on the [Releases page](https://github.com/devEJesus/gophershell/re
 
 ## Unreleased
 
+### Added
+- Tunnels window (sidebar, or *Tunnels…* in the command palette): the port forwards of every open
+  connection with start, stop and remove, a message when a port could not open, and a form to add
+  a local, remote or SOCKS forward to a connection that is already open. A forward that failed
+  at connect time can be started later.
+- X11 forwarding (`ssh -X`) per session, Linux only. The server gets a fake access cookie and
+  Gophershell swaps in the real one from `~/.Xauthority` (or `$XAUTHORITY`) on this side. `ForwardX11`
+  and `ForwardX11Trusted` are imported from `~/.ssh/config`.
+- Settings, Connections: *Reopen the tabs from last time when Gophershell starts* (off by default).
+  The open saved sessions and local shells are kept in `tabs.json`, with tab names and the front tab.
+
 ## 0.12.0 — 2026-12-21
 
 ### Added

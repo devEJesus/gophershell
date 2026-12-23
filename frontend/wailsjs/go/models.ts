@@ -37,6 +37,7 @@ export namespace main {
 	    ctrlVPaste: boolean;
 	    confirmMultilinePaste: boolean;
 	    checkUpdates: boolean;
+	    restoreTabs: boolean;
 	    autoReconnect: boolean;
 	    logSessions: boolean;
 	    logFolder: string;
@@ -69,6 +70,7 @@ export namespace main {
 	        this.ctrlVPaste = source["ctrlVPaste"];
 	        this.confirmMultilinePaste = source["confirmMultilinePaste"];
 	        this.checkUpdates = source["checkUpdates"];
+	        this.restoreTabs = source["restoreTabs"];
 	        this.autoReconnect = source["autoReconnect"];
 	        this.logSessions = source["logSessions"];
 	        this.logFolder = source["logFolder"];
@@ -170,6 +172,7 @@ export namespace main {
 	        this.proxyCommand = source["proxyCommand"];
 	        this.forwards = this.convertValues(source["forwards"], Forward);
 	        this.forwardAgent = source["forwardAgent"];
+	        this.forwardX11 = source["forwardX11"];
 	        this.color = source["color"];
 	        this.favorite = source["favorite"];
 	        this.tags = source["tags"];
@@ -193,6 +196,64 @@ export namespace main {
 		    }
 		    return a;
 		}
+	}
+	export class ConnInfo {
+	    id: string;
+	    name: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new ConnInfo(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.name = source["name"];
+	    }
+	}
+	export class OpenTab {
+	    sessionId: string;
+	    local: boolean;
+	    label: string;
+	    active: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new OpenTab(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.sessionId = source["sessionId"];
+	        this.local = source["local"];
+	        this.label = source["label"];
+	        this.active = source["active"];
+	    }
+	}
+	export class TunnelInfo {
+	    id: string;
+	    connection: string;
+	    type: string;
+	    listenPort: number;
+	    host: string;
+	    port: number;
+	    running: boolean;
+	    error: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new TunnelInfo(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.connection = source["connection"];
+	        this.type = source["type"];
+	        this.listenPort = source["listenPort"];
+	        this.host = source["host"];
+	        this.port = source["port"];
+	        this.running = source["running"];
+	        this.error = source["error"];
+	    }
 	}
 	export class Backup {
 	    format: string;

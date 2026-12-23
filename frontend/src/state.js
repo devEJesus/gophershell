@@ -20,6 +20,7 @@ export const settings = {
     ctrlVPaste: false,
     confirmMultilinePaste: true,
     checkUpdates: true,
+    restoreTabs: false,
     autoReconnect: true,
     logSessions: false,
     logFolder: '',

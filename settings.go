@@ -46,6 +46,8 @@ type Settings struct {
 	ConfirmMultilinePaste bool `json:"confirmMultilinePaste"`
 	// CheckUpdates looks for a newer GitHub release at startup.
 	CheckUpdates bool `json:"checkUpdates"`
+	// RestoreTabs reopens the tabs that were open when the app last closed.
+	RestoreTabs bool `json:"restoreTabs"`
 	// AutoReconnect reconnects a tab whose connection broke (not one whose shell exited).
 	AutoReconnect bool `json:"autoReconnect"`
 	// LogSessions writes each tab's output, without terminal escape codes, to a

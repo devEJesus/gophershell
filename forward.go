@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -55,59 +56,274 @@ func cleanForwards(list []Forward) ([]Forward, error) {
 	return out, nil
 }
 
+// tunnel is one port forward on a live connection. It outlives its listener:
+// a stopped tunnel stays in the list so it can be started again.
+type tunnel struct {
+	id string
+	f  Forward
+	// ln and err are protected by the sharedClient's mutex. ln is nil while
+	// the tunnel is stopped; err is the reason the last start failed.
+	ln  net.Listener
+	err string
+}
+
+// text describes the forward for notices.
+func (f Forward) text() string {
+	switch f.Type {
+	case "dynamic":
+		return fmt.Sprintf("SOCKS proxy on localhost:%d through the server", f.ListenPort)
+	case "remote":
+		return fmt.Sprintf("port %d on the server to %s on this computer", f.ListenPort, f.target())
+	}
+	return fmt.Sprintf("localhost:%d to %s through the server", f.ListenPort, f.target())
+}
+
 // startForwards opens the session's forwards on a new connection and returns a
 // line per forward for the terminal. A forward that fails (port in use, server
-// refuses) is reported but does not fail the connection.
+// refuses) is reported but does not fail the connection; it stays in the
+// tunnel list, stopped, so it can be started again.
 func (sc *sharedClient) startForwards(list []Forward) []string {
 	var notices []string
 	for _, f := range list {
-		var (
-			ln   net.Listener
-			err  error
-			dial func() (net.Conn, error)
-			text string
-		)
-		local := net.JoinHostPort("127.0.0.1", strconv.Itoa(f.ListenPort))
-		if f.Type == "dynamic" {
-			ln, err = net.Listen("tcp", local)
-			text = fmt.Sprintf("SOCKS proxy on localhost:%d through the server", f.ListenPort)
-			if err != nil {
+		t := sc.addTunnel(f)
+		text := f.text()
+		if err := sc.startTunnel(t); err != nil {
+			if f.Type == "dynamic" {
 				notices = append(notices, fmt.Sprintf("! Could not start the %s: %v", text, err))
-				continue
+			} else {
+				notices = append(notices, fmt.Sprintf("! Could not forward %s: %v", text, err))
 			}
-			sc.addListener(ln)
-			go serveSOCKS(ln, sc.Dial)
+			continue
+		}
+		if f.Type == "dynamic" {
 			notices = append(notices, "Started a "+text)
-			continue
-		}
-		if f.Type == "remote" {
-			ln, err = sc.Listen("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(f.ListenPort)))
-			dial = func() (net.Conn, error) { return net.Dial("tcp", f.target()) }
-			text = fmt.Sprintf("port %d on the server to %s on this computer", f.ListenPort, f.target())
 		} else {
-			ln, err = net.Listen("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(f.ListenPort)))
-			dial = func() (net.Conn, error) { return sc.Dial("tcp", f.target()) }
-			text = fmt.Sprintf("localhost:%d to %s through the server", f.ListenPort, f.target())
+			notices = append(notices, "Forwarding "+text)
 		}
-		if err != nil {
-			notices = append(notices, fmt.Sprintf("! Could not forward %s: %v", text, err))
-			continue
-		}
-		sc.addListener(ln)
-		go serveForward(ln, dial)
-		notices = append(notices, "Forwarding "+text)
 	}
 	return notices
 }
 
-func (sc *sharedClient) addListener(ln net.Listener) {
+// addTunnel records a forward, stopped.
+func (sc *sharedClient) addTunnel(f Forward) *tunnel {
+	t := &tunnel{id: newID(), f: f}
+	sc.mu.Lock()
+	sc.tunnels = append(sc.tunnels, t)
+	sc.mu.Unlock()
+	return t
+}
+
+// listen opens the listener of a forward and returns it with the function that
+// serves it.
+func (sc *sharedClient) listen(f Forward) (net.Listener, func(net.Listener), error) {
+	local := net.JoinHostPort("127.0.0.1", strconv.Itoa(f.ListenPort))
+	switch f.Type {
+	case "dynamic":
+		ln, err := net.Listen("tcp", local)
+		return ln, func(ln net.Listener) { serveSOCKS(ln, sc.Dial) }, err
+	case "remote":
+		ln, err := sc.Listen("tcp", local)
+		return ln, func(ln net.Listener) {
+			serveForward(ln, func() (net.Conn, error) { return net.Dial("tcp", f.target()) })
+		}, err
+	}
+	ln, err := net.Listen("tcp", local)
+	return ln, func(ln net.Listener) {
+		serveForward(ln, func() (net.Conn, error) { return sc.Dial("tcp", f.target()) })
+	}, err
+}
+
+// startTunnel opens a stopped tunnel's listener. Starting a running tunnel does nothing.
+func (sc *sharedClient) startTunnel(t *tunnel) error {
+	sc.mu.Lock()
+	running := t.ln != nil
+	sc.mu.Unlock()
+	if running {
+		return nil
+	}
+	ln, serve, err := sc.listen(t.f)
 	sc.mu.Lock()
 	defer sc.mu.Unlock()
-	if sc.refs == 0 {
+	if err == nil && (sc.refs == 0 || t.ln != nil) {
 		ln.Close()
-		return
+		if t.ln != nil {
+			return nil
+		}
+		err = errors.New("the connection is closed")
 	}
-	sc.listeners = append(sc.listeners, ln)
+	if err != nil {
+		t.err = err.Error()
+		return err
+	}
+	t.ln, t.err = ln, ""
+	go serve(ln)
+	return nil
+}
+
+// stopTunnel closes a tunnel's listener. Connections already through it carry on.
+func (sc *sharedClient) stopTunnel(t *tunnel) {
+	sc.mu.Lock()
+	defer sc.mu.Unlock()
+	if t.ln != nil {
+		t.ln.Close()
+		t.ln = nil
+	}
+	t.err = ""
+}
+
+// removeTunnel stops a tunnel and drops it from the list.
+func (sc *sharedClient) removeTunnel(t *tunnel) {
+	sc.stopTunnel(t)
+	sc.mu.Lock()
+	defer sc.mu.Unlock()
+	for i, o := range sc.tunnels {
+		if o == t {
+			sc.tunnels = append(sc.tunnels[:i], sc.tunnels[i+1:]...)
+			return
+		}
+	}
+}
+
+// TunnelInfo is a tunnel as the tunnels window shows it.
+type TunnelInfo struct {
+	ID         string `json:"id"`
+	Connection string `json:"connection"` // name of the connection it belongs to
+	Type       string `json:"type"`
+	ListenPort int    `json:"listenPort"`
+	Host       string `json:"host"`
+	Port       int    `json:"port"`
+	Running    bool   `json:"running"`
+	Error      string `json:"error"`
+}
+
+// ConnInfo is a live SSH connection a tunnel can be added to.
+type ConnInfo struct {
+	ID   string `json:"id"` // any tab on the connection
+	Name string `json:"name"`
+}
+
+// liveClients returns each SSH connection once (tabs from "Duplicate tab" share
+// one), with the ID of a tab on it, sorted by name.
+func (a *App) liveClients() []liveClient {
+	a.mu.Lock()
+	seen := map[*sharedClient]bool{}
+	var out []liveClient
+	for id, c := range a.conns {
+		if seen[c.client] {
+			continue
+		}
+		seen[c.client] = true
+		out = append(out, liveClient{id, c.client})
+	}
+	a.mu.Unlock()
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].client.name != out[j].client.name {
+			return out[i].client.name < out[j].client.name
+		}
+		return out[i].id < out[j].id
+	})
+	return out
+}
+
+type liveClient struct {
+	id     string
+	client *sharedClient
+}
+
+// ListConnections lists the open SSH connections, one per login.
+func (a *App) ListConnections() []ConnInfo {
+	out := []ConnInfo{}
+	for _, lc := range a.liveClients() {
+		out = append(out, ConnInfo{ID: lc.id, Name: lc.client.name})
+	}
+	return out
+}
+
+// ListTunnels lists the port forwards of every open connection: those from the
+// session and those added later.
+func (a *App) ListTunnels() []TunnelInfo {
+	out := []TunnelInfo{}
+	for _, lc := range a.liveClients() {
+		sc := lc.client
+		sc.mu.Lock()
+		for _, t := range sc.tunnels {
+			out = append(out, TunnelInfo{
+				ID: t.id, Connection: sc.name, Type: t.f.Type, ListenPort: t.f.ListenPort,
+				Host: t.f.Host, Port: t.f.Port, Running: t.ln != nil, Error: t.err,
+			})
+		}
+		sc.mu.Unlock()
+	}
+	return out
+}
+
+func (a *App) findTunnel(id string) (*sharedClient, *tunnel, error) {
+	for _, lc := range a.liveClients() {
+		lc.client.mu.Lock()
+		for _, t := range lc.client.tunnels {
+			if t.id == id {
+				lc.client.mu.Unlock()
+				return lc.client, t, nil
+			}
+		}
+		lc.client.mu.Unlock()
+	}
+	return nil, nil, errors.New("tunnel not found")
+}
+
+// AddTunnel opens a new port forward on a live connection, without changing
+// the saved session. It fails when the port cannot be opened.
+func (a *App) AddTunnel(connID string, f Forward) (TunnelInfo, error) {
+	c, err := a.getConn(connID)
+	if err != nil {
+		return TunnelInfo{}, err
+	}
+	list, err := cleanForwards([]Forward{f})
+	if err != nil {
+		return TunnelInfo{}, err
+	}
+	f = list[0]
+	t := c.client.addTunnel(f)
+	if err := c.client.startTunnel(t); err != nil {
+		c.client.removeTunnel(t)
+		return TunnelInfo{}, fmt.Errorf("could not forward %s: %w", f.text(), err)
+	}
+	a.emit("tunnels:changed")
+	return TunnelInfo{ID: t.id, Connection: c.client.name, Type: f.Type, ListenPort: f.ListenPort, Host: f.Host, Port: f.Port, Running: true}, nil
+}
+
+// StartTunnel opens a stopped tunnel again.
+func (a *App) StartTunnel(id string) error {
+	sc, t, err := a.findTunnel(id)
+	if err != nil {
+		return err
+	}
+	err = sc.startTunnel(t)
+	a.emit("tunnels:changed")
+	return err
+}
+
+// StopTunnel closes a tunnel's port. It stays in the list.
+func (a *App) StopTunnel(id string) error {
+	sc, t, err := a.findTunnel(id)
+	if err != nil {
+		return err
+	}
+	sc.stopTunnel(t)
+	a.emit("tunnels:changed")
+	return nil
+}
+
+// RemoveTunnel stops a tunnel and removes it from the list. The saved session
+// keeps its forwards.
+func (a *App) RemoveTunnel(id string) error {
+	sc, t, err := a.findTunnel(id)
+	if err != nil {
+		return err
+	}
+	sc.removeTunnel(t)
+	a.emit("tunnels:changed")
+	return nil
 }
 
 // serveForward accepts until the listener closes and joins each connection to

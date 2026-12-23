@@ -23,6 +23,9 @@ Website: <https://gophershell.edgardev.pt>
 - Quick connect: type `user@host`, `host:port` or an `~/.ssh/config` alias and press Enter
 - Jump hosts (ProxyJump), also chained, and proxy commands (ProxyCommand: AWS SSM, Cloudflare Access, HTTP proxies), and local, remote or SOCKS port forwards per session
 - Agent forwarding (`ssh -A`) per session, through ssh-agent or the Windows OpenSSH agent
+- X11 forwarding (`ssh -X`) per session, on Linux: windows of programs on the server open on your screen
+- Tunnels window: every port forward of your open connections in one list, with start, stop and a form to add one without editing the session
+- Optional: reopen the tabs from last time when Gophershell starts
 - A colour per session that marks its tabs, for example red for production
 - Command palette (Ctrl+Shift+P): connect, switch tabs, run actions and open settings by typing
 - Import from OpenSSH config (including ProxyJump, port forwards and ForwardAgent), MobaXterm (`MobaXterm.ini`) and PuTTY (Windows registry)
@@ -140,7 +143,7 @@ read. The command palette can turn highlighting off and on.
 terminal a line along its top, and the session a mark in the sidebar, so a production server
 stands out from a test one.
 
-**Jump hosts and port forwards.** Open *Jump host, proxy command, port forwards and agent* in the session dialog.
+**Jump hosts and port forwards.** Open *Jump host, proxy command, port forwards, agent and X11* in the session dialog.
 Enter a jump host as `user@host:port`; separate several with commas to hop through them in
 order. A jump host that is also a saved session logs in like that session (its key, agent or
 saved password); any other uses automatic login (ssh-agent, then default keys). When a jump host
@@ -149,6 +152,14 @@ needs a password or key passphrase, Gophershell asks for it and remembers it unt
 makes a port on the server reach a host from this computer (`ssh -R`), and *SOCKS* starts a
 SOCKS5 proxy that sends a browser's or any app's connections through the server (`ssh -D`).
 They listen on localhost only. The terminal shows each forward, or why one could not open.
+
+**Tunnels.** Click **⇄ Tunnels** in the sidebar (or *Tunnels…* in the command palette) to see the
+port forwards of every open connection in one list. *Stop* closes a port and keeps the entry,
+*Start* opens it again (also for a forward that could not open at connect time, once the port is
+free), and ✕ drops it from the list. The form at the bottom adds a forward to a connection that is
+already open, for example a database port you now need, without editing the session. A forward
+added there lasts until the connection closes; the saved session is not changed. Stopping a
+tunnel does not cut connections that already go through it.
 
 **Proxy command.** Some servers are only reachable through a helper program, such as AWS Systems
 Manager, Cloudflare Access, Google IAP or an HTTP proxy. Enter its command line in *Proxy command*
@@ -165,6 +176,20 @@ server, for example for `git pull` or to hop on to another server, without copyi
 It needs a running ssh-agent (on Windows, the OpenSSH Authentication Agent service). Turn it on
 only for servers you trust: while you are connected, anyone with root on the server can use
 your keys. The terminal says so when the server does not allow it (`AllowAgentForwarding no`).
+
+**X11 forwarding.** Tick *Forward X11* in the same section (Linux only) to start a program on the
+server that has a window, such as `xeyes` or `gitk`, and see it on your screen. It needs an X
+server on your computer (on Wayland, XWayland, which most desktops start for you; `DISPLAY` must
+be set), and `X11Forwarding yes` and `xauth` on the server. Gophershell gives the server a made-up
+access cookie and swaps in your real one only on your side, so the server never sees it. The
+terminal says what is missing when forwarding cannot start. Turn it on only for servers you
+trust: a program there can watch your keyboard and screen while you are connected.
+
+**Reopen tabs.** Settings, Connections, *Reopen the tabs from last time when Gophershell starts*
+reconnects the saved sessions that were open when you quit, and starts the local shells, in the
+same order and with your tab names. Servers that need a password or second factor ask for it
+one after another. Tabs opened with quick connect have no saved session and are not reopened.
+It is off by default, because it connects to servers when you start the app.
 
 **Reconnect.** When a connection breaks (network down, server rebooting), the tab tries again
 after 2, 5, 10, 20 and 30 seconds, without asking for the password again. Press Esc to stop, or
@@ -327,7 +352,7 @@ moves saved passwords to the new keyring name the first time each session connec
 
 - Drag and drop works through Wails on Windows. On Linux (WebKitGTK, Wayland) it does not
   work yet; use the upload buttons.
-- No X11, RDP or VNC yet.
+- X11 forwarding is for Linux only; there is no X server to forward to on Windows. No RDP or VNC yet.
 - Gophershell runs inside a system webview, so it uses more memory than a native terminal
   (roughly 150–300 MB; not measured since the memory work in the changelog). Settings, Terminal
   has *Use the graphics card*: turn it off to save memory on Windows.

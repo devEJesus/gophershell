@@ -6,6 +6,10 @@ export function AckOutput(arg1, arg2) {
   return window['go']['main']['App']['AckOutput'](arg1, arg2);
 }
 
+export function AddTunnel(arg1, arg2) {
+  return window['go']['main']['App']['AddTunnel'](arg1, arg2);
+}
+
 export function AnswerAuthPrompt(arg1, arg2, arg3) {
   return window['go']['main']['App']['AnswerAuthPrompt'](arg1, arg2, arg3);
 }
@@ -94,6 +98,10 @@ export function InstallUpdate() {
   return window['go']['main']['App']['InstallUpdate']();
 }
 
+export function ListConnections() {
+  return window['go']['main']['App']['ListConnections']();
+}
+
 export function ListFolders() {
   return window['go']['main']['App']['ListFolders']();
 }
@@ -112,6 +120,14 @@ export function ListSessions() {
 
 export function ListSnippets() {
   return window['go']['main']['App']['ListSnippets']();
+}
+
+export function ListTunnels() {
+  return window['go']['main']['App']['ListTunnels']();
+}
+
+export function LoadOpenTabs() {
+  return window['go']['main']['App']['LoadOpenTabs']();
 }
 
 export function LocalHome() {
@@ -146,12 +162,20 @@ export function ParseQuickConnect(arg1) {
   return window['go']['main']['App']['ParseQuickConnect'](arg1);
 }
 
+export function Platform() {
+  return window['go']['main']['App']['Platform']();
+}
+
 export function RememberSecret(arg1, arg2) {
   return window['go']['main']['App']['RememberSecret'](arg1, arg2);
 }
 
 export function RemoveKnownHost(arg1, arg2) {
   return window['go']['main']['App']['RemoveKnownHost'](arg1, arg2);
+}
+
+export function RemoveTunnel(arg1) {
+  return window['go']['main']['App']['RemoveTunnel'](arg1);
 }
 
 export function RenameFolder(arg1, arg2) {
@@ -178,8 +202,8 @@ export function RunCommand(arg1, arg2) {
   return window['go']['main']['App']['RunCommand'](arg1, arg2);
 }
 
-export function ServerStats(arg1) {
-  return window['go']['main']['App']['ServerStats'](arg1);
+export function SaveOpenTabs(arg1) {
+  return window['go']['main']['App']['SaveOpenTabs'](arg1);
 }
 
 export function SaveSession(arg1) {
@@ -196,6 +220,10 @@ export function SaveSnippet(arg1) {
 
 export function ScanImports() {
   return window['go']['main']['App']['ScanImports']();
+}
+
+export function ServerStats(arg1) {
+  return window['go']['main']['App']['ServerStats'](arg1);
 }
 
 export function SetJumpSecret(arg1, arg2) {
@@ -242,12 +270,20 @@ export function StartShell(arg1, arg2, arg3) {
   return window['go']['main']['App']['StartShell'](arg1, arg2, arg3);
 }
 
+export function StartTunnel(arg1) {
+  return window['go']['main']['App']['StartTunnel'](arg1);
+}
+
 export function StartUpload(arg1, arg2, arg3) {
   return window['go']['main']['App']['StartUpload'](arg1, arg2, arg3);
 }
 
 export function StopEdit(arg1) {
   return window['go']['main']['App']['StopEdit'](arg1);
+}
+
+export function StopTunnel(arg1) {
+  return window['go']['main']['App']['StopTunnel'](arg1);
 }
 
 export function TakeNotices(arg1) {

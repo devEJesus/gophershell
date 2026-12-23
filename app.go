@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	goruntime "runtime"
 	"strings"
 	"sync"
 
@@ -101,6 +102,11 @@ func (a *App) shutdown(ctx context.Context) {
 	for _, l := range locals {
 		l.close()
 	}
+}
+
+// Platform is the operating system the app runs on: "linux" or "windows".
+func (a *App) Platform() string {
+	return goruntime.GOOS
 }
 
 // ConfigFolder returns the folder holding sessions.json, settings.json and known_hosts.

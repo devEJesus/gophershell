@@ -7,6 +7,7 @@
 //   logSessions: turn session logs on
 //   tabStats: show server load in tabs
 //   wiggle: make the ServerStats numbers move, for screenshots
+//   restoreTabs, openTabs: turn "reopen tabs" on, and what LoadOpenTabs returns
 // window.__drop(id) ends a connection as if the network broke.
 // window.__calls records backend calls that tests check.
 (() => {
@@ -53,7 +54,7 @@
     fontFamily: '"JetBrains Mono", "DejaVu Sans Mono", monospace', fontSize: 14, scrollback: 3000,
     filesOnConnect: !opts.noFiles, copyOnSelect: false, followTerminal: false, tabStats: Boolean(opts.tabStats), fileOpen: 'download', editorCommand: 'vim',
     ctrlVPaste: false, confirmMultilinePaste: true, checkUpdates: true,
-    autoReconnect: true, logSessions: Boolean(opts.logSessions), logFolder: '',
+    restoreTabs: Boolean(opts.restoreTabs), autoReconnect: true, logSessions: Boolean(opts.logSessions), logFolder: '',
     highlight: true, highlightPresets: ['errors', 'warnings', 'success', 'levels', 'timestamps'], highlightRules: [], minContrast: 1,
   };
   const knownHosts = [
@@ -63,6 +64,14 @@
   ];
 
   const conns = new Map();
+  // Port forwards of open connections; port 22 is "in use".
+  const tunnels = [];
+  let nextTunnel = 1;
+  const addTunnel = (connName, f, running = true) => {
+    const t = { id: `t${nextTunnel++}`, connection: connName, type: f.type, listenPort: f.listenPort, host: f.host, port: f.port, running, error: '' };
+    tunnels.push(t);
+    return t;
+  };
   const jumpSecrets = new Map();
   let trustedRebuilt = false;
   let next = 1;
@@ -103,6 +112,7 @@
     SaveSession: async (s) => { calls.push(['SaveSession', s]); return s; },
     ScanImports: async () => opts.importScan ?? { candidates: [], sources: [] },
     Version: async () => 'v0.8.0',
+    Platform: async () => 'linux',
     ConfigFolder: async () => '/home/me/.config/gophershell',
     CheckUpdate: async () => opts.update ?? { available: false },
     ListSnippets: async () => snippets.map((s) => ({ ...s })),
@@ -163,8 +173,24 @@
           ? `Forwarding port ${f.listenPort} on the server to ${f.host}:${f.port} on this computer`
           : `Started a SOCKS proxy on localhost:${f.listenPort} through the server`));
       conns.set(id, { s, line: '', notices });
+      for (const f of s.forwards ?? []) addTunnel(s.name, f);
       return id;
     },
+    LoadOpenTabs: async () => opts.openTabs ?? [],
+    SaveOpenTabs: async (list) => { calls.push(['SaveOpenTabs', list]); },
+    ListConnections: async () => {
+      const seen = new Set();
+      return [...conns].filter(([, c]) => c.s.host && !seen.has(c.s.name) && seen.add(c.s.name)).map(([id, c]) => ({ id, name: c.s.name }));
+    },
+    ListTunnels: async () => tunnels.map((t) => ({ ...t })),
+    AddTunnel: async (connId, f) => {
+      calls.push(['AddTunnel', connId, f]);
+      if (f.listenPort === 22) throw `could not forward localhost:22 to ${f.host}:${f.port} through the server: listen tcp 127.0.0.1:22: bind: address already in use`;
+      return addTunnel(conns.get(connId).s.name, f);
+    },
+    StopTunnel: async (id) => { calls.push(['StopTunnel', id]); tunnels.find((t) => t.id === id).running = false; },
+    StartTunnel: async (id) => { calls.push(['StartTunnel', id]); tunnels.find((t) => t.id === id).running = true; },
+    RemoveTunnel: async (id) => { calls.push(['RemoveTunnel', id]); tunnels.splice(tunnels.findIndex((t) => t.id === id), 1); },
     Duplicate: async (id) => { const nid = `c${next++}`; conns.set(nid, { s: conns.get(id).s, line: '', dup: true }); return nid; },
     StartShell: async (id) => { const c = conns.get(id); setTimeout(() => out(id, (c.dup ? '' : banner()) + prompt(c)), 60); },
     StartLocalShell: async (id) => { conns.set(id, { s: { user: 'me', name: 'laptop' }, line: '' }); setTimeout(() => out(id, prompt(conns.get(id))), 60); },

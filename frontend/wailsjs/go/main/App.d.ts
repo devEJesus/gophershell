@@ -4,6 +4,8 @@ import {main} from '../models';
 
 export function AckOutput(arg1:string,arg2:number):Promise<void>;
 
+export function AddTunnel(arg1:string,arg2:main.Forward):Promise<main.TunnelInfo>;
+
 export function AnswerAuthPrompt(arg1:string,arg2:Array<string>,arg3:boolean):Promise<void>;
 
 export function CancelTransfer(arg1:string):Promise<void>;
@@ -48,6 +50,8 @@ export function ImportSessions(arg1:Array<main.Session>):Promise<number>;
 
 export function InstallUpdate():Promise<string>;
 
+export function ListConnections():Promise<Array<main.ConnInfo>>;
+
 export function ListFolders():Promise<Array<string>>;
 
 export function ListFonts():Promise<Array<string>>;
@@ -57,6 +61,10 @@ export function ListKnownHosts():Promise<Array<main.KnownHost>>;
 export function ListSessions():Promise<Array<main.Session>>;
 
 export function ListSnippets():Promise<Array<main.Snippet>>;
+
+export function ListTunnels():Promise<Array<main.TunnelInfo>>;
+
+export function LoadOpenTabs():Promise<Array<main.OpenTab>>;
 
 export function LocalHome():Promise<string>;
 
@@ -74,9 +82,13 @@ export function OpenURL(arg1:string):Promise<void>;
 
 export function ParseQuickConnect(arg1:string):Promise<main.Session>;
 
+export function Platform():Promise<string>;
+
 export function RememberSecret(arg1:string,arg2:string):Promise<void>;
 
 export function RemoveKnownHost(arg1:number,arg2:string):Promise<void>;
+
+export function RemoveTunnel(arg1:string):Promise<void>;
 
 export function RenameFolder(arg1:string,arg2:string):Promise<string>;
 
@@ -90,7 +102,7 @@ export function RestoreBackup(arg1:main.Backup,arg2:boolean):Promise<main.Restor
 
 export function RunCommand(arg1:string,arg2:string):Promise<main.ExecResult>;
 
-export function ServerStats(arg1:string):Promise<main.ServerStats>;
+export function SaveOpenTabs(arg1:Array<main.OpenTab>):Promise<void>;
 
 export function SaveSession(arg1:main.Session):Promise<main.Session>;
 
@@ -99,6 +111,8 @@ export function SaveSettings(arg1:main.Settings):Promise<main.Settings>;
 export function SaveSnippet(arg1:main.Snippet):Promise<main.Snippet>;
 
 export function ScanImports():Promise<main.ImportScan>;
+
+export function ServerStats(arg1:string):Promise<main.ServerStats>;
 
 export function SetJumpSecret(arg1:string,arg2:string):Promise<void>;
 
@@ -122,9 +136,13 @@ export function StartLog(arg1:string,arg2:string):Promise<string>;
 
 export function StartShell(arg1:string,arg2:number,arg3:number):Promise<void>;
 
+export function StartTunnel(arg1:string):Promise<void>;
+
 export function StartUpload(arg1:string,arg2:string,arg3:boolean):Promise<string>;
 
 export function StopEdit(arg1:string):Promise<void>;
+
+export function StopTunnel(arg1:string):Promise<void>;
 
 export function TakeNotices(arg1:string):Promise<Array<string>>;
 

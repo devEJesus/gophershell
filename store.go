@@ -34,6 +34,9 @@ type Session struct {
 	Forwards []Forward `json:"forwards"`
 	// ForwardAgent lets the server use the local ssh-agent (ssh -A).
 	ForwardAgent bool `json:"forwardAgent"`
+	// ForwardX11 lets programs on the server open windows on this computer's
+	// X server (ssh -X). Linux only.
+	ForwardX11 bool `json:"forwardX11"`
 	// Color marks the session's tabs and sidebar entry: one of sessionColors, or "".
 	Color string `json:"color"`
 	// Favorite pins the session to the top of the sidebar.

@@ -6,7 +6,7 @@ import { FitAddon } from '@xterm/addon-fit';
 import { Unicode11Addon } from '@xterm/addon-unicode11';
 import { SearchAddon } from '@xterm/addon-search';
 import { WebLinksAddon } from '@xterm/addon-web-links';
-import { DefaultSettings, Write, Resize, Disconnect } from '../wailsjs/go/main/App';
+import { DefaultSettings, Write, Resize, Disconnect, SaveOpenTabs } from '../wailsjs/go/main/App';
 import { EventsOff, ClipboardGetText, ClipboardSetText, BrowserOpenURL } from '../wailsjs/runtime/runtime';
 import { $, el } from './util.js';
 import { settings, tabs } from './state.js';
@@ -23,6 +23,38 @@ import { buildPerfPanel, togglePerf } from './perf.js';
 import { openSnippets } from './snippets.js';
 
 export let activeTab = null;
+
+// ---------- Open tabs, kept for the next start ----------
+
+// Saving waits until the tabs of the last run have been reopened (or skipped);
+// before that the list would be overwritten with an empty one.
+let savingTabs = false;
+let saveTimer = null;
+
+export function startSavingTabs() {
+    savingTabs = true;
+    noteTabsChanged();
+}
+
+// Saves the saved-session and local tabs, in order, soon after the last change.
+function noteTabsChanged() {
+    if (!savingTabs) return;
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => {
+        const list = [];
+        for (const t of tabs) {
+            if (t.state === 'disposed' || (!t.session.local && !t.session.id)) continue;
+            const label = t.label.textContent;
+            list.push({
+                sessionId: t.session.local ? '' : t.session.id,
+                local: Boolean(t.session.local),
+                label: label !== t.session.name ? label : '',
+                active: t === activeTab,
+            });
+        }
+        SaveOpenTabs(list).catch(() => {});
+    }, 500);
+}
 
 // Pastes into a tab's terminal. Several lines pasted into a shell without bracketed
 // paste mode run as commands straight away, so that case asks first.
@@ -348,7 +380,10 @@ function buildSearchBar(tab) {
 function renameTab(tab) {
     const input = el('input', { class: 'tab-rename', value: tab.label.textContent, spellcheck: 'false' });
     const finish = (save) => {
-        if (save && input.value.trim()) tab.label.textContent = input.value.trim();
+        if (save && input.value.trim()) {
+            tab.label.textContent = input.value.trim();
+            noteTabsChanged();
+        }
         input.replaceWith(tab.label);
         tab.term.focus();
     };
@@ -377,6 +412,7 @@ async function saveTabSession(tab) {
 // keeps keyboard focus where it is (used when a click already moved it).
 export function activate(tab, { focus = true } = {}) {
     activeTab = tab;
+    noteTabsChanged();
     const pair = tab?.split ?? null;
     for (const t of tabs) {
         const shown = t === tab || (pair !== null && t.split === pair);
@@ -491,6 +527,7 @@ export function closeTab(tab) {
     tab.header.remove();
     tab.pane.remove();
     tabs.delete(tab);
+    noteTabsChanged();
     if (activeTab === tab) activate(partner || ([...tabs].at(-1) ?? null));
     else if (partner) activate(activeTab);
 }

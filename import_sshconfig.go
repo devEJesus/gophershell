@@ -90,6 +90,7 @@ func candidateFor(cfg *ssh_config.Config, alias, defaultUser string, hasAgent bo
 	}
 
 	s.ForwardAgent = strings.EqualFold(get("ForwardAgent"), "yes")
+	s.ForwardX11 = strings.EqualFold(get("ForwardX11"), "yes") || strings.EqualFold(get("ForwardX11Trusted"), "yes")
 
 	var unsupported []string
 	if jump := get("ProxyJump"); jump != "" && !strings.EqualFold(jump, "none") {
