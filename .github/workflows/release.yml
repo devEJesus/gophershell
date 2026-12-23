@@ -65,7 +65,8 @@ jobs:
       - name: Package .deb and .rpm (Linux)
         if: runner.os == 'Linux'
         run: |
-          go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.49.2
+          # nfpm needs a newer Go than the app's pinned one: let this install fetch it.
+          GOTOOLCHAIN=auto go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.49.2
           for kind in deb rpm; do
             VERSION="${GITHUB_REF_NAME#v}" "$(go env GOPATH)/bin/nfpm" package -f packaging/nfpm.yaml \
               -p "$kind" -t "gophershell-${GITHUB_REF_NAME}-linux-amd64.$kind"
