@@ -1,4 +1,4 @@
-# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.10.0.schema.json
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.28.0.schema.json
 PackageIdentifier: devEJesus.Gophershell
 PackageVersion: 0.14.0
 PackageLocale: en-US
@@ -15,4 +15,4 @@ Tags:
   - terminal
 ReleaseNotesUrl: https://github.com/devEJesus/gophershell/releases/tag/v0.14.0
 ManifestType: defaultLocale
-ManifestVersion: 1.10.0
+ManifestVersion: 1.28.0
