@@ -18,10 +18,6 @@ export function CancelTransfer(arg1) {
   return window['go']['main']['App']['CancelTransfer'](arg1);
 }
 
-export function CopyToServer(arg1, arg2, arg3, arg4, arg5) {
-  return window['go']['main']['App']['CopyToServer'](arg1, arg2, arg3, arg4, arg5);
-}
-
 export function CheckUpdate() {
   return window['go']['main']['App']['CheckUpdate']();
 }
@@ -36,6 +32,10 @@ export function ConfirmHostKey(arg1, arg2) {
 
 export function Connect(arg1, arg2) {
   return window['go']['main']['App']['Connect'](arg1, arg2);
+}
+
+export function CopyToServer(arg1, arg2, arg3, arg4, arg5) {
+  return window['go']['main']['App']['CopyToServer'](arg1, arg2, arg3, arg4, arg5);
 }
 
 export function CreateFolder(arg1) {
@@ -170,6 +170,10 @@ export function OpenLogFolder() {
   return window['go']['main']['App']['OpenLogFolder']();
 }
 
+export function OpenRDP(arg1, arg2) {
+  return window['go']['main']['App']['OpenRDP'](arg1, arg2);
+}
+
 export function OpenURL(arg1) {
   return window['go']['main']['App']['OpenURL'](arg1);
 }
@@ -188,10 +192,6 @@ export function RememberSecret(arg1, arg2) {
 
 export function RemoveKnownHost(arg1, arg2) {
   return window['go']['main']['App']['RemoveKnownHost'](arg1, arg2);
-}
-
-export function OpenRDP(arg1, arg2) {
-  return window['go']['main']['App']['OpenRDP'](arg1, arg2);
 }
 
 export function RemoveTunnel(arg1) {

@@ -10,8 +10,6 @@ export function AnswerAuthPrompt(arg1:string,arg2:Array<string>,arg3:boolean):Pr
 
 export function CancelTransfer(arg1:string):Promise<void>;
 
-export function CopyToServer(arg1:string,arg2:string,arg3:boolean,arg4:string,arg5:string):Promise<string>;
-
 export function CheckUpdate():Promise<main.UpdateInfo>;
 
 export function ConfigFolder():Promise<string>;
@@ -19,6 +17,8 @@ export function ConfigFolder():Promise<string>;
 export function ConfirmHostKey(arg1:string,arg2:boolean):Promise<void>;
 
 export function Connect(arg1:main.Session,arg2:string):Promise<string>;
+
+export function CopyToServer(arg1:string,arg2:string,arg3:boolean,arg4:string,arg5:string):Promise<string>;
 
 export function CreateFolder(arg1:string):Promise<string>;
 
@@ -86,6 +86,8 @@ export function OpenConfigFolder():Promise<void>;
 
 export function OpenLogFolder():Promise<void>;
 
+export function OpenRDP(arg1:string,arg2:number):Promise<main.RDPTicket>;
+
 export function OpenURL(arg1:string):Promise<void>;
 
 export function ParseQuickConnect(arg1:string):Promise<main.Session>;
@@ -95,8 +97,6 @@ export function Platform():Promise<string>;
 export function RememberSecret(arg1:string,arg2:string):Promise<void>;
 
 export function RemoveKnownHost(arg1:number,arg2:string):Promise<void>;
-
-export function OpenRDP(arg1:string,arg2:number):Promise<main.RDPTicket>;
 
 export function RemoveTunnel(arg1:string):Promise<void>;
 

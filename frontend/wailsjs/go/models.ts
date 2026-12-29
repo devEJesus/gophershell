@@ -148,6 +148,7 @@ export namespace main {
 	    proxyCommand: string;
 	    forwards: Forward[];
 	    forwardAgent: boolean;
+	    forwardX11: boolean;
 	    color: string;
 	    favorite: boolean;
 	    tags: string[];
@@ -197,106 +198,6 @@ export namespace main {
 		    return a;
 		}
 	}
-	export class ConnInfo {
-	    id: string;
-	    name: string;
-	
-	    static createFrom(source: any = {}) {
-	        return new ConnInfo(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.id = source["id"];
-	        this.name = source["name"];
-	    }
-	}
-	export class OpenTab {
-	    sessionId: string;
-	    local: boolean;
-	    label: string;
-	    active: boolean;
-	
-	    static createFrom(source: any = {}) {
-	        return new OpenTab(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.sessionId = source["sessionId"];
-	        this.local = source["local"];
-	        this.label = source["label"];
-	        this.active = source["active"];
-	    }
-	}
-	export class TunnelInfo {
-	    id: string;
-	    connection: string;
-	    type: string;
-	    listenPort: number;
-	    host: string;
-	    port: number;
-	    running: boolean;
-	    error: string;
-	
-	    static createFrom(source: any = {}) {
-	        return new TunnelInfo(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.id = source["id"];
-	        this.connection = source["connection"];
-	        this.type = source["type"];
-	        this.listenPort = source["listenPort"];
-	        this.host = source["host"];
-	        this.port = source["port"];
-	        this.running = source["running"];
-	        this.error = source["error"];
-	    }
-	}
-	export class KeyInfo {
-	    path: string;
-	    name: string;
-	    type: string;
-	    fingerprint: string;
-	    comment: string;
-	    encrypted: boolean;
-	    publicKey: string;
-	
-	    static createFrom(source: any = {}) {
-	        return new KeyInfo(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.path = source["path"];
-	        this.name = source["name"];
-	        this.type = source["type"];
-	        this.fingerprint = source["fingerprint"];
-	        this.comment = source["comment"];
-	        this.encrypted = source["encrypted"];
-	        this.publicKey = source["publicKey"];
-	    }
-	}
-	export class KeyRequest {
-	    name: string;
-	    type: string;
-	    comment: string;
-	    passphrase: string;
-	
-	    static createFrom(source: any = {}) {
-	        return new KeyRequest(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.name = source["name"];
-	        this.type = source["type"];
-	        this.comment = source["comment"];
-	        this.passphrase = source["passphrase"];
-	    }
-	}
 	export class Backup {
 	    format: string;
 	    version: number;
@@ -343,6 +244,20 @@ export namespace main {
 		    return a;
 		}
 	}
+	export class ConnInfo {
+	    id: string;
+	    name: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new ConnInfo(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.name = source["name"];
+	    }
+	}
 	export class DiffLine {
 	    op: string;
 	    text: string;
@@ -355,6 +270,26 @@ export namespace main {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.op = source["op"];
 	        this.text = source["text"];
+	    }
+	}
+	export class DiskStat {
+	    mount: string;
+	    device: string;
+	    total: number;
+	    used: number;
+	    percent: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new DiskStat(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.mount = source["mount"];
+	        this.device = source["device"];
+	        this.total = source["total"];
+	        this.used = source["used"];
+	        this.percent = source["percent"];
 	    }
 	}
 	export class ExecResult {
@@ -492,6 +427,48 @@ export namespace main {
 		}
 	}
 	
+	export class KeyInfo {
+	    path: string;
+	    name: string;
+	    type: string;
+	    fingerprint: string;
+	    comment: string;
+	    encrypted: boolean;
+	    publicKey: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new KeyInfo(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.path = source["path"];
+	        this.name = source["name"];
+	        this.type = source["type"];
+	        this.fingerprint = source["fingerprint"];
+	        this.comment = source["comment"];
+	        this.encrypted = source["encrypted"];
+	        this.publicKey = source["publicKey"];
+	    }
+	}
+	export class KeyRequest {
+	    name: string;
+	    type: string;
+	    comment: string;
+	    passphrase: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new KeyRequest(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.type = source["type"];
+	        this.comment = source["comment"];
+	        this.passphrase = source["passphrase"];
+	    }
+	}
 	export class KnownHost {
 	    hosts: string;
 	    keyType: string;
@@ -512,6 +489,58 @@ export namespace main {
 	        this.file = source["file"];
 	        this.line = source["line"];
 	        this.removable = source["removable"];
+	    }
+	}
+	export class OpenTab {
+	    sessionId: string;
+	    local: boolean;
+	    label: string;
+	    active: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new OpenTab(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.sessionId = source["sessionId"];
+	        this.local = source["local"];
+	        this.label = source["label"];
+	        this.active = source["active"];
+	    }
+	}
+	export class ProcStat {
+	    pid: number;
+	    name: string;
+	    cpu: number;
+	    mem: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new ProcStat(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.pid = source["pid"];
+	        this.name = source["name"];
+	        this.cpu = source["cpu"];
+	        this.mem = source["mem"];
+	    }
+	}
+	export class RDPTicket {
+	    proxyUrl: string;
+	    token: string;
+	    destination: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new RDPTicket(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.proxyUrl = source["proxyUrl"];
+	        this.token = source["token"];
+	        this.destination = source["destination"];
 	    }
 	}
 	export class RemoteEdit {
@@ -556,47 +585,6 @@ export namespace main {
 	        this.snippets = source["snippets"];
 	        this.folders = source["folders"];
 	        this.hosts = source["hosts"];
-	    }
-	}
-	
-	
-	
-	export class DiskStat {
-	    mount: string;
-	    device: string;
-	    total: number;
-	    used: number;
-	    percent: number;
-	
-	    static createFrom(source: any = {}) {
-	        return new DiskStat(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.mount = source["mount"];
-	        this.device = source["device"];
-	        this.total = source["total"];
-	        this.used = source["used"];
-	        this.percent = source["percent"];
-	    }
-	}
-	export class ProcStat {
-	    pid: number;
-	    name: string;
-	    cpu: number;
-	    mem: number;
-	
-	    static createFrom(source: any = {}) {
-	        return new ProcStat(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.pid = source["pid"];
-	        this.name = source["name"];
-	        this.cpu = source["cpu"];
-	        this.mem = source["mem"];
 	    }
 	}
 	export class ServerStats {
@@ -658,6 +646,35 @@ export namespace main {
 		    }
 		    return a;
 		}
+	}
+	
+	
+	
+	export class TunnelInfo {
+	    id: string;
+	    connection: string;
+	    type: string;
+	    listenPort: number;
+	    host: string;
+	    port: number;
+	    running: boolean;
+	    error: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new TunnelInfo(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.connection = source["connection"];
+	        this.type = source["type"];
+	        this.listenPort = source["listenPort"];
+	        this.host = source["host"];
+	        this.port = source["port"];
+	        this.running = source["running"];
+	        this.error = source["error"];
+	    }
 	}
 	export class UpdateInfo {
 	    available: boolean;
