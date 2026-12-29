@@ -5,6 +5,13 @@ downloads are on the [Releases page](https://github.com/devEJesus/gophershell/re
 
 ## Unreleased
 
+## 0.16.0 — 2026-12-29
+
+### Added
+
+- Remote desktop (experimental): Ctrl+Shift+P, then *Remote desktop…*, opens an RDP server in a tab. *Send files…* offers files
+  to paste on the remote desktop. RDP sessions cannot be saved yet.
+
 ## 0.15.1 — 2026-12-29
 
 Use this instead of 0.15.0, which was withdrawn: it was built from an unfinished branch by mistake.

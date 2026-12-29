@@ -24,7 +24,7 @@ import (
 	"github.com/gorilla/websocket"
 )
 
-// RDP (prototype). The RDP client is IronRDP, compiled to WebAssembly and run
+// Remote desktop (RDP). The RDP client is IronRDP, compiled to WebAssembly and run
 // in the window. A web page cannot open TCP connections, so it talks over a
 // WebSocket to this small proxy on localhost, using IronRDP's RDCleanPath
 // protocol: the proxy opens the TCP connection, does the TLS handshake, hands

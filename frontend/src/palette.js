@@ -53,7 +53,7 @@ function paletteItems(snippets) {
     action('Snippets…', openSnippets, { keys: 'Ctrl+Shift+S', words: 'commands' });
     action('SSH keys…', openKeys, { words: 'key generate create ssh-keygen ssh-copy-id authorized_keys public private ed25519 rsa' });
     action('Tunnels…', openTunnels, { words: 'port forward ssh socks proxy local remote' });
-    action('Remote desktop (prototype)…', openRdp, { words: 'rdp windows mstsc' });
+    action('Remote desktop…', openRdp, { words: 'rdp windows mstsc' });
     if (tab) {
         if (!tab.session.local) action(connected ? 'Toggle files panel' : 'Files panel (connect first)', () => toggleSftp(tab), { words: 'sftp' });
         if (!tab.session.local) action(connected ? 'Toggle performance page' : 'Performance page (connect first)', () => togglePerf(tab), { words: 'cpu memory ram disk network monitor load' });

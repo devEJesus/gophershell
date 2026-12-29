@@ -74,6 +74,12 @@ Free and open source. If Gophershell saves you time, a ⭐ on GitHub helps other
 - Cursor shape and blink, font and size
 - Output highlighting: errors, warnings, log levels, dates, IPs and your own regular expressions get colours; minimum contrast for hard-to-read text
 
+**Remote desktop (experimental)**
+- Open an RDP server in a tab: command palette (Ctrl+Shift+P), **Remote desktop…**. Uses [IronRDP](https://github.com/Devolutions/IronRDP) (MIT or Apache-2.0)
+- **Send files…** puts files on the remote clipboard; paste them into a folder there with Ctrl+V
+- The server's certificate is trusted on first use and a changed one is refused. Passwords are not saved
+- Not yet: saved RDP sessions, jump hosts, copying files back to this computer
+
 **Security**
 - Unknown host keys must be confirmed; changed host keys are refused, with a warning and the
   option to trust the new key when you know why it changed
@@ -368,7 +374,7 @@ moves saved passwords to the new keyring name the first time each session connec
 
 - Drag and drop works through Wails on Windows. On Linux (WebKitGTK, Wayland) it does not
   work yet; use the upload buttons.
-- X11 forwarding is for Linux only; there is no X server to forward to on Windows. No RDP or VNC yet.
+- X11 forwarding is for Linux only; there is no X server to forward to on Windows. No VNC, and remote desktop (RDP) is experimental.
 - Gophershell runs inside a system webview, so it uses more memory than a native terminal
   (roughly 150–300 MB; not measured since the memory work in the changelog). Settings, Terminal
   has *Use the graphics card*: turn it off to save memory on Windows.

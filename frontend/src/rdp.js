@@ -1,4 +1,4 @@
-// Remote desktop (prototype): IronRDP's web client in a tab.
+// Remote desktop: IronRDP's web client in a tab.
 // The client is large (WebAssembly), so it is loaded when first used.
 
 import { OpenRDP } from '../wailsjs/go/main/App';
