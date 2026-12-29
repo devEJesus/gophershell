@@ -16,6 +16,7 @@ import { togglePerf } from './perf.js';
 import { openSnippets, sendSnippet } from './snippets.js';
 import { openTunnels } from './tunnels.js';
 import { openKeys } from './keys.js';
+import { openRdp } from './rdp.js';
 import { checkForUpdate } from './update.js';
 
 const SETTINGS_PAGES = [
@@ -52,6 +53,7 @@ function paletteItems(snippets) {
     action('Snippets…', openSnippets, { keys: 'Ctrl+Shift+S', words: 'commands' });
     action('SSH keys…', openKeys, { words: 'key generate create ssh-keygen ssh-copy-id authorized_keys public private ed25519 rsa' });
     action('Tunnels…', openTunnels, { words: 'port forward ssh socks proxy local remote' });
+    action('Remote desktop (prototype)…', openRdp, { words: 'rdp windows mstsc' });
     if (tab) {
         if (!tab.session.local) action(connected ? 'Toggle files panel' : 'Files panel (connect first)', () => toggleSftp(tab), { words: 'sftp' });
         if (!tab.session.local) action(connected ? 'Toggle performance page' : 'Performance page (connect first)', () => togglePerf(tab), { words: 'cpu memory ram disk network monitor load' });
@@ -174,6 +176,8 @@ function setupPalette(items, choose) {
 // Capture phase, so the shortcut also works while a terminal has the focus
 // (and the terminal does not get it as typing).
 document.addEventListener('keydown', (e) => {
+    // Keys belong to the remote desktop while it covers the window.
+    if (document.querySelector('.rdp-layer')) return;
     if (e.ctrlKey && e.shiftKey && !e.altKey && e.code === 'KeyP') {
         e.preventDefault();
         e.stopPropagation();

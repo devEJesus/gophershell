@@ -190,6 +190,10 @@ export function RemoveKnownHost(arg1, arg2) {
   return window['go']['main']['App']['RemoveKnownHost'](arg1, arg2);
 }
 
+export function OpenRDP(arg1, arg2) {
+  return window['go']['main']['App']['OpenRDP'](arg1, arg2);
+}
+
 export function RemoveTunnel(arg1) {
   return window['go']['main']['App']['RemoveTunnel'](arg1);
 }

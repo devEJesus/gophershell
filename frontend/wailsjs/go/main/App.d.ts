@@ -96,6 +96,8 @@ export function RememberSecret(arg1:string,arg2:string):Promise<void>;
 
 export function RemoveKnownHost(arg1:number,arg2:string):Promise<void>;
 
+export function OpenRDP(arg1:string,arg2:number):Promise<main.RDPTicket>;
+
 export function RemoveTunnel(arg1:string):Promise<void>;
 
 export function RenameFolder(arg1:string,arg2:string):Promise<string>;

@@ -42,6 +42,7 @@ type App struct {
 
 	transfersMu sync.Mutex
 	transfers   map[string]*transfer
+	rdp         rdpProxy
 
 	logs map[string]*sessionLog // tab output logs, by connection ID; under mu
 
@@ -90,6 +91,7 @@ func (a *App) startup(ctx context.Context) {
 }
 
 func (a *App) shutdown(ctx context.Context) {
+	a.rdp.close()
 	a.stopAllEdits()
 	a.mu.Lock()
 	conns, locals := a.conns, a.locals

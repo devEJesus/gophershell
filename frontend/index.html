@@ -385,6 +385,21 @@
     </form>
 </dialog>
 
+<dialog id="rdp-dialog">
+    <form method="dialog">
+        <h2>Remote desktop (prototype)</h2>
+        <label>Host <input id="rdp-host" spellcheck="false" required></label>
+        <label>Port <input id="rdp-port" type="number" min="1" max="65535" value="3389" required></label>
+        <label>User <input id="rdp-user" spellcheck="false" autocomplete="off" required></label>
+        <label>Password <input id="rdp-password" type="password" autocomplete="off"></label>
+        <label>Domain (optional) <input id="rdp-domain" spellcheck="false"></label>
+        <menu>
+            <button type="button" data-cancel>Cancel</button>
+            <button value="ok" class="primary">Connect</button>
+        </menu>
+    </form>
+</dialog>
+
 <dialog id="copy-dialog">
     <form method="dialog">
         <h2>Copy to server</h2>
