@@ -5,6 +5,8 @@ downloads are on the [Releases page](https://github.com/devEJesus/gophershell/re
 
 ## Unreleased
 
+## 0.15.0 — 2026-12-29
+
 ### Added
 
 - Copy to server: right-click a file or folder in the files panel to copy it to another connected server.
