@@ -62,6 +62,7 @@ Free and open source. If Gophershell saves you time, a ⭐ on GitHub helps other
 - Directory tree that loads folders as you open them
 - Upload and download files or whole folders in the background, with progress, speed and cancel
 - Local pane: this computer's folders under the server's, with drag and drop between them
+- Copy files and folders from one server to another: right-click, **Copy to server…**. The data passes through your computer, so the servers do not need to reach each other
 - Edit remote files in a local editor (VS Code, Sublime, Notepad++ or the system default): every save is uploaded
 - Double-click a file to download it, edit it locally or open it in your terminal editor (`vim` by default, configurable)
 - Rename, delete, copy path and `cd` here from the right-click menu

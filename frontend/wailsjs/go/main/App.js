@@ -18,6 +18,10 @@ export function CancelTransfer(arg1) {
   return window['go']['main']['App']['CancelTransfer'](arg1);
 }
 
+export function CopyToServer(arg1, arg2, arg3, arg4, arg5) {
+  return window['go']['main']['App']['CopyToServer'](arg1, arg2, arg3, arg4, arg5);
+}
+
 export function CheckUpdate() {
   return window['go']['main']['App']['CheckUpdate']();
 }

@@ -5,6 +5,10 @@ downloads are on the [Releases page](https://github.com/devEJesus/gophershell/re
 
 ## Unreleased
 
+### Added
+
+- Copy to server: right-click a file or folder in the files panel to copy it to another connected server.
+
 ### Changed
 - Settings, About: a line asking for a GitHub star if the app saves you time.
 

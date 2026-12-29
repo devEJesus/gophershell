@@ -123,6 +123,7 @@
       return { id: 'e1', connId, path, name: path.split('/').pop(), state: 'open', error: '', saved: 0 };
     },
     UploadPaths: async (connId, dir, paths) => { calls.push(['UploadPaths', connId, dir, paths]); return 't0'; },
+    CopyToServer: async (from, path, isDir, to, dir) => { calls.push(['CopyToServer', from, path, isDir, to, dir]); return 't1'; },
     AckOutput: async (id, n) => { calls.push(['AckOutput', id, n]); },
     RunCommand: async (connId, command) => {
       calls.push(['RunCommand', connId, command]);

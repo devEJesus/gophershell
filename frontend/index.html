@@ -385,6 +385,19 @@
     </form>
 </dialog>
 
+<dialog id="copy-dialog">
+    <form method="dialog">
+        <h2>Copy to server</h2>
+        <p class="muted hint"><code id="copy-source"></code> goes through this computer, so the servers do not need to reach each other. Connect to the other server first.</p>
+        <label>Server <select id="copy-conn"></select></label>
+        <label>Folder on that server <input id="copy-dir" spellcheck="false" required></label>
+        <menu>
+            <button type="button" data-cancel>Cancel</button>
+            <button value="ok" class="primary">Copy</button>
+        </menu>
+    </form>
+</dialog>
+
 <dialog id="tunnels-dialog" class="tunnels">
     <form method="dialog">
         <h2>Tunnels</h2>

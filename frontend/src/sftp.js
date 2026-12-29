@@ -1,6 +1,6 @@
 // The files panel of a tab, with its transfers.
 
-import { EditRemoteFile, EditDiff, StopEdit, ResolveEdit, SftpRename, Write, SftpHome, SftpList, SftpMkdir, SftpRemove, StartDownload, DownloadInto, StartUpload, UploadPaths, CancelTransfer } from '../wailsjs/go/main/App';
+import { EditRemoteFile, EditDiff, StopEdit, ResolveEdit, SftpRename, Write, SftpHome, SftpList, SftpMkdir, SftpRemove, StartDownload, DownloadInto, StartUpload, UploadPaths, CancelTransfer, CopyToServer, ListConnections } from '../wailsjs/go/main/App';
 import { EventsOn, ClipboardSetText } from '../wailsjs/runtime/runtime';
 import { $, el, errText, formatSize, icon, joinPath, parentPath, shellQuote } from './util.js';
 import { settings, tabs } from './state.js';
@@ -295,6 +295,26 @@ export function buildSftpPanel(tab) {
 
     const copyPath = (path) => ClipboardSetText(path);
 
+    const copyToServer = (path, isDir) => run(async () => {
+        const choice = await askCopyTarget(path, tab.connId);
+        if (!choice) return;
+        const { connId, serverName, dir } = choice;
+        const name = path.slice(path.lastIndexOf('/') + 1);
+        if ((await SftpList(connId, dir)).some((e) => e.name === name)) {
+            const message = isDir
+                ? `${joinPath(dir, name)} exists on ${serverName}. Copy into it and replace files with the same name?`
+                : `Replace ${joinPath(dir, name)} on ${serverName}?`;
+            if (!(await confirmBox('Already there', message, { okLabel: 'Replace', risky: true }))) return;
+        }
+        await CopyToServer(tab.connId, path, isDir, connId, dir);
+    });
+    // Reloads the tree after a copy from another server landed in it.
+    panel.changed = (dir) => {
+        if (!visible()) return;
+        if (dir !== panel.path) expanded.add(dir);
+        run(refresh);
+    };
+
     // "Download to this computer's folder" appears while the local pane is open.
     const toLocalItem = (path, isDir) => (local.path && !local.root.classList.contains('hidden')
         ? [{ label: 'Download to local pane', hint: local.currentDir(), action: () => local.root && run(async () => {
@@ -308,6 +328,7 @@ export function buildSftpPanel(tab) {
         { label: 'Open in terminal editor', hint: settings.editorCommand, action: () => openInEditor(path) },
         { label: 'Download…', action: () => download(path, false) },
         ...toLocalItem(path, false),
+        { label: 'Copy to server…', action: () => copyToServer(path, false) },
         '-',
         { label: 'Rename…', action: () => rename(path) },
         { label: 'Copy path', action: () => copyPath(path) },
@@ -323,6 +344,7 @@ export function buildSftpPanel(tab) {
         { label: 'New folder here…', action: () => newFolderIn(path) },
         { label: 'Download folder…', action: () => download(path, true) },
         ...toLocalItem(path, true),
+        { label: 'Copy to server…', action: () => copyToServer(path, true) },
         '-',
         { label: 'Rename…', action: () => rename(path) },
         { label: 'Copy path', action: () => copyPath(path) },
@@ -422,7 +444,7 @@ export function buildSftpPanel(tab) {
             });
             r.row = el('div', { class: `transfer ${tr.kind}` },
                 el('div', { class: 'transfer-line' },
-                    el('span', { class: 'transfer-kind' }, tr.kind === 'upload' ? '↑' : '↓'),
+                    el('span', { class: 'transfer-kind' }, { upload: '↑', download: '↓', copy: '⇆' }[tr.kind]),
                     el('span', { class: 'transfer-name', title: `${tr.name} → ${tr.dest}` }, tr.name),
                     r.button,
                 ),
@@ -466,7 +488,7 @@ export function buildSftpPanel(tab) {
         r.finished = true;
         r.button.title = 'Dismiss';
         if (tr.state === 'done') {
-            r.text.textContent = `${tr.kind === 'upload' ? 'Uploaded' : 'Saved'} ${formatSize(tr.total)}${files} → ${tr.dest}`;
+            r.text.textContent = `${{ upload: 'Uploaded', download: 'Saved', copy: 'Copied' }[tr.kind]} ${formatSize(tr.total)}${files} → ${tr.dest}`;
             setTimeout(() => {
                 r.row.remove();
                 rows.delete(tr.id);
@@ -589,6 +611,40 @@ async function askOverwrite(ed) {
     return action === 'overwrite';
 }
 
+// Asks which open connection and folder to copy to. Returns null when cancelled.
+async function askCopyTarget(path, ownConnId) {
+    const connections = await ListConnections();
+    const select = $('#copy-conn');
+    const input = $('#copy-dir');
+    // Each connection starts in its home folder, until a folder is typed.
+    let typed = false;
+    const suggest = async () => {
+        if (typed) return;
+        const id = select.value;
+        const home = await SftpHome(id).catch(() => '');
+        if (!typed && select.value === id) input.value = home;
+    };
+    const onInput = () => { typed = true; };
+    const { action, data } = await showDialog($('#copy-dialog'), {
+        setup: () => {
+            $('#copy-source').textContent = path;
+            select.replaceChildren(...connections.map((c) => el('option', { value: c.id }, c.name)));
+            const other = connections.find((c) => c.id !== ownConnId);
+            if (other) select.value = other.id;
+            input.value = '';
+            input.addEventListener('input', onInput);
+            select.addEventListener('change', suggest);
+            suggest();
+        },
+        collect: () => {
+            input.removeEventListener('input', onInput);
+            select.removeEventListener('change', suggest);
+            return { connId: select.value, serverName: select.selectedOptions[0]?.textContent, dir: input.value.trim() };
+        },
+    });
+    return action === 'ok' && data.connId && data.dir ? data : null;
+}
+
 // Local editing news goes to the files panel of the tab that owns the connection.
 EventsOn('edit:update', (ed) => {
     for (const tab of tabs) {
@@ -600,6 +656,8 @@ EventsOn('edit:update', (ed) => {
 EventsOn('transfer:update', (tr) => {
     for (const tab of tabs) {
         if (tab.connId === tr.connId) tab.sftp.onTransfer(tr);
+        // Also after a failed copy: some files may have arrived.
+        if (tr.kind === 'copy' && tr.state !== 'running' && tab.connId === tr.destConnId) tab.sftp.changed(tr.destDir);
     }
 });
 

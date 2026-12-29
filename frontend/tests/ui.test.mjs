@@ -148,6 +148,27 @@ test('the local pane lists this computer and uploads from it', async () => {
   await page.close();
 });
 
+test('a file is copied from one server to another', async () => {
+  const page = await app.open();
+  await connect(page, 'web-01');
+  await waitForText(page, 'web-01:~$');
+  await connect(page, 'web-02');
+  await waitForText(page, 'web-02:~$');
+  const file = '.pane:not(.hidden) .tree-row[data-path="/home/deploy/deploy.sh"]';
+  await page.waitForSelector(file);
+  await page.click(file, { button: 'right' });
+  await (await page.waitForSelector('::-p-text(Copy to server…)')).click();
+  await waitFor(page, () => document.querySelector('#copy-dialog[open]') && document.querySelector('#copy-dir').value === '/home/deploy');
+  // The other server is offered first; the same name exists there, so it asks.
+  assert.equal(await page.$eval('#copy-conn', (s) => s.selectedOptions[0].textContent), 'web-01');
+  await page.click('#copy-dialog button.primary');
+  await waitFor(page, () => document.querySelector('#confirm-dialog[open]'));
+  await page.click('#confirm-ok');
+  await waitFor(page, () => window.__calls.some((c) => c[0] === 'CopyToServer' && c[2] === '/home/deploy/deploy.sh' && c[1] !== c[4] && c[5] === '/home/deploy'));
+  assert.deepEqual(page.errors, []);
+  await page.close();
+});
+
 test('errors and warnings in the output get their own colour, the text stays', async () => {
   const page = await app.open({ noFiles: true });
   await connect(page, 'web-01');

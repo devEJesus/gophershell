@@ -10,6 +10,8 @@ export function AnswerAuthPrompt(arg1:string,arg2:Array<string>,arg3:boolean):Pr
 
 export function CancelTransfer(arg1:string):Promise<void>;
 
+export function CopyToServer(arg1:string,arg2:string,arg3:boolean,arg4:string,arg5:string):Promise<string>;
+
 export function CheckUpdate():Promise<main.UpdateInfo>;
 
 export function ConfigFolder():Promise<string>;

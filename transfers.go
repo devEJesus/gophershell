@@ -20,12 +20,12 @@ import (
 // progressInterval limits "transfer:update" events to a few per second per transfer.
 const progressInterval = 150 * time.Millisecond
 
-// Transfer is the state of one background upload or download, sent to the UI
+// Transfer is the state of one background upload, download or copy, sent to the UI
 // on the "transfer:update" event.
 type Transfer struct {
 	ID     string `json:"id"`
 	ConnID string `json:"connId"`
-	Kind   string `json:"kind"`  // "upload" or "download"
+	Kind   string `json:"kind"`  // "upload", "download" or "copy" (server to server)
 	Name   string `json:"name"`  // file or folder name shown in the UI
 	Dest   string `json:"dest"`  // remote folder for uploads, local path for downloads
 	Total  int64  `json:"total"` // bytes; -1 while still counting
@@ -33,6 +33,9 @@ type Transfer struct {
 	Files  int    `json:"files"` // number of files
 	State  string `json:"state"` // "running", "done", "error" or "cancelled"
 	Error  string `json:"error"`
+	// The other connection and folder of a copy between servers.
+	DestConnID string `json:"destConnId"`
+	DestDir    string `json:"destDir"`
 }
 
 type transfer struct {
