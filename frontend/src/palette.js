@@ -176,8 +176,8 @@ function setupPalette(items, choose) {
 // Capture phase, so the shortcut also works while a terminal has the focus
 // (and the terminal does not get it as typing).
 document.addEventListener('keydown', (e) => {
-    // Keys belong to the remote desktop while it covers the window.
-    if (document.querySelector('.rdp-layer')) return;
+    // Keys belong to the remote desktop while it has the keyboard.
+    if (document.activeElement?.tagName === 'IRON-REMOTE-DESKTOP') return;
     if (e.ctrlKey && e.shiftKey && !e.altKey && e.code === 'KeyP') {
         e.preventDefault();
         e.stopPropagation();

@@ -1,12 +1,13 @@
-// Remote desktop (prototype): IronRDP's web client in a layer over the window.
+// Remote desktop (prototype): IronRDP's web client in a tab.
 // The client is large (WebAssembly), so it is loaded when first used.
 
 import { OpenRDP } from '../wailsjs/go/main/App';
 import { $, el, errText } from './util.js';
 import { alertBox, showDialog } from './dialogs.js';
+import { views } from './state.js';
+import { closeView, showView } from './tabs.js';
 
 let backend; // the loaded RDP module
-let open = false;
 
 async function loadClient() {
     if (backend) return backend;
@@ -18,7 +19,6 @@ async function loadClient() {
 }
 
 export async function openRdp() {
-    if (open) return;
     const password = $('#rdp-password');
     const { action, data } = await showDialog($('#rdp-dialog'), {
         collect: () => {
@@ -51,6 +51,7 @@ async function start({ host, port, user, password, domain }) {
     const rdp = await loadClient();
     const ticket = await OpenRDP(host, port);
 
+    const status = el('span', { class: 'tab-status connecting' });
     const title = el('span', { class: 'rdp-title' }, `${user}@${ticket.destination} · connecting…`);
     const view = document.createElement('iron-remote-desktop');
     view.setAttribute('scale', 'fit');
@@ -58,34 +59,69 @@ async function start({ host, port, user, password, domain }) {
     view.setAttribute('verbose', 'false');
     let ui;
     let closed = false;
+    const entry = {};
     const close = () => {
         if (closed) return;
         closed = true;
-        open = false;
         try {
             ui?.shutdown();
         } catch {}
-        layer.remove();
+        closeView(entry);
     };
-    const layer = el('div', { class: 'rdp-layer' },
+
+    // Files go through the remote clipboard: they are offered here and pasted there.
+    const files = new rdp.RdpFileTransferProvider();
+    const picker = el('input', { type: 'file', multiple: true, class: 'hidden' });
+    const note = el('span', { class: 'rdp-note' });
+    const send = el('button', { disabled: true, onclick: () => picker.click() }, 'Send files…');
+    picker.addEventListener('change', () => {
+        const chosen = [...picker.files];
+        picker.value = '';
+        if (!chosen.length) return;
+        const what = chosen.length === 1 ? chosen[0].name : `${chosen.length} files`;
+        note.textContent = `Paste in a folder on the remote desktop (Ctrl+V) to receive ${what}.`;
+        try {
+            const upload = files.uploadFiles(chosen);
+            upload.completion?.then(
+                () => { note.textContent = `Sent ${what}.`; },
+                (err) => { note.textContent = `Not sent: ${rdpError(err)}`; },
+            );
+        } catch (err) {
+            note.textContent = rdpError(err);
+        }
+    });
+    files.on('error', (err) => { note.textContent = err.message; });
+
+    entry.header = el('div', { class: 'tab', onclick: () => showView(entry), title: `${user}@${ticket.destination}` },
+        status,
+        el('span', { class: 'tab-label' }, host),
+        el('button', { class: 'icon', title: 'Close', onclick: (e) => { e.stopPropagation(); close(); } }, '✕'),
+    );
+    entry.pane = el('div', { class: 'pane rdp-pane' },
         el('div', { class: 'rdp-bar' },
             title,
+            note,
+            send,
             el('button', { onclick: () => ui?.ctrlAltDel() }, 'Ctrl+Alt+Del'),
             el('button', { onclick: close }, 'Disconnect'),
         ),
         view,
+        picker,
     );
-    // A terminal behind this layer must not keep the keyboard.
-    document.activeElement?.blur();
-    open = true;
 
     const ready = new Promise((resolve) => {
         view.addEventListener('ready', (e) => resolve(e.detail.irgUserInteraction), { once: true });
     });
     view.module = rdp.Backend;
-    document.body.append(layer);
+    // A terminal must not keep the keyboard.
+    document.activeElement?.blur();
+    views.add(entry);
+    $('#tabs').append(entry.header);
+    $('#panes').append(entry.pane);
+    showView(entry);
     try {
         ui = await ready;
+        ui.enableFileTransfer(files);
         const area = view.getBoundingClientRect();
         const config = ui.configBuilder()
             // IronRDP asks for the account here, once, before it signs in.
@@ -97,6 +133,8 @@ async function start({ host, port, user, password, domain }) {
             .build();
         const session = await ui.connect(config);
         ui.setVisibility(true);
+        status.className = 'tab-status connected';
+        send.disabled = false;
         title.textContent = `${user}@${ticket.destination}`;
         session.run().then(
             () => close(),

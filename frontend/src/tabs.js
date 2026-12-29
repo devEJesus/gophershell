@@ -9,7 +9,7 @@ import { WebLinksAddon } from '@xterm/addon-web-links';
 import { DefaultSettings, Write, Resize, Disconnect, SaveOpenTabs } from '../wailsjs/go/main/App';
 import { EventsOff, ClipboardGetText, ClipboardSetText, BrowserOpenURL } from '../wailsjs/runtime/runtime';
 import { $, el } from './util.js';
-import { settings, tabs } from './state.js';
+import { settings, tabs, views } from './state.js';
 import { confirmBox } from './dialogs.js';
 import { editSession, renderSessions } from './sessions.js';
 import { saveSettings } from './settings.js';
@@ -410,7 +410,9 @@ async function saveTabSession(tab) {
 
 // Shows a tab, together with its split partner if it has one. `focus: false`
 // keeps keyboard focus where it is (used when a click already moved it).
-export function activate(tab, { focus = true } = {}) {
+export function activate(tab, { focus = true, view = null } = {}) {
+    // With no terminal to show, a remaining remote desktop takes its place.
+    if (!tab && !view) view = [...views].at(-1) ?? null;
     activeTab = tab;
     noteTabsChanged();
     const pair = tab?.split ?? null;
@@ -425,7 +427,11 @@ export function activate(tab, { focus = true } = {}) {
         if (shown) highlightShown(t);
     }
     layoutSplit(pair);
-    $('#empty').classList.toggle('hidden', tabs.size > 0);
+    for (const v of views) {
+        v.header.classList.toggle('active', v === view);
+        v.pane.classList.toggle('hidden', v !== view);
+    }
+    $('#empty').classList.toggle('hidden', tabs.size + views.size > 0);
     $('#broadcast').classList.toggle('hidden', tabs.size < 2);
     if (tabs.size < 2 && broadcast) setBroadcast(false);
     if (tab) {
@@ -434,6 +440,16 @@ export function activate(tab, { focus = true } = {}) {
             if (focus) tab.term.focus();
         });
     }
+}
+
+export const showView = (view) => activate(null, { view });
+
+export function closeView(view) {
+    const shown = !view.pane.classList.contains('hidden');
+    view.header.remove();
+    view.pane.remove();
+    views.delete(view);
+    if (shown) activate([...tabs].at(-1) ?? null);
 }
 
 export const paneShown = (tab) => !tab.pane.classList.contains('hidden');

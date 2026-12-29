@@ -32,3 +32,5 @@ export const settings = {
 
 // Every open tab, in no particular order.
 export const tabs = new Set();
+// Tabs that are not terminals (remote desktops): { header, pane }.
+export const views = new Set();
