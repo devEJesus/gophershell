@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/hex"
+	"encoding/pem"
 	"errors"
 	"io"
 	"net"
@@ -538,6 +539,43 @@ func TestAutoAuthFallsBackToPassword(t *testing.T) {
 	id, err := a.Connect(s, testPassword)
 	if err != nil {
 		t.Fatalf("auto with password: %v", err)
+	}
+	a.Disconnect(id)
+}
+
+// An encrypted default key asks for its passphrase once the server accepts it.
+func TestAutoAuthAsksForKeyPassphrase(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("SSH_AUTH_SOCK", "")
+	block, err := ssh.MarshalPrivateKeyWithPassphrase(testClientKey, "", []byte("open sesame"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(home, ".ssh"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(home, ".ssh", "id_ed25519"), pem.EncodeToMemory(block), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	srv := startTestServer(t, false)
+	a, events := newTestApp(t)
+	trustHost(t, a, srv, srv.signer.PublicKey())
+	s := srv.session()
+	s.AuthType = "auto"
+
+	go func() {
+		for e := range events {
+			if e.name == "auth:prompt" {
+				a.AnswerAuthPrompt(e.data[0].(AuthPrompt).ID, []string{"open sesame"}, true)
+				return
+			}
+		}
+	}()
+	id, err := a.Connect(s, "")
+	if err != nil {
+		t.Fatal(err)
 	}
 	a.Disconnect(id)
 }

@@ -202,3 +202,38 @@ func TestSftpRename(t *testing.T) {
 		t.Fatalf("after rename: %+v, %v", entries, err)
 	}
 }
+
+func TestCancelledUploadKeepsTheOldFile(t *testing.T) {
+	a, _, id := connectTestSftp(t)
+	client, err := a.sftpClient(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	local := filepath.Join(t.TempDir(), "new.bin")
+	writeFile(t, local, []byte("old content"))
+	if err := uploadOne(context.Background(), client, local, "/keep.bin", func(int64) {}); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, local, bytes.Repeat([]byte("x"), 1<<20))
+	ctx, cancel := context.WithCancel(context.Background())
+	added := int64(0)
+	err = uploadOne(ctx, client, local, "/keep.bin", func(n int64) {
+		if added += n; added > 64<<10 {
+			cancel()
+		}
+	})
+	if err == nil {
+		t.Fatal("the upload was not cancelled")
+	}
+	f, err := client.Open("/keep.bin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if b, _ := io.ReadAll(f); string(b) != "old content" {
+		t.Fatalf("the old file became %d bytes", len(b))
+	}
+	if entries, _ := a.SftpList(id, "/"); len(entries) != 1 {
+		t.Fatalf("temporary files left: %+v", entries)
+	}
+}

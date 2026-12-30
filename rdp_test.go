@@ -9,11 +9,14 @@ import (
 	"io"
 	"math/big"
 	"net"
+	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/gorilla/websocket"
+	"github.com/zalando/go-keyring"
 )
 
 // fakeRDP accepts the X.224 request, switches to TLS and echoes.
@@ -80,7 +83,7 @@ func TestRDPProxy(t *testing.T) {
 	a, _ := newTestApp(t)
 	a.rdp.pins = filepath.Join(t.TempDir(), "rdp_certs.json")
 	host, port := fakeRDP(t)
-	ticket, err := a.OpenRDP(host, port)
+	ticket, err := a.OpenRDP(host, port, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -100,7 +103,114 @@ func TestRDPProxy(t *testing.T) {
 	}
 
 	// A changed certificate is refused.
-	if err := a.rdp.checkPin(ticket.Destination, []byte("another certificate")); err == nil {
+	if err := a.rdp.checkPin(ticket.Destination, ticket.Destination, []byte("another certificate")); err == nil {
 		t.Error("changed certificate accepted")
+	}
+}
+
+func TestRDPSession(t *testing.T) {
+	keyring.MockInit()
+	a, _ := newTestApp(t)
+
+	desktop, err := a.SaveSession(Session{Protocol: "rdp", Host: "win", User: "admin", JumpHost: "bastion", ForwardAgent: true, SavePassword: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if desktop.Port != 3389 || desktop.JumpHost != "bastion" || desktop.ForwardAgent {
+		t.Fatalf("saved %+v", desktop)
+	}
+	shell, err := a.SaveSession(Session{Host: "web", User: "root", SavePassword: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{desktop.ID, shell.ID} {
+		if err := a.RememberSecret(id, "secret"); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if got, err := a.SessionSecret(desktop.ID); err != nil || got != "secret" {
+		t.Fatalf("desktop secret = %q, %v", got, err)
+	}
+	// SSH secrets stay in the backend.
+	if got, err := a.SessionSecret(shell.ID); err != nil || got != "" {
+		t.Fatalf("SSH secret handed out: %q, %v", got, err)
+	}
+}
+
+// A refused certificate is explained, and can then be trusted. Through a jump
+// host the pin is kept under the route.
+func TestRDPThroughJumpHostAndNewCertificate(t *testing.T) {
+	t.Setenv("HOME", t.TempDir()) // no default keys for automatic login
+	t.Setenv("USERPROFILE", os.Getenv("HOME"))
+	t.Setenv("SSH_AUTH_SOCK", "")
+	jump := startTestServer(t, false)
+	a, _ := newTestApp(t)
+	trustHost(t, a, jump, jump.signer.PublicKey())
+	host, port := fakeRDP(t)
+	hop := testUser + "@" + jump.addr
+
+	if _, err := a.OpenRDP(host, port, hop); err == nil || err.Error() != "jump host password required: "+hop {
+		t.Fatalf("err = %v", err)
+	}
+	a.SetJumpSecret(hop, testPassword)
+	ticket, err := a.OpenRDP(host, port, hop)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pin := ticket.Destination + " via " + hop
+	ws, reply := rdpRequest(t, ticket, ticket.Token)
+	ws.Close()
+	if reply.Error.ErrorCode != 0 {
+		t.Fatalf("through the jump host: %+v", a.RDPError(ticket.Token))
+	}
+
+	if err := writePins(a.rdpPinsPath(), map[string]string{pin: "old"}); err != nil {
+		t.Fatal(err)
+	}
+	ticket, err = a.OpenRDP(host, port, hop)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ws, reply = rdpRequest(t, ticket, ticket.Token)
+	ws.Close()
+	failure := a.RDPError(ticket.Token)
+	if reply.Error.ErrorCode == 0 || failure.Changed != pin || !strings.Contains(failure.Message, "changed") {
+		t.Fatalf("changed certificate: %+v %+v", reply.Error, failure)
+	}
+	if err := a.TrustRDPCertificate(pin); err != nil {
+		t.Fatal(err)
+	}
+	ticket, err = a.OpenRDP(host, port, hop)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ws, reply = rdpRequest(t, ticket, ticket.Token)
+	ws.Close()
+	if reply.Error.ErrorCode != 0 {
+		t.Fatalf("after trusting: %+v", a.RDPError(ticket.Token))
+	}
+}
+
+func TestSetResolution(t *testing.T) {
+	a, _ := newTestApp(t)
+	s, err := a.SaveSession(Session{Protocol: "rdp", Host: "win", User: "admin"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.SetResolution(s.ID, "1920x1080"); err != nil {
+		t.Fatal(err)
+	}
+	if list, _ := a.ListSessions(); list[0].Resolution != "1920x1080" {
+		t.Fatalf("list = %+v", list)
+	}
+	if err := a.DeleteSession(s.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.SetResolution(s.ID, "1280x720"); err != nil {
+		t.Fatal(err)
+	}
+	if list, _ := a.ListSessions(); len(list) != 0 {
+		t.Fatalf("a deleted session came back: %+v", list)
 	}
 }

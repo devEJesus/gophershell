@@ -3,7 +3,7 @@
 import { ListSessions, SaveSession, TouchSession, DeleteSession, ScanImports, ImportFile, ImportSessions, ListFolders, CreateFolder, RenameFolder, DeleteFolder, ParseQuickConnect, Platform } from '../wailsjs/go/main/App';
 import { ClipboardSetText } from '../wailsjs/runtime/runtime';
 import { $, el, errText, icon } from './util.js';
-import { tabs } from './state.js';
+import { tabs, views } from './state.js';
 import { alertBox, confirmBox, promptBox, showDialog } from './dialogs.js';
 import { menuFromEvent } from './menu.js';
 import { openLocalShell, openSession } from './connect.js';
@@ -14,11 +14,23 @@ Platform().then((os) => $('#x11-option').classList.toggle('hidden', os !== 'linu
 
 function syncKeyField() {
     const form = $('#session-dialog form');
-    const auth = form.elements.authType.value;
+    const rdp = form.elements.protocol.value === 'rdp';
+    const auth = rdp ? 'password' : form.elements.authType.value;
+    for (const node of form.querySelectorAll('.ssh-only')) node.classList.toggle('hidden', rdp);
+    for (const node of form.querySelectorAll('.rdp-only')) node.classList.toggle('hidden', !rdp);
+    $('#remember-label').textContent = rdp ? 'Remember the password in the system keyring (asked on first connect)' : 'Remember password / passphrase in the system keyring';
+    $('#session-advanced summary').textContent = rdp ? 'Jump host' : 'Jump host, proxy command, start command, port forwards, agent and X11';
     for (const node of form.querySelectorAll('.key-only')) node.classList.toggle('hidden', auth !== 'key');
     form.querySelector('.secret-only').classList.toggle('hidden', auth === 'agent');
 }
 $('#session-dialog select[name=authType]').addEventListener('change', syncKeyField);
+$('#session-dialog select[name=protocol]').addEventListener('change', (e) => {
+    // Follow the type with the port, unless another one was typed.
+    const port = e.target.form.elements.port;
+    const [from, to] = e.target.value === 'rdp' ? ['22', '3389'] : ['3389', '22'];
+    if (port.value === from) port.value = to;
+    syncKeyField();
+});
 
 // Collapsed sidebar folders are a per-machine view preference.
 const COLLAPSED_KEY = 'gophershell.collapsedFolders';
@@ -128,15 +140,18 @@ function sessionMenu(s) {
         { label: 'Edit…', action: () => editSession(s) },
         { label: 'Duplicate', action: () => editSession({ ...s, id: '', name: `${s.name} (copy)` }) },
         { label: 'Move to', items: targets },
-        { label: 'Copy address', hint: `${s.user}@${s.host}`, action: () => ClipboardSetText(`${s.user}@${s.host}${s.port === 22 ? '' : `:${s.port}`}`) },
+        { label: 'Copy address', hint: `${s.user}@${s.host}`, action: () => ClipboardSetText(`${s.user}@${s.host}${s.port === (s.protocol === 'rdp' ? 3389 : 22) ? '' : `:${s.port}`}`) },
         '-',
         { label: 'Delete', danger: true, action: () => deleteSession(s) },
     ];
 }
 
+const newRdp = (folder = '') => editSession({ id: '', folder, protocol: 'rdp', port: 3389 });
+
 function folderMenu(folder) {
     return [
         { label: 'New session here…', action: () => editSession({ id: '', folder, port: 22, authType: 'auto' }) },
+        { label: 'New remote desktop here…', action: () => newRdp(folder) },
         { label: 'New folder inside…', action: () => newFolder(folder) },
         '-',
         { label: 'Rename…', action: () => renameFolder(folder) },
@@ -146,6 +161,7 @@ function folderMenu(folder) {
 
 const listMenu = () => [
     { label: 'New session…', action: () => editSession(null) },
+    { label: 'New remote desktop…', action: () => newRdp() },
     { label: 'New folder…', action: () => newFolder() },
     '-',
     { label: 'Import sessions…', action: () => importSessions() },
@@ -190,12 +206,15 @@ export function renderSessions() {
     const sessions = matchingSessions();
     const searching = $('#session-search').value.trim() !== '';
     const list = $('#session-list');
-    const live = new Set([...tabs].filter((t) => t.state === 'connected' && t.session.id).map((t) => t.session.id));
+    const live = new Set([...tabs, ...views].filter((t) => t.state === 'connected' && t.session.id).map((t) => t.session.id));
 
     const sessionRow = (s, depth) => {
         const row = el('li', {
+            tabindex: '0',
+            'data-key': `s:${s.id}`,
+            onkeydown: (e) => rowKeys(e, () => openSession(s), () => sessionMenu(s)),
             class: `session${live.has(s.id) ? ' live' : ''}`,
-            title: `${s.user}@${s.host}:${s.port}${live.has(s.id) ? ' (connected)' : ''}`,
+            title: `${s.protocol === 'rdp' ? 'Remote desktop: ' : ''}${s.user}@${s.host}:${s.port}${live.has(s.id) ? ' (connected)' : ''}`,
             style: `padding-left: ${8 + depth * 14}px`,
             ...(s.color ? { 'data-color': s.color } : {}),
             draggable: 'true',
@@ -206,14 +225,14 @@ export function renderSessions() {
                 e.dataTransfer.effectAllowed = 'move';
             },
         },
-            icon('server'),
+            icon(s.protocol === 'rdp' ? 'local' : 'server'),
             el('span', { class: 'session-name' }, s.name),
             ...(s.tags ?? []).slice(0, 2).map((t) => el('span', { class: 'tag', title: `Search #${t}`, onclick: (e) => { e.stopPropagation(); searchFor(`#${t}`); } }, t)),
             ...(s.favorite ? [el('span', { class: 'fav-star', title: 'Favorite' }, '★')] : []),
             el('span', { class: 'live-dot' }),
             el('span', { class: 'session-actions' },
-                el('button', { class: 'icon', title: 'Connect', onclick: (e) => { e.stopPropagation(); openSession(s); } }, '▶'),
-                el('button', { class: 'icon', title: 'More actions', onclick: (e) => menuFromEvent(e, sessionMenu(s)) }, '⋯'),
+                el('button', { class: 'icon', title: 'Connect', onclick: (e) => { e.stopPropagation(); openSession(s); } }, icon('play')),
+                el('button', { class: 'icon', title: 'More actions', onclick: (e) => menuFromEvent(e, sessionMenu(s)) }, icon('more')),
             ),
         );
         return row;
@@ -262,6 +281,9 @@ export function renderSessions() {
     const addFolder = (folder, depth) => {
         const open = searching || !collapsedFolders.has(folder);
         const row = el('li', {
+            tabindex: '0',
+            'data-key': `f:${folder}`,
+            onkeydown: (e) => rowKeys(e, () => e.target.click(), () => folderMenu(folder)),
             class: 'folder',
             style: `padding-left: ${4 + depth * 14}px`,
             title: folder,
@@ -288,13 +310,27 @@ export function renderSessions() {
     for (const f of children('')) addFolder(f, 0);
     rows.push(...sessionsIn('').map((s) => sessionRow(s, 0)));
 
+    // Drawing the list again must not lose the keyboard's place.
+    const focused = list.contains(document.activeElement) ? document.activeElement.dataset.key : null;
     list.replaceChildren(...rows);
+    if (focused) [...list.children].find((r) => r.dataset.key === focused)?.focus();
     $('#folder-list').replaceChildren(...allFolders.map((f) => el('option', { value: f })));
     if (allSessions.length === 0) {
         list.append(el('li', { class: 'hint' }, 'No sessions yet. Click + to add one, or type user@host above.'));
     } else if (sessions.length === 0) {
         list.append(el('li', { class: 'hint' }, `No match. Press Enter to connect to "${$('#session-search').value.trim()}".`));
     }
+}
+
+// Enter opens a row, the menu key or Shift+F10 its menu, arrows move.
+function rowKeys(e, open, menu) {
+    if (e.target !== e.currentTarget) return;
+    if (e.key === 'Enter') open();
+    else if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) menuFromEvent(e, menu());
+    else if (e.key === 'ArrowDown') e.target.nextElementSibling?.focus();
+    else if (e.key === 'ArrowUp') e.target.previousElementSibling?.focus();
+    else return;
+    e.preventDefault();
 }
 
 function searchFor(text) {
@@ -352,7 +388,7 @@ function forwardRow(f = { type: 'local', listenPort: '', host: 'localhost', port
         el('span', {}, '→'),
         el('input', { class: 'fwd-host', placeholder: 'target host', spellcheck: 'false', title: 'Target host' }),
         el('input', { class: 'fwd-port fwd-target', type: 'number', min: '1', max: '65535', placeholder: 'port', title: 'Target port' }),
-        el('button', { type: 'button', class: 'icon', title: 'Remove', onclick: () => row.remove() }, '✕'),
+        el('button', { type: 'button', class: 'icon', title: 'Remove', onclick: () => row.remove() }, icon('close')),
     );
     const type = row.querySelector('.fwd-type');
     type.value = f.type;
@@ -391,9 +427,10 @@ export async function editSession(session) {
             form.reset();
             $('#session-dialog-title').textContent = session?.id ? 'Edit session' : 'New session';
             if (session) {
-                for (const key of ['name', 'folder', 'host', 'user', 'port', 'authType', 'keyPath', 'jumpHost', 'proxyCommand', 'color']) {
+                for (const key of ['name', 'folder', 'host', 'user', 'port', 'keyPath', 'jumpHost', 'proxyCommand', 'color', 'protocol', 'domain', 'startCommand']) {
                     form.elements[key].value = session[key] ?? '';
                 }
+                form.elements.authType.value = session.authType || 'auto';
                 form.elements.savePassword.checked = Boolean(session.savePassword);
                 form.elements.forwardAgent.checked = Boolean(session.forwardAgent);
                 form.elements.forwardX11.checked = Boolean(session.forwardX11);
@@ -402,14 +439,16 @@ export async function editSession(session) {
             }
             const forwards = session?.forwards ?? [];
             $('#forward-list').replaceChildren(...forwards.map((f) => forwardRow(f)));
-            $('#session-advanced').open = Boolean(session?.jumpHost || session?.proxyCommand || forwards.length || session?.forwardAgent || session?.forwardX11);
+            $('#session-advanced').open = Boolean(session?.jumpHost || session?.startCommand || session?.proxyCommand || forwards.length || session?.forwardAgent || session?.forwardX11);
             $('#jump-list').replaceChildren(...allSessions
-                .filter((s) => s.id !== session?.id)
+                .filter((s) => s.id !== session?.id && s.protocol !== 'rdp')
                 .map((s) => el('option', { value: `${s.user}@${s.host}:${s.port}` }, s.name)));
             syncKeyField();
         },
         collect: () => ({
             name: form.elements.name.value,
+            protocol: form.elements.protocol.value,
+            domain: form.elements.domain.value,
             folder: form.elements.folder.value,
             host: form.elements.host.value,
             user: form.elements.user.value,
@@ -417,6 +456,7 @@ export async function editSession(session) {
             authType: form.elements.authType.value,
             keyPath: form.elements.keyPath.value,
             jumpHost: form.elements.jumpHost.value,
+            startCommand: form.elements.startCommand.value,
             proxyCommand: form.elements.proxyCommand.value,
             forwards: collectForwards(),
             forwardAgent: form.elements.forwardAgent.checked,
@@ -424,15 +464,15 @@ export async function editSession(session) {
             color: form.elements.color.value,
             favorite: form.elements.favorite.checked,
             tags: form.elements.tags.value.split(',').map((t) => t.trim()).filter(Boolean),
-            savePassword: form.elements.savePassword.checked && form.elements.authType.value !== 'agent',
+            savePassword: form.elements.savePassword.checked && (form.elements.protocol.value === 'rdp' || form.elements.authType.value !== 'agent'),
         }),
     });
     if (action !== 'save') return null;
 
     try {
-        const saved = await SaveSession({ ...data, id: session?.id ?? '', port: Number(data.port) || 22 });
+        const saved = await SaveSession({ resolution: session?.resolution ?? '', ...data, id: session?.id ?? '', port: Number(data.port) || 22 });
         // Open tabs of the session take the new colour now, the rest on reconnect.
-        for (const t of tabs) {
+        for (const t of [...tabs, ...views]) {
             if (saved.id && t.session.id === saved.id) setTabColor(t, saved.color);
         }
         await refreshSessions();
@@ -476,7 +516,7 @@ function showImportDialog(scan) {
             const box = el('input', { type: 'checkbox', 'data-index': i });
             box.checked = !c.exists && !c.duplicate;
             box.disabled = c.exists;
-            const details = [`${s.user}@${s.host}:${s.port}`, authLabels[s.authType] ?? s.authType];
+            const details = [`${s.user}@${s.host}:${s.port}`, s.protocol === 'rdp' ? 'remote desktop' : authLabels[s.authType] ?? s.authType];
             if (s.keyPath) details.push(s.keyPath);
             if (c.exists) details.push('already saved');
             else if (c.duplicate) details.push('duplicate');
@@ -501,7 +541,7 @@ function showImportDialog(scan) {
             $('#import-sources').replaceChildren(...sources);
             $('#import-sources-box').open = scan.candidates.length === 0;
             $('#import-message').textContent = scan.candidates.length === 0
-                ? 'No sessions found. Use "From file…" for a portable MobaXterm.ini or another config file.'
+                ? 'No sessions found. Use "From file…" for a portable MobaXterm.ini, .rdp files or another config file.'
                 : fresh.length
                     ? `Found ${fresh.length} new session(s). Select the ones to add.`
                     : 'All found sessions are already saved.';
@@ -512,7 +552,7 @@ function showImportDialog(scan) {
     });
 }
 
-// Imports from OpenSSH config, MobaXterm.ini and PuTTY (Windows).
+// Imports from OpenSSH config, MobaXterm.ini, .rdp files, Remmina and Windows' registry.
 // On startup the dialog only opens when there are sessions not saved yet.
 export async function importSessions({ startup = false } = {}) {
     let scan;
@@ -522,7 +562,8 @@ export async function importSessions({ startup = false } = {}) {
         if (!startup) await alertBox('Could not scan for sessions', errText(err));
         return;
     }
-    if (startup && !scan.candidates.some((c) => !c.exists && !c.duplicate)) return;
+    // Remote desktops alone do not bring the dialog up: old connections would at every start.
+    if (startup && !scan.candidates.some((c) => !c.exists && !c.duplicate && c.session.protocol !== 'rdp')) return;
 
     for (;;) {
         const { action, data: chosen } = await showImportDialog(scan);

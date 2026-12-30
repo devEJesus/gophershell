@@ -1,6 +1,6 @@
 // The files panel of a tab, with its transfers.
 
-import { EditRemoteFile, EditDiff, StopEdit, ResolveEdit, SftpRename, Write, SftpHome, SftpList, SftpMkdir, SftpRemove, StartDownload, DownloadInto, StartUpload, UploadPaths, CancelTransfer, CopyToServer, ListConnections } from '../wailsjs/go/main/App';
+import { EditRemoteFile, EditDiff, StopEdit, ResolveEdit, SftpRename, Write, SftpHome, SftpList, SftpMkdir, SftpRemove, SftpChmod, StartDownload, DownloadInto, PickUpload, UploadPaths, CancelTransfer, CopyToServer, ListConnections } from '../wailsjs/go/main/App';
 import { EventsOn, ClipboardSetText } from '../wailsjs/runtime/runtime';
 import { $, el, errText, formatSize, icon, joinPath, parentPath, shellQuote } from './util.js';
 import { settings, tabs } from './state.js';
@@ -54,7 +54,7 @@ export function buildSftpPanel(tab) {
     const panel = { root: null, path: null };
     // The local pane shows this computer's folders; items are dragged (or sent with ↑) between the two lists.
     const local = buildLocalPane({
-        upload: (paths) => run(async () => { await UploadPaths(tab.connId, targetDir(), paths); }),
+        upload: (paths) => run(() => sendPaths(targetDir(), paths)),
         download: (remotePath, isDir, dir) => run(async () => {
             await DownloadInto(tab.connId, remotePath, isDir, dir);
             local.refresh();
@@ -80,6 +80,33 @@ export function buildSftpPanel(tab) {
         status.textContent = msg;
         status.classList.toggle('error', isError);
     };
+    // Asks before an upload replaces what is already in the folder.
+    const replaceOK = async (dir, names) => {
+        const there = new Set((await SftpList(tab.connId, dir)).map((e) => e.name));
+        const same = names.filter((n) => there.has(n));
+        if (!same.length) return true;
+        const list = same.slice(0, 8).join('\n') + (same.length > 8 ? `\n… and ${same.length - 8} more` : '');
+        return confirmBox('Already there', `${dir} already has:\n\n${list}\n\nReplace files with the same name?`, { okLabel: 'Replace', risky: true });
+    };
+    const sendPaths = async (dir, paths) => {
+        if (!paths?.length) return;
+        if (await replaceOK(dir, paths.map((p) => p.replace(/[\\/]+$/, '').split(/[\\/]/).pop()))) await UploadPaths(tab.connId, dir, paths);
+    };
+
+    // Permissions in octal, such as 644; the listing shows the current ones.
+    const chmod = (path) => run(async () => {
+        const mode = await promptBox('Permissions', `Octal permissions for ${path}, such as 644 (file) or 755 (script or folder).`, { value: modeOf(path) });
+        if (!mode) return;
+        await SftpChmod(tab.connId, path, mode.trim());
+        await refresh();
+    });
+    // "-rwxr-xr-x" as "755", or "" when the entry is not listed.
+    const modeOf = (path) => {
+        const entry = cache.get(parentPath(path))?.find((e) => joinPath(parentPath(path), e.name) === path);
+        if (!entry?.mode) return '';
+        return entry.mode.slice(-9).match(/.{3}/g).map((t) => (t[0] !== '-' ? 4 : 0) + (t[1] !== '-' ? 2 : 0) + (t[2] !== '-' ? 1 : 0)).join('');
+    };
+
     const run = async (fn) => {
         try {
             await fn();
@@ -130,8 +157,8 @@ export function buildSftpPanel(tab) {
             onclick: (e) => { e.stopPropagation(); fn(); },
         }, label);
         const actions = el('span', { class: 'row-actions' });
-        actions.append(action('↓', entry.isDir ? 'Download folder' : 'Download', () => download(full, entry.isDir)));
-        actions.append(action('✕', 'Delete', () => remove(full, entry.isDir)));
+        actions.append(action(icon('download'), entry.isDir ? 'Download folder' : 'Download', () => download(full, entry.isDir)));
+        actions.append(action(icon('close'), 'Delete', () => remove(full, entry.isDir)));
 
         const guides = Array.from({ length: depth }, () => el('span', { class: 'guide' }));
         const row = el('div', {
@@ -187,7 +214,7 @@ export function buildSftpPanel(tab) {
             e.stopPropagation();
             const { path } = JSON.parse(raw);
             run(async () => {
-                await UploadPaths(tab.connId, dir ?? targetDir(), [path]);
+                await sendPaths(dir ?? targetDir(), [path]);
             });
         });
     }
@@ -255,7 +282,7 @@ export function buildSftpPanel(tab) {
     });
 
     const upload = (dir, folder) => run(async () => {
-        await StartUpload(tab.connId, dir, folder);
+        await sendPaths(dir, await PickUpload(dir, folder));
     });
 
     // Types a command into this tab's shell, as if the user typed it.
@@ -331,6 +358,7 @@ export function buildSftpPanel(tab) {
         { label: 'Copy to server…', action: () => copyToServer(path, false) },
         '-',
         { label: 'Rename…', action: () => rename(path) },
+        { label: 'Permissions…', action: () => chmod(path) },
         { label: 'Copy path', action: () => copyPath(path) },
         '-',
         { label: 'Delete', danger: true, action: () => remove(path, false) },
@@ -347,6 +375,7 @@ export function buildSftpPanel(tab) {
         { label: 'Copy to server…', action: () => copyToServer(path, true) },
         '-',
         { label: 'Rename…', action: () => rename(path) },
+        { label: 'Permissions…', action: () => chmod(path) },
         { label: 'Copy path', action: () => copyPath(path) },
         '-',
         { label: 'Delete', danger: true, action: () => remove(path, true) },
@@ -385,7 +414,7 @@ export function buildSftpPanel(tab) {
         el('div', { class: 'sftp-header' },
             el('span', { class: 'sftp-title' }, 'Files'),
             button('refresh', 'Refresh', () => run(refresh)),
-            button('upload', 'Upload files to selected folder (or drop files here)', () => upload(targetDir(), false)),
+            button('upload', 'Upload files to selected folder', () => upload(targetDir(), false)),
             button('uploadFolder', 'Upload a folder to selected folder', () => upload(targetDir(), true)),
             button('newFolder', 'New folder in selected folder', () => newFolderIn(targetDir())),
             button('local', 'Show this computer next to the server (drag files between them)', () => toggleLocal()),
@@ -429,7 +458,7 @@ export function buildSftpPanel(tab) {
             r = {
                 bar: el('div', { class: 'bar' }),
                 text: el('span', { class: 'transfer-text' }),
-                button: el('button', { class: 'icon', title: 'Cancel' }, '✕'),
+                button: el('button', { class: 'icon', title: 'Cancel' }, icon('close')),
                 last: { done: 0, time: performance.now(), speed: 0 },
             };
             r.button.addEventListener('click', () => {
@@ -517,7 +546,7 @@ export function buildSftpPanel(tab) {
                 } else {
                     StopEdit(ed.id);
                 }
-            } }, '✕');
+            } }, icon('close'));
             r.row = el('div', { class: 'transfer edit' },
                 el('div', { class: 'transfer-line' },
                     el('span', { class: 'transfer-kind' }, '✎'),
@@ -555,10 +584,10 @@ export function buildSftpPanel(tab) {
 
     // Folder for files dropped at `target`: the folder row under the pointer, else the selected folder.
     panel.dropDir = (target) => target?.closest('.tree-row.dir')?.dataset.path ?? targetDir();
-    panel.uploadPaths = (dir, paths) => run(async () => {
-        await UploadPaths(tab.connId, dir, paths);
+    panel.uploadPaths = (dir, paths) => run(() => sendPaths(dir, paths));
+    panel.uploadDropped = (dir, files) => run(async () => {
+        if (await replaceOK(dir, [...files].map((x) => x.name))) await uploadFromPage(tab, dir, files);
     });
-    panel.uploadDropped = (dir, files) => run(() => uploadFromPage(tab, dir, files));
 
     panel.open = () => run(async () => {
         if (settings.followTerminal && tab.cwd) await setRoot(tab.cwd);

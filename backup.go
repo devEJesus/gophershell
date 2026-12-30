@@ -27,6 +27,8 @@ type Backup struct {
 	Settings *Settings `json:"settings"`
 	// KnownHosts are the lines of Gophershell's own known_hosts file.
 	KnownHosts []string `json:"knownHosts,omitempty"`
+	// RDPCerts are the trusted remote desktop certificates.
+	RDPCerts map[string]string `json:"rdpCerts,omitempty"`
 }
 
 // RestoreResult says what RestoreBackup added.
@@ -61,6 +63,9 @@ func (a *App) collectBackup() (Backup, error) {
 				b.KnownHosts = append(b.KnownHosts, line)
 			}
 		}
+	}
+	if pins, err := readPins(a.rdpPinsPath()); err == nil && len(pins) > 0 {
+		b.RDPCerts = pins
 	}
 	// A restored session has no keyring entry on the new machine.
 	for i := range b.Sessions {
@@ -190,6 +195,22 @@ func (a *App) RestoreBackup(b Backup, withSettings bool) (RestoreResult, error) 
 		}
 		haveSnippet[snippetKey(s)] = true
 		res.Snippets++
+	}
+
+	// Certificates this machine already knows are kept.
+	if len(b.RDPCerts) > 0 {
+		pins, err := readPins(a.rdpPinsPath())
+		if err != nil {
+			return res, err
+		}
+		for k, v := range b.RDPCerts {
+			if _, ok := pins[k]; !ok {
+				pins[k] = v
+			}
+		}
+		if err := writePins(a.rdpPinsPath(), pins); err != nil {
+			return res, err
+		}
 	}
 
 	if res.Hosts, err = a.mergeKnownHosts(b.KnownHosts); err != nil {

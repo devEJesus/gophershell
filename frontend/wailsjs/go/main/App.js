@@ -82,6 +82,10 @@ export function ExportBackup() {
   return window['go']['main']['App']['ExportBackup']();
 }
 
+export function FinishUpload(arg1, arg2, arg3) {
+  return window['go']['main']['App']['FinishUpload'](arg1, arg2, arg3);
+}
+
 export function ForgetSecret(arg1) {
   return window['go']['main']['App']['ForgetSecret'](arg1);
 }
@@ -170,8 +174,8 @@ export function OpenLogFolder() {
   return window['go']['main']['App']['OpenLogFolder']();
 }
 
-export function OpenRDP(arg1, arg2) {
-  return window['go']['main']['App']['OpenRDP'](arg1, arg2);
+export function OpenRDP(arg1, arg2, arg3) {
+  return window['go']['main']['App']['OpenRDP'](arg1, arg2, arg3);
 }
 
 export function OpenURL(arg1) {
@@ -182,8 +186,16 @@ export function ParseQuickConnect(arg1) {
   return window['go']['main']['App']['ParseQuickConnect'](arg1);
 }
 
+export function PickUpload(arg1, arg2) {
+  return window['go']['main']['App']['PickUpload'](arg1, arg2);
+}
+
 export function Platform() {
   return window['go']['main']['App']['Platform']();
+}
+
+export function RDPError(arg1) {
+  return window['go']['main']['App']['RDPError'](arg1);
 }
 
 export function RememberSecret(arg1, arg2) {
@@ -246,8 +258,20 @@ export function ServerStats(arg1) {
   return window['go']['main']['App']['ServerStats'](arg1);
 }
 
+export function SessionSecret(arg1) {
+  return window['go']['main']['App']['SessionSecret'](arg1);
+}
+
 export function SetJumpSecret(arg1, arg2) {
   return window['go']['main']['App']['SetJumpSecret'](arg1, arg2);
+}
+
+export function SetResolution(arg1, arg2) {
+  return window['go']['main']['App']['SetResolution'](arg1, arg2);
+}
+
+export function SftpChmod(arg1, arg2, arg3) {
+  return window['go']['main']['App']['SftpChmod'](arg1, arg2, arg3);
 }
 
 export function SftpHome(arg1) {
@@ -294,10 +318,6 @@ export function StartTunnel(arg1) {
   return window['go']['main']['App']['StartTunnel'](arg1);
 }
 
-export function StartUpload(arg1, arg2, arg3) {
-  return window['go']['main']['App']['StartUpload'](arg1, arg2, arg3);
-}
-
 export function StopEdit(arg1) {
   return window['go']['main']['App']['StopEdit'](arg1);
 }
@@ -316,6 +336,10 @@ export function TouchSession(arg1) {
 
 export function TrustChangedHostKey(arg1) {
   return window['go']['main']['App']['TrustChangedHostKey'](arg1);
+}
+
+export function TrustRDPCertificate(arg1) {
+  return window['go']['main']['App']['TrustRDPCertificate'](arg1);
 }
 
 export function UploadChunk(arg1, arg2, arg3, arg4) {

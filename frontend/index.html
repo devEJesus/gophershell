@@ -11,11 +11,11 @@
         <div class="sidebar-header">
             <span>Sessions</span>
             <span>
-                <button id="open-local" class="icon" title="Local shell (Ctrl+Shift+T)">&gt;_</button>
-                <button id="open-keys" class="icon" title="SSH keys: create a key, copy it or put it on a server">🔑</button>
-                <button id="import-sessions" class="icon" title="Import sessions (OpenSSH, PuTTY, MobaXterm)">⇣</button>
-                <button id="new-folder" class="icon" title="New folder"><svg viewBox="0 0 16 16" width="15" height="15"><path d="M1.5 3h4.2l1.5 1.5h7.3v8.5h-13z M8 7v4M6 9h4" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg></button>
-                <button id="new-session" class="icon" title="New session">+</button>
+                <button id="open-local" class="icon" title="Local shell (Ctrl+Shift+T)" data-icon="terminal" aria-label="Local shell (Ctrl+Shift+T)"></button>
+                <button id="open-keys" class="icon" title="SSH keys: create a key, copy it or put it on a server" data-icon="sshKey" aria-label="SSH keys: create a key, copy it or put it on a server"></button>
+                <button id="import-sessions" class="icon" title="Import sessions (OpenSSH, PuTTY, MobaXterm, Remote Desktop, Remmina)" data-icon="import" aria-label="Import sessions (OpenSSH, PuTTY, MobaXterm, Remote Desktop, Remmina)"></button>
+                <button id="new-folder" class="icon" title="New folder" data-icon="newFolder" aria-label="New folder"></button>
+                <button id="new-session" class="icon" title="New session" data-icon="plus" aria-label="New session"></button>
             </span>
         </div>
         <div class="sidebar-search">
@@ -23,23 +23,24 @@
         </div>
         <ul id="session-list"></ul>
         <div class="sidebar-footer">
-            <button id="open-settings" class="icon" title="Settings">⚙ Settings</button>
-            <button id="open-snippets" class="icon" title="Snippets (Ctrl+Shift+S)">⌘ Snippets</button>
-            <button id="open-tunnels" class="icon" title="Tunnels: port forwards of open connections">⇄ Tunnels</button>
+            <button id="open-settings" class="icon" title="Settings" data-icon="gear">Settings</button>
+            <button id="open-snippets" class="icon" title="Snippets (Ctrl+Shift+S)" data-icon="snippet">Snippets</button>
+            <button id="open-tunnels" class="icon" title="Tunnels: port forwards of open connections" data-icon="forward">Tunnels</button>
         </div>
     </aside>
     <main>
         <div id="tabbar">
             <div id="tabs"></div>
-            <button id="broadcast" class="icon hidden" title="Type in all tabs at once (Ctrl+Shift+B)">⇶ All tabs</button>
-            <button id="open-palette" class="icon" title="Command palette: connect, switch tabs, run actions (Ctrl+Shift+P)">⌕ Commands</button>
+            <button id="broadcast" class="icon hidden" title="Type in all tabs at once (Ctrl+Shift+B)" data-icon="broadcast"><span class="label">All tabs</span></button>
+            <button id="open-palette" class="icon" title="Command palette: connect, switch tabs, run actions (Ctrl+Shift+P)" data-icon="search">Commands</button>
         </div>
         <div id="panes">
             <div id="empty">
                 <h1>Gophershell</h1>
                 <p>Double-click a session to connect, or click <b>+</b> to add one.</p>
                 <p class="muted">Ctrl+Shift+C / Ctrl+Shift+V to copy and paste in the terminal.</p>
-                <p class="muted">Ctrl+Shift+P finds sessions, tabs and actions.</p>
+                <p class="muted">Ctrl+Shift+P finds sessions, tabs and actions. Right-click a session, tab or file for more.</p>
+                <p class="muted">For a remote desktop, click <b>+</b> and choose the type.</p>
             </div>
         </div>
     </main>
@@ -48,6 +49,12 @@
 <dialog id="session-dialog">
     <form method="dialog">
         <h2 id="session-dialog-title">New session</h2>
+        <label>Type
+            <select name="protocol">
+                <option value="">SSH</option>
+                <option value="rdp">Remote desktop (RDP), experimental</option>
+            </select>
+        </label>
         <div class="row">
             <label class="grow">Name <input name="name" placeholder="optional"></label>
             <label class="grow">Folder <input name="folder" list="folder-list" placeholder="optional"></label>
@@ -62,7 +69,8 @@
             <label class="grow">User <input name="user" required></label>
             <label class="port">Port <input name="port" type="number" min="1" max="65535" value="22"></label>
         </div>
-        <label>Authentication
+        <label class="rdp-only">Domain <input name="domain" placeholder="optional" spellcheck="false"></label>
+        <label class="ssh-only">Authentication
             <select name="authType">
                 <option value="auto">Automatic (agent, default keys, then password)</option>
                 <option value="password">Password</option>
@@ -72,7 +80,7 @@
         </label>
         <label class="key-only">Key file <input name="keyPath" placeholder="~/.ssh/id_ed25519"></label>
         <p class="muted hint key-only">No key yet? The 🔑 button above the session list creates one and puts it on a server.</p>
-        <label class="check secret-only"><input name="savePassword" type="checkbox"> Remember password / passphrase in the system keyring</label>
+        <label class="check secret-only"><input name="savePassword" type="checkbox"> <span id="remember-label">Remember password / passphrase in the system keyring</span></label>
         <div class="color-field">
             <span>Colour</span>
             <div class="color-picker" role="radiogroup" aria-label="Colour">
@@ -91,6 +99,9 @@
             <label>Jump host <input name="jumpHost" list="jump-list" spellcheck="false" placeholder="user@bastion:22 — several separated by commas"></label>
             <datalist id="jump-list"></datalist>
             <p class="muted hint">A jump host that is also a saved session logs in like that session. Others use ssh-agent and default keys, then ask for a password.</p>
+            <div class="ssh-only">
+            <label>Start command <input name="startCommand" spellcheck="false" placeholder="e.g. tmux attach || tmux"></label>
+            <p class="muted hint">Typed into the shell after every login.</p>
             <label>Proxy command <input name="proxyCommand" spellcheck="false" placeholder="e.g. aws ssm start-session --target %h --document-name AWS-StartSSHSession --parameters portNumber=%p"></label>
             <p class="muted hint">Instead of a direct connection, runs this command and talks SSH through its input and output (OpenSSH's ProxyCommand, for AWS SSM, Cloudflare Access, HTTP proxies and the like). <code>%h</code>, <code>%p</code> and <code>%r</code> become the host, port and user. The command runs on this computer when you connect; use it only for commands you trust. Not together with a jump host.</p>
             <div class="forwards-head">
@@ -104,6 +115,7 @@
             <div id="x11-option">
                 <label class="check"><input name="forwardX11" type="checkbox"> Forward X11 (ssh -X)</label>
                 <p class="muted hint">Programs with a window that you start on the server open on this computer's screen. Needs <code>X11Forwarding yes</code> and <code>xauth</code> on the server, and an X server here (XWayland on Wayland). Only for servers you trust: a program on the server can then watch your keyboard and screen. Linux only.</p>
+            </div>
             </div>
         </details>
         <menu>
@@ -377,6 +389,7 @@
         <p id="snippet-empty" class="muted hidden">No snippets yet. Save a command you use often with <b>New snippet</b>.</p>
         <label class="check"><input id="snippet-all" type="checkbox"> Send to all open tabs</label>
         <label class="check"><input id="snippet-collect" type="checkbox"> Collect the output in a results list instead of typing it (servers only)</label>
+        <p id="snippet-target" class="hint" role="status"></p>
         <p class="muted hint">Enter or click sends the snippet. ↑ ↓ choose.</p>
         <menu>
             <button type="button" id="snippet-new" class="left">New snippet</button>

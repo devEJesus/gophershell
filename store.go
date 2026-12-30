@@ -13,16 +13,24 @@ import (
 
 // Session is a saved connection profile. Passwords and passphrases are never stored.
 type Session struct {
-	ID       string `json:"id"`
-	Name     string `json:"name"`
-	Host     string `json:"host"`
-	Port     int    `json:"port"`
-	User     string `json:"user"`
-	AuthType string `json:"authType"` // "password", "key", "agent" or "auto" (agent, default keys, then password)
-	KeyPath  string `json:"keyPath"`
-	Folder   string `json:"folder"` // sidebar group; "" = top level
+	ID string `json:"id"`
+	// Protocol is "rdp" for a remote desktop session and empty for SSH.
+	Protocol string `json:"protocol,omitempty"`
+	// Domain is the Windows domain of a remote desktop account, if any.
+	Domain string `json:"domain,omitempty"`
+	// Resolution of a remote desktop as "1920x1080"; empty fits the window.
+	Resolution string `json:"resolution,omitempty"`
+	Name       string `json:"name"`
+	Host       string `json:"host"`
+	Port       int    `json:"port"`
+	User       string `json:"user"`
+	AuthType   string `json:"authType"` // "password", "key", "agent" or "auto" (agent, default keys, then password)
+	KeyPath    string `json:"keyPath"`
+	Folder     string `json:"folder"` // sidebar group; "" = top level
 	// SavePassword keeps the password or key passphrase in the OS keyring.
 	SavePassword bool `json:"savePassword"`
+	// StartCommand is typed into the shell after connecting, such as "tmux attach".
+	StartCommand string `json:"startCommand,omitempty"`
 	// JumpHost is an OpenSSH ProxyJump list: "[user@]host[:port]", several hops
 	// separated by commas, connected in order. Empty means a direct connection.
 	JumpHost string `json:"jumpHost"`
@@ -68,6 +76,8 @@ func cleanTags(tags []string) []string {
 	}
 	return out
 }
+
+const protocolRDP = "rdp"
 
 // sessionColors are the colours a session can be marked with.
 var sessionColors = map[string]bool{"red": true, "orange": true, "yellow": true, "green": true, "blue": true, "purple": true}
@@ -132,13 +142,25 @@ func (a *App) SaveSession(s Session) (Session, error) {
 	if s.Host == "" || s.User == "" {
 		return s, errors.New("host and user are required")
 	}
-	if s.Port <= 0 || s.Port > 65535 {
-		s.Port = 22
+	s.Domain = strings.TrimSpace(s.Domain)
+	if s.Protocol == protocolRDP {
+		if s.Port <= 0 || s.Port > 65535 {
+			s.Port = 3389
+		}
+		// Only SSH has these. A jump host is allowed for both.
+		s.AuthType, s.KeyPath, s.ProxyCommand, s.StartCommand = "password", "", "", ""
+		s.Forwards, s.ForwardAgent, s.ForwardX11 = nil, false, false
+	} else {
+		s.Protocol, s.Domain, s.Resolution = "", "", ""
+		if s.Port <= 0 || s.Port > 65535 {
+			s.Port = 22
+		}
 	}
 	if s.Name == "" {
 		s.Name = s.User + "@" + s.Host
 	}
 	s.JumpHost = strings.TrimSpace(s.JumpHost)
+	s.StartCommand = strings.TrimSpace(s.StartCommand)
 	if _, err := parseJumpHosts(s.JumpHost, s.User); err != nil {
 		return s, err
 	}
@@ -195,6 +217,25 @@ func (a *App) SaveSession(s Session) (Session, error) {
 		_ = a.ForgetSecret(s.ID)
 	}
 	return s, nil
+}
+
+// SetResolution changes only the desktop size of a saved session; a deleted
+// session stays deleted.
+func (a *App) SetResolution(id, resolution string) error {
+	a.store.mu.Lock()
+	defer a.store.mu.Unlock()
+
+	list, err := a.store.load()
+	if err != nil {
+		return err
+	}
+	for i := range list {
+		if list[i].ID == id && list[i].Protocol == protocolRDP {
+			list[i].Resolution = resolution
+			return a.store.save(list)
+		}
+	}
+	return nil
 }
 
 func (a *App) DeleteSession(id string) error {

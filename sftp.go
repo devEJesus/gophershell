@@ -1,10 +1,12 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/pkg/sftp"
@@ -94,6 +96,19 @@ func (a *App) SftpRename(id, from, to string) error {
 		return err
 	}
 	return client.Rename(from, to)
+}
+
+// SftpChmod sets the permissions of a file or folder from octal digits, such as "644".
+func (a *App) SftpChmod(id, p, mode string) error {
+	bits, err := strconv.ParseUint(mode, 8, 32)
+	if err != nil || bits > 0o777 {
+		return errors.New("enter three octal digits, such as 644 or 755")
+	}
+	client, err := a.sftpClient(id)
+	if err != nil {
+		return err
+	}
+	return client.Chmod(p, os.FileMode(bits))
 }
 
 // SftpMkdirAll creates dir and any missing parents.

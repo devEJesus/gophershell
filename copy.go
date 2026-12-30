@@ -156,15 +156,6 @@ func copyOne(ctx context.Context, src, dst *sftp.Client, from, to string, mode f
 	if err != nil {
 		return err
 	}
-	if err = dst.PosixRename(part, to); err == nil {
-		return nil
-	}
-	// Without the posix-rename extension a rename does not replace a file.
-	if info, serr := dst.Lstat(to); serr == nil && !info.IsDir() {
-		if rerr := dst.Remove(to); rerr != nil {
-			return rerr
-		}
-	}
-	err = dst.Rename(part, to)
+	err = replaceRemote(dst, part, to)
 	return err
 }

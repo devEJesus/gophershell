@@ -2,7 +2,7 @@
 
 import { THEMES, resolveTheme, applyUiTheme, onSystemThemeChange } from './themes.js';
 import { Version, ConfigFolder, OpenConfigFolder, OpenURL, GetSettings, SaveSettings, DefaultSettings, ListFonts, OpenLogFolder, ListKnownHosts, RemoveKnownHost, ExportBackup, OpenBackup, RestoreBackup } from '../wailsjs/go/main/App';
-import { $, el, errText } from './util.js';
+import { $, el, errText, icon } from './util.js';
 import { settings, tabs } from './state.js';
 import { alertBox, showDialog } from './dialogs.js';
 import { refreshSessions } from './sessions.js';
@@ -84,7 +84,7 @@ function ruleRow(rule = { name: '', pattern: '', color: 'red', ignoreCase: false
     const row = el('div', { class: 'forward-row rule-row' },
         pattern, color,
         el('label', { class: 'check', title: 'Ignore upper and lower case' }, ignoreCase, 'Aa'),
-        el('button', { type: 'button', class: 'icon', title: 'Remove', onclick: () => { row.remove(); onSettingsEdited(); } }, '✕'),
+        el('button', { type: 'button', class: 'icon', title: 'Remove', onclick: () => { row.remove(); onSettingsEdited(); } }, icon('close')),
     );
     pattern.addEventListener('input', () => {
         try {
@@ -388,6 +388,8 @@ const SHORTCUTS = [
     ['Ctrl+Shift+P', 'Command palette: sessions, tabs, actions, settings'],
     ['Ctrl+Shift+S', 'Snippets'],
     ['Ctrl+Shift+B', 'Type in all tabs at once'],
+    ['Ctrl+Tab / Ctrl+Shift+Tab', 'Next / previous tab'],
+    ['Ctrl+Shift+W', 'Close the tab'],
     ['Ctrl+= / Ctrl+- / Ctrl+0', 'Bigger / smaller / default font'],
     ['Ctrl + mouse wheel', 'Bigger / smaller font'],
     ['Enter (closed tab)', 'Reconnect'],

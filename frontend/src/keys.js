@@ -71,6 +71,7 @@ async function refresh() {
     select.replaceChildren(...(conns ?? []).map((c) => el('option', { value: c.id }, c.name)));
     if ([...select.options].some((o) => o.value === chosen)) select.value = chosen;
     select.disabled = !hasConnection;
+    select.classList.toggle('hidden', !hasConnection);
     return keys ?? [];
 }
 

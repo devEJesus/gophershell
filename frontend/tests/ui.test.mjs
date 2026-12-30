@@ -552,7 +552,8 @@ test('performance page shows server numbers over the terminal and goes back', as
   const page = await app.open({ noFiles: true });
   await connect(page, 'web-01');
   await waitForText(page, 'web-01:~$');
-  await page.click('.tab button[title^="Performance"]');
+  await page.click('.tab button[title="More actions"]');
+  await clickText(page, '.menu-item', 'Performance');
   await waitFor(page, () => document.querySelector('.pane:not(.hidden) .perf:not(.hidden) .perf-big')?.textContent === '25%');
   assert.match(await page.$eval('.perf-info', (n) => n.textContent), /web-01 · Linux · up 1d 2h · 4 cores/);
   assert.equal(await page.$eval('.perf-disk-name', (n) => n.textContent), '/');
@@ -771,5 +772,58 @@ test('the command palette opens the keys window and the session dialog points to
   assert.equal(await page.$eval('#session-dialog p.key-only', (n) => n.classList.contains('hidden')), false);
   await page.select('#session-dialog select[name=authType]', 'password');
   assert.equal(await page.$eval('#session-dialog p.key-only', (n) => n.classList.contains('hidden')), true);
+  await page.close();
+});
+
+test('a remote desktop session is created from the sidebar list menu', async () => {
+  const page = await app.open();
+  await page.click('#new-session');
+  await waitFor(page, () => document.querySelector('#session-dialog[open]'));
+  await page.select('#session-dialog select[name=protocol]', 'rdp');
+  assert.equal(await page.$eval('#session-dialog input[name=port]', (n) => n.value), '3389');
+  // Only the jump host is left of the advanced settings.
+  assert.equal(await page.$eval('#session-advanced input[name=startCommand]', (n) => n.closest('.ssh-only').classList.contains('hidden')), true);
+  assert.equal(await page.$eval('#session-dialog input[name=domain]', (n) => n.closest('label').classList.contains('hidden')), false);
+  await page.type('#session-dialog input[name=host]', 'win.example');
+  await page.type('#session-dialog input[name=user]', 'admin');
+  await page.click('#session-dialog button[value=save]');
+  await waitFor(page, () => window.__calls.some((c) => c[0] === 'SaveSession'));
+  const saved = await page.evaluate(() => window.__calls.find((c) => c[0] === 'SaveSession')[1]);
+  assert.deepEqual([saved.protocol, saved.host, saved.port, saved.user], ['rdp', 'win.example', 3389, 'admin']);
+  assert.deepEqual(page.errors, []);
+  await page.close();
+});
+
+test('tabs can be switched, reordered in the palette and closed from the keyboard', async () => {
+  const page = await app.open({ noFiles: true });
+  await connect(page, 'web-01');
+  await combo(page, 'KeyT');
+  await waitFor(page, () => document.querySelectorAll('#tabs .tab').length === 2);
+  const active = () => page.$eval('#tabs .tab.active .tab-label', (n) => n.textContent);
+  const second = await active();
+  await page.keyboard.down('Control');
+  await page.keyboard.press('Tab');
+  await page.keyboard.up('Control');
+  await sleep(200);
+  assert.notEqual(await active(), second);
+  await combo(page, 'KeyW');
+  await waitFor(page, () => document.querySelectorAll('#tabs .tab').length === 1);
+  assert.equal(await active(), second);
+  assert.deepEqual(page.errors, []);
+  await page.close();
+});
+
+test('the sidebar works from the keyboard', async () => {
+  const page = await app.open({ noFiles: true });
+  await page.focus('#session-list li.session');
+  await page.keyboard.press('Enter');
+  await waitFor(page, () => document.querySelectorAll('#tabs .tab').length === 1);
+  await page.focus('#session-list li.session');
+  await page.keyboard.down('Shift');
+  await page.keyboard.press('F10');
+  await page.keyboard.up('Shift');
+  await waitFor(page, () => document.activeElement?.classList.contains('menu-item'));
+  await page.keyboard.press('Escape');
+  assert.deepEqual(page.errors, []);
   await page.close();
 });

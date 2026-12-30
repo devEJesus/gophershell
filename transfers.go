@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -147,24 +148,17 @@ func (a *App) StartDownload(connID, remotePath string, isDir bool) (string, erro
 	}), nil
 }
 
-// StartUpload asks for local files (or one folder) and uploads them into remoteDir.
-// It returns the transfer ID, or "" when the user cancels.
-func (a *App) StartUpload(connID, remoteDir string, folder bool) (string, error) {
-	var paths []string
-	var err error
+// PickUpload asks for local files (or one folder) to upload into remoteDir and
+// returns their paths, so the window can ask before anything is replaced.
+func (a *App) PickUpload(remoteDir string, folder bool) ([]string, error) {
 	if folder {
-		var dir string
-		dir, err = runtime.OpenDirectoryDialog(a.ctx, runtime.OpenDialogOptions{Title: "Upload a folder to " + remoteDir})
-		if dir != "" {
-			paths = []string{dir}
+		dir, err := runtime.OpenDirectoryDialog(a.ctx, runtime.OpenDialogOptions{Title: "Upload a folder to " + remoteDir})
+		if err != nil || dir == "" {
+			return []string{}, err
 		}
-	} else {
-		paths, err = runtime.OpenMultipleFilesDialog(a.ctx, runtime.OpenDialogOptions{Title: "Upload to " + remoteDir})
+		return []string{dir}, nil
 	}
-	if err != nil || len(paths) == 0 {
-		return "", err
-	}
-	return a.UploadPaths(connID, remoteDir, paths)
+	return runtime.OpenMultipleFilesDialog(a.ctx, runtime.OpenDialogOptions{Title: "Upload to " + remoteDir})
 }
 
 // UploadPaths uploads local files and folders into remoteDir in the background.
@@ -251,18 +245,73 @@ func uploadOne(ctx context.Context, client *sftp.Client, localPath, remotePath s
 		return err
 	}
 	defer src.Close()
-	dst, err := client.Create(remotePath)
+	// The new content goes next to the target and replaces it only when complete,
+	// so a failed or cancelled upload leaves an existing file as it was.
+	target := resolveLink(client, remotePath)
+	old, statErr := client.Stat(target)
+	part := target + "." + newID() + copyPartSuffix
+	dst, err := client.OpenFile(part, os.O_WRONLY|os.O_CREATE|os.O_EXCL)
+	inPlace := false
 	if err != nil {
-		return err
+		// A writable file in a folder we cannot add to can only be written over.
+		if statErr != nil || !errors.Is(err, os.ErrPermission) {
+			return err
+		}
+		if dst, err = client.OpenFile(target, os.O_WRONLY|os.O_TRUNC); err != nil {
+			return err
+		}
+		inPlace = true
+	} else if statErr == nil {
+		_ = dst.Chmod(old.Mode().Perm())
 	}
 	_, err = dst.ReadFromWithConcurrency(&progressReader{ctx: ctx, r: src, add: add}, uploadConcurrency)
 	if cerr := dst.Close(); err == nil {
 		err = cerr
 	}
+	if inPlace {
+		return err
+	}
+	if err == nil {
+		err = replaceRemote(client, part, target)
+	}
 	if err != nil {
-		_ = client.Remove(remotePath) // don't leave a truncated file behind
+		_ = client.Remove(part)
 	}
 	return err
+}
+
+// resolveLink follows symlinks, so that writing to one changes the file it
+// points to and keeps the link.
+func resolveLink(client *sftp.Client, p string) string {
+	for range 8 {
+		info, err := client.Lstat(p)
+		if err != nil || info.Mode()&os.ModeSymlink == 0 {
+			break
+		}
+		to, err := client.ReadLink(p)
+		if err != nil {
+			break
+		}
+		if !path.IsAbs(to) {
+			to = path.Join(path.Dir(p), to)
+		}
+		p = to
+	}
+	return p
+}
+
+// replaceRemote renames part over target.
+func replaceRemote(client *sftp.Client, part, target string) error {
+	if err := client.PosixRename(part, target); err == nil {
+		return nil
+	}
+	// Without the posix-rename extension a rename does not replace a file.
+	if info, err := client.Lstat(target); err == nil && !info.IsDir() {
+		if err := client.Remove(target); err != nil {
+			return err
+		}
+	}
+	return client.Rename(part, target)
 }
 
 // downloadTree copies a remote file to localDest, or a remote folder (recursively)
@@ -346,16 +395,28 @@ func downloadOne(ctx context.Context, client *sftp.Client, remotePath, localPath
 		return err
 	}
 	defer src.Close()
-	dst, err := os.Create(localPath)
+	// As for uploads: an existing file is replaced only by a complete one.
+	target := localPath
+	if real, err := filepath.EvalSymlinks(localPath); err == nil {
+		target = real
+	}
+	part := target + "." + newID() + copyPartSuffix
+	dst, err := os.OpenFile(part, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o666)
 	if err != nil {
 		return err
+	}
+	if old, err := os.Stat(target); err == nil {
+		_ = dst.Chmod(old.Mode().Perm())
 	}
 	_, err = src.WriteTo(&progressWriter{ctx: ctx, w: dst, add: add})
 	if cerr := dst.Close(); err == nil {
 		err = cerr
 	}
+	if err == nil {
+		err = os.Rename(part, target)
+	}
 	if err != nil {
-		_ = os.Remove(localPath) // don't leave a truncated file behind
+		_ = os.Remove(part)
 	}
 	return err
 }
@@ -389,6 +450,19 @@ func (p *progressWriter) Write(b []byte) (int, error) {
 	n, err := p.w.Write(b)
 	p.add(int64(n))
 	return n, err
+}
+
+// FinishUpload puts a file uploaded in chunks under its temporary name in place.
+func (a *App) FinishUpload(connID, part, remotePath string) error {
+	client, err := a.sftpClient(connID)
+	if err != nil {
+		return err
+	}
+	target := resolveLink(client, remotePath)
+	if old, err := client.Stat(target); err == nil {
+		_ = client.Chmod(part, old.Mode().Perm())
+	}
+	return replaceRemote(client, part, target)
 }
 
 // UploadChunk writes base64 data at offset into remotePath; offset 0 creates or

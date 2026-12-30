@@ -110,6 +110,7 @@
     DefaultSettings: async () => ({ ...settings }),
     SaveSettings: async (s) => { calls.push(['SaveSettings', s]); return Object.assign(settings, s); },
     StartLog: async (id, name) => { calls.push(['StartLog', id, name]); return `/home/me/.config/gophershell/logs/${name}_2026-12-11_14-32-07.log`; },
+    SessionSecret: async (id) => { calls.push(['SessionSecret', id]); return ''; },
     TouchSession: async (id) => { calls.push(['TouchSession', id]); },
     SaveSession: async (s) => { calls.push(['SaveSession', s]); return s; },
     ScanImports: async () => opts.importScan ?? { candidates: [], sources: [] },
@@ -122,6 +123,10 @@
       calls.push(['EditRemoteFile', connId, path]);
       return { id: 'e1', connId, path, name: path.split('/').pop(), state: 'open', error: '', saved: 0 };
     },
+    PickUpload: async () => [],
+    FinishUpload: async () => {},
+    SftpChmod: async (...a) => { calls.push(['SftpChmod', ...a]); },
+    RDPError: async () => ({ message: '', changed: '' }),
     UploadPaths: async (connId, dir, paths) => { calls.push(['UploadPaths', connId, dir, paths]); return 't0'; },
     CopyToServer: async (from, path, isDir, to, dir) => { calls.push(['CopyToServer', from, path, isDir, to, dir]); return 't1'; },
     AckOutput: async (id, n) => { calls.push(['AckOutput', id, n]); },

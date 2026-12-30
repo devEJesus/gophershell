@@ -136,6 +136,9 @@ export namespace main {
 	}
 	export class Session {
 	    id: string;
+	    protocol?: string;
+	    domain?: string;
+	    resolution?: string;
 	    name: string;
 	    host: string;
 	    port: number;
@@ -144,6 +147,7 @@ export namespace main {
 	    keyPath: string;
 	    folder: string;
 	    savePassword: boolean;
+	    startCommand?: string;
 	    jumpHost: string;
 	    proxyCommand: string;
 	    forwards: Forward[];
@@ -161,6 +165,9 @@ export namespace main {
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.id = source["id"];
+	        this.protocol = source["protocol"];
+	        this.domain = source["domain"];
+	        this.resolution = source["resolution"];
 	        this.name = source["name"];
 	        this.host = source["host"];
 	        this.port = source["port"];
@@ -169,6 +176,7 @@ export namespace main {
 	        this.keyPath = source["keyPath"];
 	        this.folder = source["folder"];
 	        this.savePassword = source["savePassword"];
+	        this.startCommand = source["startCommand"];
 	        this.jumpHost = source["jumpHost"];
 	        this.proxyCommand = source["proxyCommand"];
 	        this.forwards = this.convertValues(source["forwards"], Forward);
@@ -208,6 +216,7 @@ export namespace main {
 	    snippets: Snippet[];
 	    settings?: Settings;
 	    knownHosts?: string[];
+	    rdpCerts?: Record<string, string>;
 	
 	    static createFrom(source: any = {}) {
 	        return new Backup(source);
@@ -224,6 +233,7 @@ export namespace main {
 	        this.snippets = this.convertValues(source["snippets"], Snippet);
 	        this.settings = this.convertValues(source["settings"], Settings);
 	        this.knownHosts = source["knownHosts"];
+	        this.rdpCerts = source["rdpCerts"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -525,6 +535,20 @@ export namespace main {
 	        this.name = source["name"];
 	        this.cpu = source["cpu"];
 	        this.mem = source["mem"];
+	    }
+	}
+	export class RDPFailure {
+	    message: string;
+	    changed: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new RDPFailure(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.message = source["message"];
+	        this.changed = source["changed"];
 	    }
 	}
 	export class RDPTicket {

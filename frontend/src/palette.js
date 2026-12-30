@@ -3,11 +3,11 @@
 
 import { ListSnippets, OpenConfigFolder, OpenLogFolder, ExportBackup } from '../wailsjs/go/main/App';
 import { $, el, errText } from './util.js';
-import { settings, tabs } from './state.js';
+import { settings, tabs, views } from './state.js';
 import { alertBox, showDialog } from './dialogs.js';
 import { allSessions, editSession, importSessions, newFolder } from './sessions.js';
 import { openSettings, saveSettings } from './settings.js';
-import { activate, activeTab, closeTab, zoomFont } from './tabs.js';
+import { activeTab, closeShownTab, closeTab, orderedTabs, select, stepTab, zoomFont } from './tabs.js';
 import { connectTab, duplicateTab, openLocalShell, openSession } from './connect.js';
 import { toggleSplit } from './split.js';
 import { broadcast, setBroadcast } from './broadcast.js';
@@ -38,12 +38,13 @@ function paletteItems(snippets) {
     const tab = activeTab;
     const connected = tab?.state === 'connected';
     const items = [];
-    for (const t of tabs) {
-        if (t === tab) continue;
-        items.push({ group: 'Tab', label: t.label.textContent, detail: t.session.local ? 'local shell' : `${t.session.user}@${t.session.host}`, run: () => activate(t) });
+    for (const t of orderedTabs()) {
+        if (t.header.classList.contains('active')) continue;
+        const what = t.session.local ? 'local shell' : `${t.term ? '' : 'remote desktop '}${t.session.user}@${t.session.host}`;
+        items.push({ group: 'Tab', label: t.label.textContent, detail: what, run: () => select(t) });
     }
     for (const s of allSessions) {
-        items.push({ group: 'Connect', label: s.name, detail: `${s.user}@${s.host}${s.port === 22 ? '' : `:${s.port}`}`, words: `${s.folder} ${(s.tags ?? []).join(' ')}`, color: s.color, run: () => openSession(s) });
+        items.push({ group: 'Connect', label: s.name, detail: s.protocol === 'rdp' ? `RDP ${s.user}@${s.host}` : `${s.user}@${s.host}${s.port === 22 ? '' : `:${s.port}`}`, words: `${s.folder} ${(s.tags ?? []).join(' ')}`, color: s.color, run: () => openSession(s) });
     }
     const action = (label, run, extra = {}) => items.push({ group: 'Action', label, run, ...extra });
     action('New session…', () => editSession(null));
@@ -61,7 +62,13 @@ function paletteItems(snippets) {
         action('Duplicate tab', () => duplicateTab(tab), { keys: 'Ctrl+Shift+D' });
         action(tab.split ? 'Unsplit' : 'Split view', () => toggleSplit(tab), { keys: 'Ctrl+Shift+E' });
         if (tab.state === 'closed') action('Reconnect', () => connectTab(tab));
-        action('Close tab', () => closeTab(tab));
+        action('Close tab', () => closeTab(tab), { keys: 'Ctrl+Shift+W' });
+    } else if (views.size) {
+        action('Close tab', closeShownTab, { keys: 'Ctrl+Shift+W' });
+    }
+    if (tabs.size + views.size > 1) {
+        action('Next tab', () => stepTab(1), { keys: 'Ctrl+Tab' });
+        action('Previous tab', () => stepTab(-1), { keys: 'Ctrl+Shift+Tab' });
     }
     if (tabs.size > 1) action(broadcast ? 'Stop typing in all tabs' : 'Type in all tabs', () => setBroadcast(!broadcast), { keys: 'Ctrl+Shift+B', words: 'broadcast' });
     action(settings.highlight ? 'Turn highlighting off' : 'Turn highlighting on', () => saveSettings({ ...settings, highlight: !settings.highlight }), { words: 'colors errors' });
@@ -178,6 +185,16 @@ function setupPalette(items, choose) {
 document.addEventListener('keydown', (e) => {
     // Keys belong to the remote desktop while it has the keyboard.
     if (document.activeElement?.tagName === 'IRON-REMOTE-DESKTOP') return;
+    if (e.ctrlKey && !e.altKey && !document.querySelector('dialog[open]')) {
+        const step = e.code === 'Tab' ? (e.shiftKey ? -1 : 1) : 0;
+        if (step || (e.shiftKey && e.code === 'KeyW')) {
+            e.preventDefault();
+            e.stopPropagation();
+            if (step) stepTab(step);
+            else closeShownTab();
+            return;
+        }
+    }
     if (e.ctrlKey && e.shiftKey && !e.altKey && e.code === 'KeyP') {
         e.preventDefault();
         e.stopPropagation();

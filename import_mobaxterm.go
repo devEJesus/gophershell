@@ -44,8 +44,8 @@ func scanMobaXtermFile(p string, env importEnv) ([]ImportCandidate, ImportSource
 	return cands, src
 }
 
-// parseMobaXterm reads SSH sessions from the [Bookmarks], [Bookmarks_1], ... sections.
-// SubRep names the session folder (kept as Session.Folder); other session types (RDP, VNC, ...) are skipped.
+// parseMobaXterm reads SSH and remote desktop sessions from the [Bookmarks], [Bookmarks_1], ... sections.
+// SubRep names the session folder (kept as Session.Folder); other session types (VNC, ...) are skipped.
 func parseMobaXterm(r io.Reader, env importEnv) ([]ImportCandidate, error) {
 	sc := bufio.NewScanner(r)
 	sc.Buffer(make([]byte, 64*1024), 1024*1024)
@@ -84,7 +84,7 @@ func parseMobaXterm(r io.Reader, env importEnv) ([]ImportCandidate, error) {
 
 // mobaCandidate decodes one bookmark. The value looks like
 // "#109#0%host%port%user%...%keyfile%...#terminal settings#...": after the icon
-// number come %-separated fields, where field 0 is the session type (0 = SSH),
+// number come %-separated fields, where field 0 is the session type (0 = SSH, 4 = RDP),
 // 1 host, 2 port, 3 user and 14 the private key file.
 func mobaCandidate(name, value, folder string, env importEnv) (ImportCandidate, bool) {
 	parts := strings.SplitN(value, "#", 4)
@@ -92,14 +92,21 @@ func mobaCandidate(name, value, folder string, env importEnv) (ImportCandidate, 
 		return ImportCandidate{}, false
 	}
 	fields := strings.Split(parts[2], "%")
-	if len(fields) < 4 || fields[0] != "0" || strings.TrimSpace(fields[1]) == "" {
+	if len(fields) < 4 || (fields[0] != "0" && fields[0] != "4") || strings.TrimSpace(fields[1]) == "" {
 		return ImportCandidate{}, false
 	}
 
 	s := Session{Name: name, Folder: folder, Host: strings.TrimSpace(fields[1]), User: strings.TrimSpace(fields[3]), AuthType: "password"}
 	s.Port, _ = strconv.Atoi(strings.TrimSpace(fields[2]))
+	rdp := fields[0] == "4"
+	if rdp {
+		s.Protocol = protocolRDP
+	}
 	if s.Port <= 0 {
 		s.Port = 22
+		if rdp {
+			s.Port = 3389
+		}
 	}
 
 	c := ImportCandidate{Source: "MobaXterm"}
@@ -107,7 +114,7 @@ func mobaCandidate(name, value, folder string, env importEnv) (ImportCandidate, 
 		s.User = env.defaultUser
 		c.Note = "no user in MobaXterm; using " + env.defaultUser
 	}
-	if len(fields) > 14 {
+	if len(fields) > 14 && !rdp {
 		key := strings.TrimSpace(fields[14])
 		key = strings.ReplaceAll(key, "_ProfileDir_", env.home)
 		if key != "" {

@@ -723,9 +723,39 @@ dialog.palette p.hint { margin: 0; font-size: 12px; }
 .perf-procs td { padding: 2px 8px 2px 0; }
 .perf-procs th:nth-child(n+3), .perf-procs td:nth-child(n+3) { text-align: right; }
 
-/* Remote desktop (prototype) */
+/* Remote desktop */
 .rdp-pane { flex-direction: column; background: #000; }
-.rdp-bar { display: flex; align-items: center; gap: 8px; padding: 4px 10px; background: var(--bg); }
-.rdp-title { flex: 1; white-space: nowrap; }
-.rdp-note { color: var(--muted); }
-.rdp-pane iron-remote-desktop { flex: 1; min-height: 0; display: block; overflow: hidden; }
+.rdp-bar { display: flex; align-items: center; gap: 8px; padding: 4px 10px; background: var(--bg); min-width: 0; }
+.rdp-title { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 60px; }
+.rdp-bar button, .rdp-share { white-space: nowrap; }
+.rdp-bar .rdp-share { display: flex; flex-direction: row; align-items: center; gap: 6px; margin: 0; }
+.rdp-bar select { width: auto; }
+.rdp-note { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.rdp-area { flex: 1; min-height: 0; display: flex; overflow: hidden; }
+.rdp-area iron-remote-desktop { flex: 1; min-width: 0; display: block; overflow: hidden; }
+.rdp-notice { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); max-width: 460px; width: max-content; padding: 16px 20px; background: var(--bg-2); border: 1px solid var(--border); border-radius: 8px; display: flex; flex-direction: column; gap: 10px; }
+.rdp-notice p { margin: 0; }
+.rdp-notice .row { justify-content: flex-end; }
+
+button:disabled, input:disabled, select:disabled { opacity: .45; cursor: default; }
+button:disabled:hover { border-color: var(--border); }
+.tab:focus-visible, #session-list li:focus-visible, .menu-item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+#session-list li.session:focus-within .session-actions { display: flex; }
+.menu-item:focus:not(.disabled) { background: var(--accent); color: #fff; }
+.menu-item.danger:focus { background: var(--danger); }
+.tab button.icon { min-width: 22px; min-height: 22px; font-size: 13px; }
+.sftp { max-width: 40%; }
+
+/* One set of line icons for all buttons. */
+button.icon .tree-icon, #broadcast .tree-icon, #open-palette .tree-icon { vertical-align: middle; pointer-events: none; }
+.sidebar-header button.icon .tree-icon.newFolder { color: inherit; }
+.sidebar-footer button.icon .tree-icon, #broadcast .tree-icon, #open-palette .tree-icon { width: 14px; height: 14px; margin-right: 5px; }
+.sidebar-footer button.icon .tree-icon svg, #broadcast .tree-icon svg, #open-palette .tree-icon svg { width: 14px; height: 14px; }
+.tab button.icon { display: inline-flex; align-items: center; justify-content: center; }
+.tab button.icon.hidden { display: none !important; }
+.tab button.icon .tree-icon, .tab button.icon svg { width: 14px; height: 14px; color: inherit; }
+.sidebar-header button.icon, .sidebar-footer button.icon { display: inline-flex; align-items: center; justify-content: center; }
+.sidebar-header button.icon { width: 28px; height: 26px; padding: 0; }
+.sidebar-footer button.icon { justify-content: flex-start; }
+.sidebar-footer button.icon { min-width: 0; padding: 4px 3px; }
+.sidebar-footer button.icon .tree-icon { flex: none; margin-right: 4px; }

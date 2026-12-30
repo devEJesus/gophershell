@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"unicode/utf16"
 
 	"github.com/kevinburke/ssh_config"
 )
@@ -111,9 +112,14 @@ func TestParseMobaXterm(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(cands) != 2 {
-		t.Fatalf("got %d candidates, want 2: %+v", len(cands), cands)
+	if len(cands) != 3 {
+		t.Fatalf("got %d candidates, want 3: %+v", len(cands), cands)
 	}
+	desktop := Session{Protocol: "rdp", Name: "desktop", Host: "10.0.0.9", Port: 3389, User: "admin", AuthType: "password"}
+	if !reflect.DeepEqual(cands[1].Session, desktop) {
+		t.Errorf("desktop = %+v", cands[1].Session)
+	}
+	cands = []ImportCandidate{cands[0], cands[2]}
 
 	want := Session{Name: "vps", Host: "49.13.235.178", Port: 22, User: "devejesus", AuthType: "key", KeyPath: "/home/me/.ssh/id_ed25519"}
 	if !reflect.DeepEqual(cands[0].Session, want) || cands[0].Source != "MobaXterm" {
@@ -173,7 +179,7 @@ func TestScanFileMarksSavedAndDuplicates(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	scan, err := a.scanFile(cfgPath)
+	scan, err := a.scanFiles([]string{cfgPath})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -229,5 +235,51 @@ Host off
 	off := candidateFor(cfg, "off", "me", false)
 	if off.Session.ProxyCommand != "" {
 		t.Errorf("none kept: %+v", off.Session)
+	}
+}
+
+func TestImportRDPFiles(t *testing.T) {
+	env := importEnv{defaultUser: "me"}
+	dir := t.TempDir()
+	// As Remote Desktop Connection writes it: UTF-16 with a byte order mark.
+	text := "screen mode id:i:2\r\nfull address:s:win.acme.local:3390\r\nusername:s:ACME\\admin\r\n"
+	data := []byte{0xff, 0xfe}
+	for _, u := range utf16.Encode([]rune(text)) {
+		data = append(data, byte(u), byte(u>>8))
+	}
+	writeFile(t, filepath.Join(dir, "Office PC.rdp"), data)
+	writeFile(t, filepath.Join(dir, "Default.rdp"), []byte("full address:s:10.0.0.5\n"))
+	writeFile(t, filepath.Join(dir, "empty.rdp"), []byte("screen mode id:i:2\n"))
+	writeFile(t, filepath.Join(dir, "notes.txt"), []byte("full address:s:ignored\n"))
+
+	cands, src := scanRDPFiles(dir, env)
+	if !src.Found || len(cands) != 2 {
+		t.Fatalf("source %+v, candidates %+v", src, cands)
+	}
+	want := []Session{
+		{Protocol: "rdp", Name: "10.0.0.5", Host: "10.0.0.5", Port: 3389, User: "me", AuthType: "password"},
+		{Protocol: "rdp", Name: "Office PC", Host: "win.acme.local", Port: 3390, User: "admin", Domain: "ACME", AuthType: "password"},
+	}
+	for i, w := range want {
+		if !reflect.DeepEqual(cands[i].Session, w) {
+			t.Errorf("candidate %d = %+v, want %+v", i, cands[i].Session, w)
+		}
+	}
+}
+
+func TestImportRemmina(t *testing.T) {
+	env := importEnv{defaultUser: "me"}
+	c, ok := parseRemmina("[remmina]\nname=Lab\ngroup=Work/Lab\nprotocol=RDP\nserver=lab:3391\nusername=bob\ndomain=CORP\n", env)
+	want := Session{Protocol: "rdp", Name: "Lab", Folder: "Work / Lab", Host: "lab", Port: 3391, User: "bob", Domain: "CORP", AuthType: "password"}
+	if !ok || !reflect.DeepEqual(c.Session, want) {
+		t.Errorf("rdp = %+v", c.Session)
+	}
+	c, ok = parseRemmina("[remmina]\nname=web\nprotocol=SSH\nserver=web\n", env)
+	want = Session{Name: "web", Host: "web", Port: 22, User: "me", AuthType: "auto"}
+	if !ok || !reflect.DeepEqual(c.Session, want) {
+		t.Errorf("ssh = %+v", c.Session)
+	}
+	if _, ok := parseRemmina("[remmina]\nprotocol=VNC\nserver=x\n", env); ok {
+		t.Error("VNC imported")
 	}
 }

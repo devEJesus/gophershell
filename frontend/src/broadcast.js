@@ -14,7 +14,7 @@ export function setBroadcast(on) {
     broadcast = on;
     const btn = $('#broadcast');
     btn.classList.toggle('on', on);
-    btn.textContent = on ? '⇶ All tabs: on' : '⇶ All tabs';
+    btn.querySelector('.label').textContent = on ? 'All tabs: on' : 'All tabs';
     document.body.classList.toggle('broadcasting', on);
     activeTab?.term.focus();
 }

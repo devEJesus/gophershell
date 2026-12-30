@@ -266,7 +266,7 @@ func (a *App) dialJumpHosts(s Session, hostKeyCallback ssh.HostKeyCallback) (*ss
 	for _, hop := range hops {
 		hop.AuthType = "auto"
 		for _, known := range saved {
-			if sessionKey(known) == sessionKey(hop) {
+			if known.Protocol == "" && sessionKey(known) == sessionKey(hop) {
 				hop.ID, hop.AuthType, hop.KeyPath, hop.SavePassword = known.ID, known.AuthType, known.KeyPath, known.SavePassword
 				break
 			}
@@ -719,7 +719,7 @@ func authMethods(s Session, secret string, ask kiPrompter) ([]ssh.AuthMethod, fu
 		return []ssh.AuthMethod{ssh.PublicKeys(signer), interactive}, noop, nil
 
 	case "auto":
-		return autoAuthMethods(secret, interactive)
+		return autoAuthMethods(secret, ask, interactive)
 
 	case "agent":
 		agentConn, err := dialAgent()
@@ -734,27 +734,45 @@ func authMethods(s Session, secret string, ask kiPrompter) ([]ssh.AuthMethod, fu
 	}
 }
 
-// autoAuthMethods tries what plain `ssh` would: the agent, unencrypted default
-// keys (~/.ssh/id_ed25519, id_ecdsa, id_rsa), then the password if one is given.
-func autoAuthMethods(secret string, interactive ssh.AuthMethod) ([]ssh.AuthMethod, func(), error) {
+// autoAuthMethods tries what plain `ssh` would: the agent, the default keys
+// (~/.ssh/id_ed25519, id_ecdsa, id_rsa), then the password if one is given. An
+// encrypted key asks for its passphrase only when the server accepts it.
+func autoAuthMethods(secret string, ask kiPrompter, interactive ssh.AuthMethod) ([]ssh.AuthMethod, func(), error) {
 	var methods []ssh.AuthMethod
 	cleanup := func() {}
+	var agentSigners func() ([]ssh.Signer, error)
 	if agentConn, err := dialAgent(); err == nil {
-		methods = append(methods, ssh.PublicKeysCallback(agent.NewClient(agentConn).Signers))
+		agentSigners = agent.NewClient(agentConn).Signers
 		cleanup = func() { agentConn.Close() }
 	}
 	var signers []ssh.Signer
 	for _, name := range []string{"id_ed25519", "id_ecdsa", "id_rsa"} {
-		pemBytes, err := os.ReadFile(expandHome("~/.ssh/" + name))
+		file := expandHome("~/.ssh/" + name)
+		pemBytes, err := os.ReadFile(file)
 		if err != nil {
 			continue
 		}
-		if signer, err := ssh.ParsePrivateKey(pemBytes); err == nil {
+		signer, err := ssh.ParsePrivateKey(pemBytes)
+		var locked *ssh.PassphraseMissingError
+		if errors.As(err, &locked) && ask != nil {
+			if pub := publicKeyOf(file, locked); pub != nil {
+				signer, err = &lockedSigner{file: file, pem: pemBytes, pub: pub, secret: secret, ask: ask}, nil
+			}
+		}
+		if err == nil {
 			signers = append(signers, signer)
 		}
 	}
-	if len(signers) > 0 {
-		methods = append(methods, ssh.PublicKeys(signers...))
+	// The SSH library tries only one method of each kind, so the agent's keys
+	// and the files have to be offered by the same one.
+	if agentSigners != nil || len(signers) > 0 {
+		methods = append(methods, ssh.PublicKeysCallback(func() ([]ssh.Signer, error) {
+			var all []ssh.Signer
+			if agentSigners != nil {
+				all, _ = agentSigners()
+			}
+			return append(all, signers...), nil
+		}))
 	}
 	if secret != "" {
 		methods = append(methods, ssh.Password(secret))
@@ -764,6 +782,75 @@ func autoAuthMethods(secret string, interactive ssh.AuthMethod) ([]ssh.AuthMetho
 		return nil, cleanup, errPasswordRequired
 	}
 	return append(methods, interactive), cleanup, nil
+}
+
+func publicKeyOf(file string, locked *ssh.PassphraseMissingError) ssh.PublicKey {
+	if locked.PublicKey != nil {
+		return locked.PublicKey
+	}
+	data, err := os.ReadFile(file + ".pub")
+	if err != nil {
+		return nil
+	}
+	pub, _, _, _, err := ssh.ParseAuthorizedKey(data)
+	if err != nil {
+		return nil
+	}
+	return pub
+}
+
+// lockedSigner is an encrypted key that is opened when it first has to sign.
+type lockedSigner struct {
+	file   string
+	pem    []byte
+	pub    ssh.PublicKey
+	secret string
+	ask    kiPrompter
+	opened ssh.Signer
+}
+
+func (l *lockedSigner) PublicKey() ssh.PublicKey { return l.pub }
+
+func (l *lockedSigner) open() (ssh.Signer, error) {
+	if l.opened != nil {
+		return l.opened, nil
+	}
+	if l.secret != "" {
+		if s, err := ssh.ParsePrivateKeyWithPassphrase(l.pem, []byte(l.secret)); err == nil {
+			l.opened = s
+			return s, nil
+		}
+	}
+	answers, err := l.ask("", "Passphrase for "+l.file, []string{"Passphrase"}, []bool{false})
+	if err != nil {
+		return nil, err
+	}
+	s, err := ssh.ParsePrivateKeyWithPassphrase(l.pem, []byte(answers[0]))
+	if err != nil {
+		return nil, errWrongPassphrase
+	}
+	l.opened = s
+	return s, nil
+}
+
+func (l *lockedSigner) Sign(rand io.Reader, data []byte) (*ssh.Signature, error) {
+	s, err := l.open()
+	if err != nil {
+		return nil, err
+	}
+	return s.Sign(rand, data)
+}
+
+func (l *lockedSigner) SignWithAlgorithm(rand io.Reader, data []byte, algorithm string) (*ssh.Signature, error) {
+	s, err := l.open()
+	if err != nil {
+		return nil, err
+	}
+	as, ok := s.(ssh.AlgorithmSigner)
+	if !ok {
+		return nil, errors.New("this key cannot sign with " + algorithm)
+	}
+	return as.SignWithAlgorithm(rand, data, algorithm)
 }
 
 // keyboardInteractive answers a lone hidden password question with the secret

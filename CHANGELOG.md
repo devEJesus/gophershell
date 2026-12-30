@@ -5,6 +5,34 @@ downloads are on the [Releases page](https://github.com/devEJesus/gophershell/re
 
 ## Unreleased
 
+## 0.17.0 — 2026-12-30
+
+### Added
+
+- Remote desktop sessions can be saved in the session list, with folders, colours, tags and favorites. Choose *Remote desktop*
+  as the type of a new session, or press ☆ on an open remote desktop tab.
+- Remote desktop: the size follows the window, or choose a fixed resolution in the bar above the desktop.
+- Remote desktop: copy and paste text between this computer and the remote one with Ctrl+C and Ctrl+V.
+- Remote desktop: connections through a jump host, *Reconnect* after a lost connection, and saved desktops reopen with the other tabs.
+- Import remote desktop sessions from MobaXterm, `.rdp` files, Windows' Remote Desktop history and Remmina (Remmina's SSH
+  sessions too).
+- Tabs: a menu on every tab, Ctrl+Tab and Ctrl+Shift+Tab to move between them, Ctrl+Shift+W to close, and dragging to reorder.
+- The session list and the tabs work from the keyboard.
+- A start command per session, and *Permissions…* in the files panel.
+
+### Changed
+
+- The performance, split and duplicate buttons moved into the tab's menu.
+- *Send files…* in a remote desktop is now *Copy files…*.
+- Uploads ask before replacing a file that is already there.
+
+### Fixed
+
+- A cancelled or failed upload or download no longer deletes or truncates the file it was replacing.
+- Automatic login offers the default keys even when the SSH agent is running with other keys, and asks for the passphrase of an
+  encrypted one.
+- A changed remote desktop certificate is explained and can be trusted, instead of failing with a general error.
+
 ## 0.16.0 — 2026-12-29
 
 ### Added

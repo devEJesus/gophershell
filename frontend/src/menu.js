@@ -7,9 +7,40 @@ import { $, el } from './util.js';
 
 let openMenu = null;
 
+let returnFocus = null;
+
 function closeMenu() {
-    openMenu?.remove();
+    if (!openMenu) return;
+    const hadFocus = openMenu.contains(document.activeElement);
+    openMenu.remove();
     openMenu = null;
+    if (hadFocus) returnFocus?.focus();
+}
+
+// Arrows move, Enter or Right chooses, Left leaves a submenu.
+function menuKeys(e) {
+    const menu = e.target.closest('.menu');
+    if (!menu || !e.target.classList.contains('menu-item')) return;
+    const items = [...menu.children].filter((n) => n.classList.contains('menu-item') && !n.classList.contains('disabled'));
+    const at = items.indexOf(e.target);
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        items[(at + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length].focus();
+    } else if (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowRight') {
+        if (e.target.querySelector(':scope > .menu-arrow')) {
+            e.target.dispatchEvent(new Event('mouseenter'));
+            e.target.querySelector('.menu .menu-item:not(.disabled)')?.focus();
+        } else if (e.key !== 'ArrowRight') {
+            e.target.click();
+        }
+    } else if (e.key === 'ArrowLeft' && menu.classList.contains('submenu')) {
+        const parent = menu.parentElement;
+        menu.remove();
+        parent.focus();
+    } else {
+        return;
+    }
+    e.preventDefault();
+    e.stopPropagation();
 }
 
 function buildMenu(items) {
@@ -22,6 +53,7 @@ function buildMenu(items) {
         const row = el('div', {
             class: `menu-item${item.danger ? ' danger' : ''}${item.disabled ? ' disabled' : ''}`,
             role: 'menuitem',
+            tabindex: '-1',
         },
             el('span', { class: 'menu-label' }, item.label),
             item.hint ? el('span', { class: 'menu-hint' }, item.hint) : '',
@@ -50,19 +82,23 @@ function buildMenu(items) {
 
 function showMenu(x, y, items) {
     closeMenu();
+    returnFocus = document.activeElement;
     const menu = buildMenu(items);
+    menu.addEventListener('keydown', menuKeys);
     document.body.append(menu);
     const rect = menu.getBoundingClientRect();
     menu.style.left = `${Math.min(x, window.innerWidth - rect.width - 4)}px`;
     menu.style.top = `${Math.min(y, window.innerHeight - rect.height - 4)}px`;
     openMenu = menu;
+    menu.querySelector('.menu-item:not(.disabled)')?.focus({ preventScroll: true });
 }
 
 // Opens a menu at the mouse for a contextmenu event, or under a button.
 export function menuFromEvent(e, items) {
     e.preventDefault();
     e.stopPropagation();
-    if (e.type === 'contextmenu') showMenu(e.clientX, e.clientY, items);
+    // A menu key has no pointer position, so the menu opens under the element.
+    if (e.type === 'contextmenu' && (e.clientX || e.clientY)) showMenu(e.clientX, e.clientY, items);
     else {
         const r = e.currentTarget.getBoundingClientRect();
         showMenu(r.left, r.bottom + 2, items);

@@ -3,7 +3,7 @@
 
 import { ListTunnels, ListConnections, AddTunnel, StartTunnel, StopTunnel, RemoveTunnel } from '../wailsjs/go/main/App';
 import { EventsOn } from '../wailsjs/runtime/runtime';
-import { $, el, errText } from './util.js';
+import { $, el, errText, icon } from './util.js';
 import { showDialog } from './dialogs.js';
 
 const dialog = () => $('#tunnels-dialog');
@@ -42,7 +42,7 @@ function tunnelRow(t) {
             t.error ? el('span', { class: 'tunnel-err' }, t.error) : '',
         ),
         el('button', { type: 'button', class: 'tunnel-toggle', onclick: () => act(() => (t.running ? StopTunnel(t.id) : StartTunnel(t.id))) }, t.running ? 'Stop' : 'Start'),
-        el('button', { type: 'button', class: 'icon tunnel-remove', title: 'Remove from this list (the saved session keeps its forwards)', onclick: () => act(() => RemoveTunnel(t.id)) }, '✕'),
+        el('button', { type: 'button', class: 'icon tunnel-remove', title: 'Remove from this list (the saved session keeps its forwards)', onclick: () => act(() => RemoveTunnel(t.id)) }, icon('close')),
     );
 }
 
@@ -58,6 +58,7 @@ async function refresh() {
     const chosen = select.value;
     select.replaceChildren(...(conns ?? []).map((c) => el('option', { value: c.id }, c.name)));
     if ([...select.options].some((o) => o.value === chosen)) select.value = chosen;
+    $('#tunnel-add').classList.toggle('hidden', !conns?.length);
     for (const control of $('#tunnel-add').querySelectorAll('select, input, button')) control.disabled = !conns?.length;
 }
 

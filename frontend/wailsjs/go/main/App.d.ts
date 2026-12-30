@@ -42,6 +42,8 @@ export function EditRemoteFile(arg1:string,arg2:string):Promise<main.RemoteEdit>
 
 export function ExportBackup():Promise<string>;
 
+export function FinishUpload(arg1:string,arg2:string,arg3:string):Promise<void>;
+
 export function ForgetSecret(arg1:string):Promise<void>;
 
 export function GenerateKey(arg1:main.KeyRequest):Promise<main.KeyInfo>;
@@ -86,13 +88,17 @@ export function OpenConfigFolder():Promise<void>;
 
 export function OpenLogFolder():Promise<void>;
 
-export function OpenRDP(arg1:string,arg2:number):Promise<main.RDPTicket>;
+export function OpenRDP(arg1:string,arg2:number,arg3:string):Promise<main.RDPTicket>;
 
 export function OpenURL(arg1:string):Promise<void>;
 
 export function ParseQuickConnect(arg1:string):Promise<main.Session>;
 
+export function PickUpload(arg1:string,arg2:boolean):Promise<Array<string>>;
+
 export function Platform():Promise<string>;
+
+export function RDPError(arg1:string):Promise<main.RDPFailure>;
 
 export function RememberSecret(arg1:string,arg2:string):Promise<void>;
 
@@ -124,7 +130,13 @@ export function ScanImports():Promise<main.ImportScan>;
 
 export function ServerStats(arg1:string):Promise<main.ServerStats>;
 
+export function SessionSecret(arg1:string):Promise<string>;
+
 export function SetJumpSecret(arg1:string,arg2:string):Promise<void>;
+
+export function SetResolution(arg1:string,arg2:string):Promise<void>;
+
+export function SftpChmod(arg1:string,arg2:string,arg3:string):Promise<void>;
 
 export function SftpHome(arg1:string):Promise<string>;
 
@@ -148,8 +160,6 @@ export function StartShell(arg1:string,arg2:number,arg3:number):Promise<void>;
 
 export function StartTunnel(arg1:string):Promise<void>;
 
-export function StartUpload(arg1:string,arg2:string,arg3:boolean):Promise<string>;
-
 export function StopEdit(arg1:string):Promise<void>;
 
 export function StopTunnel(arg1:string):Promise<void>;
@@ -159,6 +169,8 @@ export function TakeNotices(arg1:string):Promise<Array<string>>;
 export function TouchSession(arg1:string):Promise<void>;
 
 export function TrustChangedHostKey(arg1:string):Promise<void>;
+
+export function TrustRDPCertificate(arg1:string):Promise<void>;
 
 export function UploadChunk(arg1:string,arg2:string,arg3:number,arg4:string):Promise<void>;
 

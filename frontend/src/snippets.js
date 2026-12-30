@@ -1,7 +1,7 @@
 // Snippets: saved commands sent to one or all tabs.
 
 import { ListSnippets, SaveSnippet, DeleteSnippet, Write } from '../wailsjs/go/main/App';
-import { $, el, errText } from './util.js';
+import { $, el, errText, icon } from './util.js';
 import { tabs } from './state.js';
 import { alertBox, confirmBox, showDialog } from './dialogs.js';
 import { activeTab } from './tabs.js';
@@ -62,9 +62,9 @@ function setupSnippetPalette(list, choose) {
                 el('span', { class: 'snippet-name' }, s.name),
                 el('span', { class: 'snippet-command' }, s.command.split('\n').join(' ⏎ ')),
             ),
-            s.run ? el('span', { class: 'snippet-run', title: 'Presses Enter after the command' }, 'runs') : '',
-            el('button', { type: 'button', class: 'icon', title: 'Edit', onclick: (e) => { e.stopPropagation(); choose({ kind: 'edit', snippet: s }); } }, '✎'),
-            el('button', { type: 'button', class: 'icon', title: 'Delete', onclick: (e) => { e.stopPropagation(); choose({ kind: 'delete', snippet: s }); } }, '✕'),
+            s.run ? el('span', { class: 'snippet-run', title: 'Sent with Enter: it runs at once' }, '⏎ runs') : '',
+            el('button', { type: 'button', class: 'icon', title: 'Edit', onclick: (e) => { e.stopPropagation(); choose({ kind: 'edit', snippet: s }); } }, icon('edit')),
+            el('button', { type: 'button', class: 'icon', title: 'Delete', onclick: (e) => { e.stopPropagation(); choose({ kind: 'delete', snippet: s }); } }, icon('close')),
         )));
         listEl.querySelector('.selected')?.scrollIntoView({ block: 'nearest' });
         $('#snippet-empty').classList.toggle('hidden', list.length > 0);
@@ -86,9 +86,17 @@ function setupSnippetPalette(list, choose) {
     };
     $('#snippet-new').onclick = () => choose({ kind: 'edit', snippet: null });
     $('#snippet-all').checked = snippetsToAll;
-    $('#snippet-all').onchange = () => search.focus();
+    const target = () => {
+        const open = [...tabs].filter((t) => t.state === 'connected').length;
+        const one = activeTab?.state === 'connected' ? activeTab.label.textContent : '';
+        $('#snippet-target').textContent = $('#snippet-all').checked
+            ? `Sends to all ${open} connected tab${open === 1 ? '' : 's'}.`
+            : one ? `Sends to: ${one}` : 'No connected terminal to send to.';
+    };
+    $('#snippet-all').onchange = () => { target(); search.focus(); };
     $('#snippet-collect').checked = snippetsCollect;
     $('#snippet-collect').onchange = () => search.focus();
+    target();
     render();
     requestAnimationFrame(() => search.focus());
 }

@@ -21,7 +21,8 @@ Free and open source. If Gophershell saves you time, a ⭐ on GitHub helps other
 
 **Sessions**
 - Saved sessions in nested folders, with search; drag sessions between folders
-- Right-click menus on sessions, folders and files
+- Right-click menus on sessions, folders, tabs and files; the list and the tabs also work from the keyboard
+- A start command per session, such as `tmux attach`, typed after every login
 - Favorites, tags and recent sessions: a ★ puts a session at the top; search tags as `#prod`
 - Quick connect: type `user@host`, `host:port` or an `~/.ssh/config` alias and press Enter
 - Jump hosts (ProxyJump), also chained, and proxy commands (ProxyCommand: AWS SSM, Cloudflare Access, HTTP proxies), and local, remote or SOCKS port forwards per session
@@ -32,13 +33,13 @@ Free and open source. If Gophershell saves you time, a ⭐ on GitHub helps other
 - SSH keys window: create an Ed25519 or RSA key pair, copy its public key, and install it on a server like `ssh-copy-id`
 - A colour per session that marks its tabs, for example red for production
 - Command palette (Ctrl+Shift+P): connect, switch tabs, run actions and open settings by typing
-- Import from OpenSSH config (including ProxyJump, port forwards and ForwardAgent), MobaXterm (`MobaXterm.ini`) and PuTTY (Windows registry)
+- Import from OpenSSH config (including ProxyJump, port forwards and ForwardAgent), MobaXterm (`MobaXterm.ini`, SSH and RDP), PuTTY (Windows registry), Windows Remote Desktop (`.rdp` files in Documents and Desktop, and its connection history) and Remmina
 - Backup and restore of sessions, folders, snippets and settings in one file
-- Password, private key (OpenSSH or PuTTY `.ppk`), ssh-agent or automatic login (agent, default keys, then password)
+- Password, private key (OpenSSH or PuTTY `.ppk`), ssh-agent or automatic login (agent, default keys, then password; an encrypted default key asks for its passphrase)
 - Optional saved passwords in the OS keyring, never in plain files
 
 **Terminal**
-- Tabs; duplicate a tab to get a second shell on the same connection without logging in again
+- Tabs you can drag into order; duplicate a tab to get a second shell on the same connection without logging in again
 - Split view: two shells side by side, with a draggable divider
 - Collect results: run a snippet on all servers in the background and read each output in one list
 - Snippets: saved commands you send to the current tab or to every open tab at once, with
@@ -54,18 +55,18 @@ Free and open source. If Gophershell saves you time, a ⭐ on GitHub helps other
 - Asks before pasting several lines that the shell would run as commands; optional Ctrl+V paste
 
 **Performance page**
-- ▤ button on a server tab: CPU, load, memory, swap, network speed, disks and busiest processes, with short graphs
+- A server tab's **⋯** or right-click menu, **Performance**: CPU, load, memory, swap, network speed, disks and busiest processes, with short graphs
 - Reads `/proc` over a separate SSH session while the page is open; nothing is installed on the server (Linux servers)
 - Optional CPU and memory readout in the tab header (Settings, Connections)
 
 **Files panel**
 - Directory tree that loads folders as you open them
-- Upload and download files or whole folders in the background, with progress, speed and cancel
+- Upload and download files or whole folders in the background, with progress, speed and cancel. Uploads ask before replacing, and a cancelled or failed transfer leaves the existing file as it was
 - Local pane: this computer's folders under the server's, with drag and drop between them
 - Copy files and folders from one server to another: right-click, **Copy to server…**. The data passes through your computer, so the servers do not need to reach each other
 - Edit remote files in a local editor (VS Code, Sublime, Notepad++ or the system default): every save is uploaded
 - Double-click a file to download it, edit it locally or open it in your terminal editor (`vim` by default, configurable)
-- Rename, delete, copy path and `cd` here from the right-click menu
+- Rename, delete, permissions (`chmod`), copy path and `cd` here from the right-click menu
 - Optionally follows the terminal's current folder as you `cd` (bash and zsh)
 
 **Appearance**
@@ -75,10 +76,13 @@ Free and open source. If Gophershell saves you time, a ⭐ on GitHub helps other
 - Output highlighting: errors, warnings, log levels, dates, IPs and your own regular expressions get colours; minimum contrast for hard-to-read text
 
 **Remote desktop (experimental)**
-- Open an RDP server in a tab: command palette (Ctrl+Shift+P), **Remote desktop…**. Uses [IronRDP](https://github.com/Devolutions/IronRDP) (MIT or Apache-2.0)
-- **Send files…** puts files on the remote clipboard; paste them into a folder there with Ctrl+V
-- The server's certificate is trusted on first use and a changed one is refused. Passwords are not saved
-- Not yet: saved RDP sessions, jump hosts, copying files back to this computer
+- Open an RDP server in a tab: save it as a session (**+**, type *Remote desktop*) or connect once from the command palette (Ctrl+Shift+P, **Remote desktop…**). Uses [IronRDP](https://github.com/Devolutions/IronRDP) (MIT or Apache-2.0)
+- The desktop follows the window size, or a fixed resolution. Text copies both ways with Ctrl+C and Ctrl+V while the desktop is on screen; untick **Clipboard** to keep it private
+- **Copy files…** puts files on the remote clipboard; paste them into a folder there with Ctrl+V
+- A lost connection keeps its tab, with **Reconnect**. Saved desktops reopen with the other tabs
+- Through a jump host: the same setting as for SSH sessions
+- The server's certificate is trusted on first use; a changed one is refused until you choose to trust it. A saved session can keep its password in the system keyring
+- Not yet: copying files back to this computer, sound, printers and drives
 
 **Security**
 - Unknown host keys must be confirmed; changed host keys are refused, with a warning and the
@@ -243,7 +247,7 @@ not have yet, and replaces your settings only if you tick that option.
 
 **Import.** Gophershell offers to import sessions on first start when it finds any. Use the
 ⇣ button in the sidebar to import again, or **From file…** in the dialog for a
-portable `MobaXterm.ini` or another config file.
+portable `MobaXterm.ini`, `.rdp` or `.remmina` files, or another config file. Saved passwords are never imported.
 
 **Files.** The files panel opens on connect (configurable). Click a folder to open it,
 double-click a folder to make it the top folder, and use the toolbar to refresh, upload files,
@@ -272,7 +276,7 @@ lines.
 Gophershell then types `vim '<file>'` (or your terminal editor) into the session's terminal, so
 you edit the file directly on the server.
 
-**Split view.** Press Ctrl+Shift+E or the ◫ button on a tab to open a second shell on the same
+**Split view.** Press Ctrl+Shift+E or a tab's **Split view** menu entry to open a second shell on the same
 connection next to it. Click a side to type there; drag the line between them to resize. Each side
 is still its own tab with its own files panel. Press Ctrl+Shift+E again to unsplit; closing one
 side gives the whole view to the other.
@@ -307,6 +311,8 @@ show it as an error.
 | Ctrl+V | Paste, when *Ctrl+V pastes* is on in Settings (off by default: sends ^V to the shell) |
 | Ctrl+Shift+F | Find in scrollback (Enter / Shift+Enter: next / previous, Esc: close) |
 | Ctrl+Shift+D | Duplicate tab on the same connection |
+| Ctrl+Tab / Ctrl+Shift+Tab | Next / previous tab |
+| Ctrl+Shift+W | Close the tab |
 | Ctrl+Shift+E | Split: a second shell side by side (again to unsplit) |
 | Ctrl+Shift+P | Command palette: sessions, tabs, actions, settings, snippets |
 | Ctrl+Shift+S | Snippets |

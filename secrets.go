@@ -33,6 +33,22 @@ func savedSecret(s Session) string {
 	return secret
 }
 
+// SessionSecret returns the saved password of a remote desktop session, or "".
+// The RDP client runs in the window, so the window needs it. SSH secrets are
+// never handed to the window.
+func (a *App) SessionSecret(id string) (string, error) {
+	list, err := a.ListSessions()
+	if err != nil {
+		return "", err
+	}
+	for _, s := range list {
+		if s.ID == id && s.Protocol == protocolRDP {
+			return savedSecret(s), nil
+		}
+	}
+	return "", nil
+}
+
 // RememberSecret stores a session's password or key passphrase in the OS keyring.
 func (a *App) RememberSecret(sessionID, secret string) error {
 	if sessionID == "" || secret == "" {

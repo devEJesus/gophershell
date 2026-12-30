@@ -73,7 +73,7 @@ export function buildLocalPane({ upload, download, remoteDir }) {
             el('span', { class: 'tree-name' }, entry.name),
             el('span', { class: 'tree-size' }, entry.isDir ? '' : formatSize(entry.size)),
             el('span', { class: 'row-actions' },
-                el('button', { class: 'icon', title: 'Upload to the server', onclick: (e) => { e.stopPropagation(); upload([full]); } }, '↑'),
+                el('button', { class: 'icon', title: 'Upload to the server', onclick: (e) => { e.stopPropagation(); upload([full]); } }, icon('up')),
             ),
         );
         if (entry.isDir) acceptRemote(row, full);

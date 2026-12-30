@@ -1,15 +1,16 @@
 // Connecting tabs: logins, local shells, host keys and login questions.
 
-import { SaveSession, Duplicate, LoadOpenTabs, RememberSecret, StartLocalShell, StartLog, TakeNotices, SetJumpSecret, AnswerAuthPrompt, TrustChangedHostKey, Connect, StartShell, Disconnect, ConfirmHostKey } from '../wailsjs/go/main/App';
+import { Write, SaveSession, Duplicate, LoadOpenTabs, RememberSecret, StartLocalShell, StartLog, TakeNotices, SetJumpSecret, AnswerAuthPrompt, TrustChangedHostKey, Connect, StartShell, Disconnect, ConfirmHostKey } from '../wailsjs/go/main/App';
 import { EventsOn } from '../wailsjs/runtime/runtime';
 import { $, el, errText } from './util.js';
 import { settings } from './state.js';
 import { alertBox, confirmBox, promptSecret, showDialog } from './dialogs.js';
 import { allSessions, refreshSessions, noteSessionUsed } from './sessions.js';
-import { activate, activeTab, createTab, markClosed, setState, startSavingTabs } from './tabs.js';
+import { activate, activeTab, createTab, select, markClosed, setState, startSavingTabs } from './tabs.js';
 import { pairTabs } from './split.js';
 import { scheduleFollowSetup, writeOutput } from './follow.js';
 import { showSftp } from './sftp.js';
+import { openRdpSession } from './rdp.js';
 
 // Session logs start before the shell, so the log has its first output too.
 async function startTabLog(tab, id) {
@@ -23,6 +24,7 @@ async function startTabLog(tab, id) {
 }
 
 export async function openSession(session) {
+    if (session.protocol === 'rdp') return openRdpSession(session);
     const tab = createTab(session);
     await connectTab(tab);
 }
@@ -75,7 +77,7 @@ async function connectWithPrompts(tab) {
 }
 
 // Stores or drops the keyring entry after a login typed at the prompt.
-async function updateSavedSecret(session, { value, remember }) {
+export async function updateSavedSecret(session, { value, remember }) {
     try {
         if (remember) await RememberSecret(session.id, value);
         if (remember !== Boolean(session.savePassword)) {
@@ -123,12 +125,18 @@ export async function restoreTabs() {
         for (const entry of saved) {
             const session = entry.local ? { ...LOCAL_SESSION } : allSessions.find((s) => s.id === entry.sessionId);
             if (!session) continue; // deleted since
+            if (session.protocol === 'rdp') {
+                const desktop = openRdpSession(session);
+                if (entry.label) desktop.label.textContent = entry.label;
+                if (entry.active) front = desktop;
+                continue;
+            }
             const tab = createTab(session);
             if (entry.label) tab.label.textContent = entry.label;
             if (entry.active) front = tab;
             connectTab(tab).catch(() => {});
         }
-        if (front) activate(front);
+        if (front) select(front);
     } finally {
         startSavingTabs();
     }
@@ -205,6 +213,7 @@ export async function connectTab(tab, duplicateOf = null) {
         return markClosed(tab, 'Could not start shell.');
     }
     setState(tab, 'connected');
+    if (s.startCommand && !duplicateOf) Write(id, `${s.startCommand}\r`).catch(() => {});
     scheduleFollowSetup(tab);
     tab.sftp.reset();
     if (settings.filesOnConnect) showSftp(tab, true);
@@ -226,7 +235,7 @@ EventsOn('hostkey:confirm', async (req) => {
 
 // A refused changed host key can be replaced, after a clear warning: it is
 // expected after a server reinstall, and a sign of an attack otherwise.
-async function offerNewHostKey(msg) {
+export async function offerNewHostKey(msg) {
     const m = msg.match(/HOST KEY CHANGED for (\S+) \(was (\S+), now (\S+)\)/);
     if (!m) return false;
     const [, host, was, now] = m;

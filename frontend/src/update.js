@@ -3,7 +3,7 @@
 import { Version, OpenURL, CheckUpdate, InstallUpdate, RestartApp } from '../wailsjs/go/main/App';
 import { EventsOn, EventsOff } from '../wailsjs/runtime/runtime';
 import { $, errText } from './util.js';
-import { settings, tabs } from './state.js';
+import { settings, tabs, views } from './state.js';
 import { alertBox, confirmBox } from './dialogs.js';
 
 // Shows a popup in the bottom right when GitHub has a newer release. Errors are
@@ -64,7 +64,7 @@ function showUpdateToast(info, current) {
 }
 
 async function restartForUpdate() {
-    const open = [...tabs].filter((t) => t.state === 'connected').length;
+    const open = [...tabs, ...views].filter((t) => t.state === 'connected').length;
     if (open && !(await confirmBox('Restart Gophershell?', `${open} open ${open === 1 ? 'tab closes' : 'tabs close'}. Saved sessions stay.`, { okLabel: 'Restart' }))) return;
     RestartApp().catch((err) => alertBox('Could not restart', `${errText(err)}\n\nThe update is installed; start Gophershell again to use it.`));
 }

@@ -1,6 +1,6 @@
 // Uploading files dropped on a files panel.
 
-import { SftpRemove, UploadChunk, SftpMkdirAll } from '../wailsjs/go/main/App';
+import { SftpRemove, UploadChunk, FinishUpload, SftpMkdirAll } from '../wailsjs/go/main/App';
 import { OnFileDrop, CanResolveFilePaths } from '../wailsjs/runtime/runtime';
 import { $, errText, joinPath } from './util.js';
 import { tabs } from './state.js';
@@ -135,7 +135,9 @@ export async function uploadFromPage(tab, dir, items) {
 
         let lastReport = 0;
         for (const { file, rel } of files) {
-            current = joinPath(dir, rel);
+            // Written under another name: the old file stays until this one is complete.
+            const target = joinPath(dir, rel);
+            current = `${target}.${id}.gophershell-part`;
             let offset = 0;
             do {
                 if (state.cancelled) throw new Error('cancelled');
@@ -148,6 +150,7 @@ export async function uploadFromPage(tab, dir, items) {
                     report();
                 }
             } while (offset < file.size);
+            await FinishUpload(connId, current, target);
             current = null;
         }
         info.state = 'done';

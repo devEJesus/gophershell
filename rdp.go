@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
+	"golang.org/x/crypto/ssh"
 )
 
 // Remote desktop (RDP). The RDP client is IronRDP, compiled to WebAssembly and run
@@ -57,16 +58,37 @@ type RDPTicket struct {
 }
 
 type rdpProxy struct {
-	mu      sync.Mutex
-	url     string
-	server  *http.Server
-	tickets map[string]string // one-use token -> host:port
-	pins    string            // file of certificate fingerprints by host:port
+	mu       sync.Mutex
+	url      string
+	server   *http.Server
+	tickets  map[string]rdpTarget  // one-use token -> where it leads
+	failures map[string]RDPFailure // by token, why the handshake failed
+	changed  map[string]string     // pin key -> fingerprint that was refused
+	pins     string                // file of certificate fingerprints by host:port
+}
+
+type rdpTarget struct {
+	destination string
+	pin         string      // destination, with the route when it goes through a jump host
+	via         *ssh.Client // nil for a direct connection
+}
+
+// RDPFailure says why the proxy could not reach a server. Changed names the
+// certificate pin to replace when the server's certificate is not the known one.
+type RDPFailure struct {
+	Message string `json:"message"`
+	Changed string `json:"changed"`
+}
+
+type certChangedError struct{ pin, destination string }
+
+func (e certChangedError) Error() string {
+	return "the certificate of " + e.destination + " changed"
 }
 
 // OpenRDP starts the proxy if needed and returns a one-use ticket for the
 // server. The destination is fixed here, not taken from what the page sends.
-func (a *App) OpenRDP(host string, port int) (RDPTicket, error) {
+func (a *App) OpenRDP(host string, port int, jumpHost string) (RDPTicket, error) {
 	host = strings.Trim(strings.TrimSpace(host), "[]")
 	if port == 0 {
 		port = 3389
@@ -74,6 +96,24 @@ func (a *App) OpenRDP(host string, port int) (RDPTicket, error) {
 	if host == "" || port < 1 || port > 65535 {
 		return RDPTicket{}, errors.New("enter a host and a port")
 	}
+	destination := net.JoinHostPort(host, strconv.Itoa(port))
+	target := rdpTarget{destination: destination, pin: destination}
+	// The jump hosts are dialled now, so that their password and host key
+	// questions reach the window like those of an SSH session.
+	if jumpHost = strings.TrimSpace(jumpHost); jumpHost != "" {
+		hostKeys, err := a.hostKeyCallback()
+		if err != nil {
+			return RDPTicket{}, err
+		}
+		via, err := a.dialJumpHosts(Session{JumpHost: jumpHost, User: defaultUsername()}, hostKeys)
+		if err != nil {
+			return RDPTicket{}, err
+		}
+		target.via = via
+		// The same private address behind two bastions is two servers.
+		target.pin = destination + " via " + jumpHost
+	}
+
 	p := &a.rdp
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -82,11 +122,11 @@ func (a *App) OpenRDP(host string, port int) (RDPTicket, error) {
 		if err != nil {
 			return RDPTicket{}, err
 		}
-		if p.pins == "" {
-			p.pins = filepath.Join(filepath.Dir(a.knownHostsPath), "rdp_certs.json")
-		}
+		p.pins = a.rdpPinsPath()
 		p.url = "ws://" + l.Addr().String() + "/rdp"
-		p.tickets = map[string]string{}
+		p.tickets = map[string]rdpTarget{}
+		p.failures = map[string]RDPFailure{}
+		p.changed = map[string]string{}
 		p.server = &http.Server{Handler: http.HandlerFunc(p.serve), ReadHeaderTimeout: 10 * time.Second}
 		go p.server.Serve(l)
 	}
@@ -95,17 +135,56 @@ func (a *App) OpenRDP(host string, port int) (RDPTicket, error) {
 		return RDPTicket{}, err
 	}
 	token := hex.EncodeToString(b)
-	destination := net.JoinHostPort(host, strconv.Itoa(port))
-	p.tickets[token] = destination
+	p.tickets[token] = target
 	return RDPTicket{ProxyURL: p.url, Token: token, Destination: destination}, nil
 }
 
-func (p *rdpProxy) redeem(token string) (string, bool) {
+func (p *rdpProxy) redeem(token string) (rdpTarget, bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	d, ok := p.tickets[token]
 	delete(p.tickets, token)
 	return d, ok
+}
+
+func (p *rdpProxy) fail(token string, err error) {
+	f := RDPFailure{Message: err.Error()}
+	var changed certChangedError
+	if errors.As(err, &changed) {
+		f.Changed = changed.pin
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.failures[token] = f
+}
+
+// RDPError returns, once, why the connection of a ticket failed; empty when the
+// proxy had no trouble.
+func (a *App) RDPError(token string) RDPFailure {
+	p := &a.rdp
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	f := p.failures[token]
+	delete(p.failures, token)
+	return f
+}
+
+// TrustRDPCertificate accepts the certificate that was last refused for pin.
+func (a *App) TrustRDPCertificate(pin string) error {
+	p := &a.rdp
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	got, ok := p.changed[pin]
+	if !ok {
+		return errors.New("there is no new certificate to trust")
+	}
+	pins, err := p.loadPins()
+	if err != nil {
+		return err
+	}
+	pins[pin] = got
+	delete(p.changed, pin)
+	return p.savePins(pins)
 }
 
 var rdpUpgrader = websocket.Upgrader{
@@ -126,6 +205,7 @@ func (p *rdpProxy) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer server.Close()
+	ws.SetReadLimit(32 << 20) // the small limit is for the request; a large paste is bigger
 
 	done := make(chan struct{})
 	go func() { // server to page
@@ -156,10 +236,18 @@ func (p *rdpProxy) serve(w http.ResponseWriter, r *http.Request) {
 }
 
 // handshake reads the client's request, connects and answers it. On failure the
-// page gets an error reply.
+// page gets an error reply, and can ask RDPError for the reason.
 func (p *rdpProxy) handshake(ctx context.Context, ws *websocket.Conn) (conn net.Conn, err error) {
+	token := ""
+	var via *ssh.Client
 	defer func() {
 		if err != nil {
+			if via != nil {
+				via.Close()
+			}
+			if token != "" {
+				p.fail(token, err)
+			}
 			reply, _ := asn1.Marshal(rdCleanPathPDU{Version: rdCleanPathVersion, Error: rdCleanPathErr{ErrorCode: 1}})
 			_ = ws.WriteMessage(websocket.BinaryMessage, reply)
 		}
@@ -174,17 +262,28 @@ func (p *rdpProxy) handshake(ctx context.Context, ws *websocket.Conn) (conn net.
 	if _, err := asn1.Unmarshal(data, &req); err != nil {
 		return nil, fmt.Errorf("read the request: %w", err)
 	}
-	destination, ok := p.redeem(req.ProxyAuth)
+	target, ok := p.redeem(req.ProxyAuth)
+	via = target.via
 	if !ok || req.Version != rdCleanPathVersion {
 		return nil, errors.New("not authorized")
 	}
+	token = req.ProxyAuth
+	destination := target.destination
 
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	tcp, err := (&net.Dialer{}).DialContext(ctx, "tcp", destination)
+	var tcp net.Conn
+	if via != nil {
+		tcp, err = via.DialContext(ctx, "tcp", destination)
+	} else {
+		tcp, err = (&net.Dialer{}).DialContext(ctx, "tcp", destination)
+	}
 	if err != nil {
 		return nil, err
 	}
+	// A connection through SSH has no deadlines; closing it ends a stuck read.
+	stop := context.AfterFunc(ctx, func() { tcp.Close() })
+	defer stop()
 	defer func() {
 		if err != nil {
 			tcp.Close()
@@ -216,7 +315,7 @@ func (p *rdpProxy) handshake(ctx context.Context, ws *websocket.Conn) (conn net.
 	if len(chain) == 0 {
 		return nil, errors.New("the server sent no certificate")
 	}
-	if err := p.checkPin(destination, chain[0]); err != nil {
+	if err := p.checkPin(target.pin, destination, chain[0]); err != nil {
 		return nil, err
 	}
 	tcp.SetDeadline(time.Time{})
@@ -231,7 +330,22 @@ func (p *rdpProxy) handshake(ctx context.Context, ws *websocket.Conn) (conn net.
 	if err := ws.WriteMessage(websocket.BinaryMessage, reply); err != nil {
 		return nil, err
 	}
+	if via != nil {
+		return &tunneledConn{Conn: secure, via: via}, nil
+	}
 	return secure, nil
+}
+
+// tunneledConn closes the jump host connection together with the desktop's.
+type tunneledConn struct {
+	net.Conn
+	via *ssh.Client
+}
+
+func (t *tunneledConn) Close() error {
+	err := t.Conn.Close()
+	t.via.Close()
+	return err
 }
 
 // readTPKT reads one TPKT packet, header included.
@@ -250,32 +364,67 @@ func readTPKT(r io.Reader) ([]byte, error) {
 }
 
 // checkPin remembers a server's certificate on first use and refuses a changed one.
-func (p *rdpProxy) checkPin(destination string, cert []byte) error {
+func (p *rdpProxy) checkPin(pin, destination string, cert []byte) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	pins := map[string]string{}
-	data, err := os.ReadFile(p.pins)
-	if err == nil {
-		if err := json.Unmarshal(data, &pins); err != nil {
-			return fmt.Errorf("read %s: %w", p.pins, err)
-		}
-	} else if !os.IsNotExist(err) {
+	pins, err := p.loadPins()
+	if err != nil {
 		return err
 	}
 	sum := sha256.Sum256(cert)
 	got := hex.EncodeToString(sum[:])
-	if known, ok := pins[destination]; ok {
+	if known, ok := pins[pin]; ok {
 		if known != got {
-			return fmt.Errorf("the certificate of %s changed", destination)
+			p.changed[pin] = got
+			return certChangedError{pin, destination}
 		}
 		return nil
 	}
-	pins[destination] = got
-	data, err = json.MarshalIndent(pins, "", "  ")
+	pins[pin] = got
+	return p.savePins(pins)
+}
+
+func (p *rdpProxy) loadPins() (map[string]string, error) {
+	return readPins(p.pins)
+}
+
+func (p *rdpProxy) savePins(pins map[string]string) error {
+	return writePins(p.pins, pins)
+}
+
+func readPins(file string) (map[string]string, error) {
+	pins := map[string]string{}
+	data, err := os.ReadFile(file)
+	if os.IsNotExist(err) {
+		return pins, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if err := json.Unmarshal(data, &pins); err != nil {
+		return nil, fmt.Errorf("read %s: %w", file, err)
+	}
+	return pins, nil
+}
+
+// writePins replaces the file in one step: a half-written one would break
+// every remote desktop connection.
+func writePins(file string, pins map[string]string) error {
+	data, err := json.MarshalIndent(pins, "", "  ")
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(p.pins, data, 0o600)
+	if err := os.WriteFile(file+".tmp", data, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(file+".tmp", file)
+}
+
+func (a *App) rdpPinsPath() string {
+	if a.rdp.pins != "" {
+		return a.rdp.pins
+	}
+	return filepath.Join(filepath.Dir(a.knownHostsPath), "rdp_certs.json")
 }
 
 func (p *rdpProxy) close() {

@@ -8,8 +8,9 @@ import { SearchAddon } from '@xterm/addon-search';
 import { WebLinksAddon } from '@xterm/addon-web-links';
 import { DefaultSettings, Write, Resize, Disconnect, SaveOpenTabs } from '../wailsjs/go/main/App';
 import { EventsOff, ClipboardGetText, ClipboardSetText, BrowserOpenURL } from '../wailsjs/runtime/runtime';
-import { $, el } from './util.js';
+import { $, el, icon } from './util.js';
 import { settings, tabs, views } from './state.js';
+import { menuFromEvent } from './menu.js';
 import { confirmBox } from './dialogs.js';
 import { editSession, renderSessions } from './sessions.js';
 import { saveSettings } from './settings.js';
@@ -37,23 +38,132 @@ export function startSavingTabs() {
 }
 
 // Saves the saved-session and local tabs, in order, soon after the last change.
-function noteTabsChanged() {
+export function noteTabsChanged() {
     if (!savingTabs) return;
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => {
         const list = [];
-        for (const t of tabs) {
+        for (const t of orderedTabs()) {
             if (t.state === 'disposed' || (!t.session.local && !t.session.id)) continue;
             const label = t.label.textContent;
             list.push({
                 sessionId: t.session.local ? '' : t.session.id,
                 local: Boolean(t.session.local),
                 label: label !== t.session.name ? label : '',
-                active: t === activeTab,
+                active: t.header.classList.contains('active'),
             });
         }
         SaveOpenTabs(list).catch(() => {});
     }, 500);
+}
+
+// Terminal and desktop tabs as they stand in the tab bar.
+export function orderedTabs() {
+    const all = [...tabs, ...views];
+    return [...$('#tabs').children].map((header) => all.find((t) => t.header === header)).filter(Boolean);
+}
+
+// Shows the tab `step` places to the right of the one on screen, wrapping round.
+export function stepTab(step) {
+    const list = orderedTabs();
+    const at = list.findIndex((t) => t.header.classList.contains('active'));
+    if (list.length < 2) return;
+    select(list[(at + step + list.length) % list.length]);
+}
+
+export const select = (t) => (t.term ? activate(t) : showView(t));
+
+export const closeAny = (t) => (t.term ? closeTab(t) : t.close());
+
+export function closeShownTab() {
+    const shown = orderedTabs().find((t) => t.header.classList.contains('active'));
+    if (shown) closeAny(shown);
+}
+
+export function renameShownTab(t) {
+    renameTab(t);
+}
+
+// What every tab header can do: focus and Enter, a menu, and dragging to reorder.
+const TAB_DRAG = 'application/x-gophershell-tab';
+let dragged = null;
+
+function headerBehaviour(tab) {
+    const header = tab.header;
+    header.tabIndex = 0;
+    header.setAttribute('role', 'tab');
+    header.draggable = true;
+    header.addEventListener('keydown', (e) => {
+        if (e.target !== header) return;
+        if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            select(tab);
+        } else if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) {
+            menuFromEvent(e, tabMenu(tab));
+        }
+    });
+    header.addEventListener('contextmenu', (e) => menuFromEvent(e, tabMenu(tab)));
+    header.addEventListener('auxclick', (e) => { if (e.button === 1) closeAny(tab); });
+    header.addEventListener('dragstart', (e) => {
+        dragged = header;
+        e.dataTransfer.setData(TAB_DRAG, '1');
+        e.dataTransfer.effectAllowed = 'move';
+    });
+    header.addEventListener('dragover', (e) => {
+        if (dragged && dragged !== header) e.preventDefault();
+    });
+    header.addEventListener('drop', (e) => {
+        if (!dragged || dragged === header) return;
+        e.preventDefault();
+        const after = e.clientX > header.getBoundingClientRect().left + header.offsetWidth / 2;
+        header[after ? 'after' : 'before'](dragged);
+        noteTabsChanged();
+    });
+    header.addEventListener('dragend', () => { dragged = null; });
+}
+
+function tabMenu(tab) {
+    const others = () => orderedTabs().filter((t) => t !== tab).forEach(closeAny);
+    const close = [
+        '-',
+        { label: 'Close', hint: 'Ctrl+Shift+W', action: () => closeAny(tab) },
+        { label: 'Close other tabs', disabled: tabs.size + views.size < 2, action: others },
+    ];
+    if (!tab.term) {
+        return [
+            { label: 'Rename…', action: () => renameTab(tab) },
+            { label: 'Reconnect', action: () => tab.reconnect() },
+            ...close,
+        ];
+    }
+    const connected = tab.state === 'connected';
+    const server = !tab.session.local;
+    return [
+        { label: 'Rename…', action: () => renameTab(tab) },
+        { label: 'Duplicate', hint: 'Ctrl+Shift+D', action: () => duplicateTab(tab) },
+        { label: tab.split ? 'Unsplit' : 'Split view', hint: 'Ctrl+Shift+E', action: () => toggleSplit(tab) },
+        ...(server ? [
+            { label: 'Files panel', disabled: !connected, action: () => { activate(tab); toggleSftp(tab); } },
+            { label: 'Performance', disabled: !connected, action: () => { activate(tab); togglePerf(tab); } },
+        ] : []),
+        ...(server && !tab.session.id ? [{ label: 'Save as session…', action: () => saveTabSession(tab) }] : []),
+        ...close,
+    ];
+}
+
+// A tab that is not a terminal, such as a remote desktop.
+export function addViewTab(view) {
+    views.add(view);
+    $('#tabs').append(view.header);
+    $('#panes').append(view.pane);
+    headerBehaviour(view);
+    view.header.addEventListener('click', () => showView(view));
+    view.label.addEventListener('dblclick', (e) => {
+        e.stopPropagation();
+        renameTab(view);
+    });
+    showView(view);
+    noteTabsChanged();
 }
 
 // Pastes into a tab's terminal. Several lines pasted into a shell without bracketed
@@ -105,9 +215,10 @@ export function createTab(session) {
     // Local shell tabs have no files panel and nothing to save.
     tab.sftpBtn = el('button', {
         class: `icon${session.local ? ' hidden' : ''}`,
-        title: 'Toggle SFTP browser',
+        title: 'Files panel',
+        'aria-label': 'Files panel',
         onclick: (e) => { e.stopPropagation(); toggleSftp(tab); },
-    }, '⇅');
+    }, icon('folder'));
     tab.label = el('span', { class: 'tab-label', title: 'Double-click to rename' }, session.name);
     tab.statsChip = el('span', { class: 'tab-stats hidden' });
     tab.label.addEventListener('dblclick', (e) => {
@@ -119,23 +230,23 @@ export function createTab(session) {
         class: `icon${session.id || session.local ? ' hidden' : ''}`,
         title: 'Save as session',
         onclick: (e) => { e.stopPropagation(); saveTabSession(tab); },
-    }, '☆');
+    }, icon('star'));
     const tabTitle = session.local ? 'Shell on this computer' : `${session.user}@${session.host}`;
     tab.perfBtn = el('button', {
         class: `icon${session.local ? ' hidden' : ''}`,
         title: 'Performance: CPU, memory, disks and network of the server',
         onclick: (e) => { e.stopPropagation(); togglePerf(tab); },
     }, '▤');
+    // The rest is in the tab's menu; these buttons stay off screen but keep their state.
+    tab.splitBtn = el('button', {});
     tab.header = el('div', { class: 'tab', onclick: () => activate(tab), title: tabTitle },
         tab.status,
         tab.label,
         tab.statsChip,
         tab.saveBtn,
-        tab.perfBtn,
         tab.sftpBtn,
-        tab.splitBtn = el('button', { class: 'icon', title: 'Split: open a second shell side by side (Ctrl+Shift+E)', onclick: (e) => { e.stopPropagation(); toggleSplit(tab); } }, '◫'),
-        el('button', { class: 'icon', title: 'Duplicate tab, reusing the connection (Ctrl+Shift+D)', onclick: (e) => { e.stopPropagation(); duplicateTab(tab); } }, '⧉'),
-        el('button', { class: 'icon', title: 'Close', onclick: (e) => { e.stopPropagation(); closeTab(tab); } }, '✕'),
+        el('button', { class: 'icon', title: 'More actions', 'aria-label': 'Tab actions', onclick: (e) => menuFromEvent(e, tabMenu(tab)) }, icon('more')),
+        el('button', { class: 'icon', title: 'Close (Ctrl+Shift+W)', 'aria-label': 'Close tab', onclick: (e) => { e.stopPropagation(); closeTab(tab); } }, icon('close')),
     );
     tab.sftp = buildSftpPanel(tab);
     tab.perf = buildPerfPanel(tab);
@@ -150,6 +261,7 @@ export function createTab(session) {
     setTabColor(tab, session.color);
     $('#tabs').append(tab.header);
     $('#panes').append(tab.pane);
+    headerBehaviour(tab);
     // In a split, clicking or typing in a pane makes its tab the active one.
     tab.pane.addEventListener('focusin', () => {
         if (tab.split && activeTab !== tab) activate(tab, { focus: false });
@@ -359,9 +471,9 @@ function buildSearchBar(tab) {
     const root = el('div', { class: 'search-bar hidden' },
         input,
         count,
-        button('↑', 'Previous (Shift+Enter)', () => find(true)),
-        button('↓', 'Next (Enter)', () => find(false)),
-        button('✕', 'Close (Esc)', close),
+        button(icon('up'), 'Previous (Shift+Enter)', () => find(true)),
+        button(icon('down'), 'Next (Enter)', () => find(false)),
+        button(icon('close'), 'Close (Esc)', close),
     );
 
     return {
@@ -385,7 +497,7 @@ function renameTab(tab) {
             noteTabsChanged();
         }
         input.replaceWith(tab.label);
-        tab.term.focus();
+        tab.term?.focus();
     };
     input.addEventListener('keydown', (e) => {
         e.stopPropagation();
@@ -430,7 +542,9 @@ export function activate(tab, { focus = true, view = null } = {}) {
     for (const v of views) {
         v.header.classList.toggle('active', v === view);
         v.pane.classList.toggle('hidden', v !== view);
+        v.shown?.();
     }
+    (view ?? tab)?.header.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     $('#empty').classList.toggle('hidden', tabs.size + views.size > 0);
     $('#broadcast').classList.toggle('hidden', tabs.size < 2);
     if (tabs.size < 2 && broadcast) setBroadcast(false);
@@ -449,6 +563,7 @@ export function closeView(view) {
     view.header.remove();
     view.pane.remove();
     views.delete(view);
+    noteTabsChanged();
     if (shown) activate([...tabs].at(-1) ?? null);
 }
 

@@ -76,14 +76,14 @@ async function take(tall) {
   await say('The server\u2019s files, right next to it', 3.4, async () => {
     if (tall) {
       await page.evaluate(() => document.body.classList.add('vt-files'));
-      await page.click('.tab.active button[title="Toggle SFTP browser"]');
+      await page.click('.tab.active button[title="Files panel"]');
     }
     await waitFor(page, () => document.querySelector('.sftp-list .tree-name'));
     await clickText(page, '.sftp-list .tree-name', 'app');
   });
   await say('See how busy the server is', 8, async () => {
     if (tall) {
-      await page.click('.tab.active button[title="Toggle SFTP browser"]');
+      await page.click('.tab.active button[title="Files panel"]');
       await page.evaluate(() => document.body.classList.remove('vt-files'));
     }
     await page.click('.tab.active button[title^="Performance"]');
